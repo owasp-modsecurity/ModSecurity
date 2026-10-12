@@ -3435,7 +3435,7 @@
         "Host": "localhost",
         "User-Agent": "curl/7.38.0",
         "Accept": "*/*",
-        "Content-Length": "145",
+        "Content-Length": "90",
         "Content-Type": "multipart/form-data; boundary=a",
         "Expect": "100-continue"
       },
@@ -3461,7 +3461,7 @@
       ]
     },
     "expected": {
-      "debug_log": "Multipart: Invalid Content-Disposition header \\(-15\\): form-data; name=\"file\"; filename=\"1.jsp",
+      "debug_log": "Multipart: Invalid Content-Disposition header \\(-10\\): form-data; name=\"file\"; filename=\"1.jsp",
       "http_code": 403
     },
     "rules": [
