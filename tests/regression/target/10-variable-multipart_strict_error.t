@@ -517,7 +517,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(-20: duplicate filename parameter\): form-data; name="file"; filename="safe.jpg"; filename="safe.php"/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -564,7 +564,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename\*=UTF8''safe.php/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(-21: duplicate filename\* parameter\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename\*=UTF8''safe.php/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -611,7 +611,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(-20: duplicate filename parameter\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -656,7 +656,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-18\): form-data; name="file"; filename\*=UTF-8''Math\+physics%20v1\.pdf%ZZ/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-18: filename\*: invalid percent encoding\): form-data; name="file"; filename\*=UTF-8''Math\+physics%20v1\.pdf%ZZ/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -704,7 +704,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-16\): form-data; name="file"; filename\*="UTF-8''Math\+physics%20v1\.pdf"/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-16: filename\*: charset missing\): form-data; name="file"; filename\*="UTF-8''Math\+physics%20v1\.pdf"/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -748,7 +748,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-16\): form-data; name="file"; filename\*=a\.txt/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-16: filename\*: charset missing\): form-data; name="file"; filename\*=a\.txt/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -792,7 +792,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-19\): form-data; name="file"; filename\*=UTF-8''"a\.txt"/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-19: filename\*: invalid character\): form-data; name="file"; filename\*=UTF-8''"a\.txt"/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -1173,7 +1173,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-7\)/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-7: end of header after opening quote\)/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1,/s, 1 ],
 	},
 	match_response => {
@@ -1215,7 +1215,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-8\)/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-8: backslash at end of quoted value\)/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1,/s, 1 ],
 	},
 	match_response => {
@@ -1342,7 +1342,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-10\): form-data; name="file"; filename="a\.txt/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-10: closing quote not found\): form-data; name="file"; filename="a\.txt/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -1386,7 +1386,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-12\)/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-12: expected ';' after parameter value\)/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -1428,7 +1428,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Invalid Content-Disposition header \(-12\)/s, 1 ],
+		debug => [ qr/Invalid Content-Disposition header \(-12: expected ';' after parameter value\)/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
