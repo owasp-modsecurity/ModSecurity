@@ -128,10 +128,9 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
 
         /* If first byte begins with binary 0 it may be single byte encoding */
         if ((c & 0x80) == 0) {
-            if (c == 0) {
-                unicode_len = 2;
-                d = (bytes_left >= 2) ? utf[1] : 0;
-            }
+            /* NUL is encoded as %u0000 so it never ends up raw in the output,
+             * where the caller's strlen() would truncate the value */
+            if (c == 0) unicode_len = 1;
         }
         /* If first byte begins with binary 110 it is two byte encoding*/
         else if ((c & 0xE0) == 0xC0) {
