@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <memory>
 #include <cstdint>
+#include <cctype>
 #endif
 
 
@@ -183,7 +184,7 @@ class Collection {
     virtual void resolveRegularExpression(const std::string& var,
         std::string compartment, std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke) {
-        std::string nkey = compartment + "::" + var;
+        std::string nkey = "^" + regexEscape(compartment) + "::" + var;
         resolveRegularExpression(nkey, l, ke);
     }
 
@@ -191,8 +192,29 @@ class Collection {
     virtual void resolveRegularExpression(const std::string& var,
         std::string compartment, std::string compartment2,
         std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
-        std::string nkey = compartment + "::" + compartment2 + "::" + var;
+        std::string nkey = "^" + regexEscape(compartment) + "::"
+            + regexEscape(compartment2) + "::" + var;
         resolveRegularExpression(nkey, l, ke);
+    }
+
+
+    /* Compartments (setsid/setuid/initcol keys) are attacker-influenced and
+     * end up inside the pattern compiled by resolveRegularExpression, so
+     * they must match literally and only at the start of the key. */
+    static std::string regexEscape(const std::string &s) {
+        std::string out;
+        out.reserve(s.size() * 2);
+        for (const unsigned char c : s) {
+            if (std::isalnum(c) || c == '_' || c >= 0x80) {
+                out += c;
+            } else if (c == '\0') {
+                out += "\\x00";
+            } else {
+                out += '\\';
+                out += c;
+            }
+        }
+        return out;
     }
 
     std::string m_name;

@@ -195,6 +195,9 @@ void InMemoryPerProcess::resolveMultiMatches(const std::string& var,
 void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
     std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
     Utils::Regex r(var, true);
+    if (r.hasError()) {
+        return;
+    }
     std::list<std::string> expiredVars;
 
     {

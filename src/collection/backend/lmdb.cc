@@ -590,6 +590,9 @@ void LMDB::resolveRegularExpression(const std::string& var,
     std::list<std::string> expiredVars;
 
     Utils::Regex r(var, true);
+    if (r.hasError()) {
+        return;
+    }
 
     rc = txn_begin(MDB_RDONLY, &txn);
     lmdb_debug(rc, "txn", "resolveRegularExpression");
