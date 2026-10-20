@@ -108,19 +108,19 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
     unsigned int d = 0;
     unsigned char c, *utf;
     char *rval, *data;
-    unsigned int i, len;
-    unsigned int bytes_left = input_len;
+    apr_size_t i, len, bytes_left;
 
     assert(input != NULL);
 
     *changed = 0;
-    /* RFC3629 states that UTF-8 are encoded using sequences of 1 to 4 octets. */
-    /* Max size per character should fit in 4 bytes (%u01020304) */
-    len = input_len * 10 + 1;
+    /* Worst case is one input byte becoming "%u0000" (six bytes); longer
+     * sequences expand less per byte. Sized in apr_size_t so a large value
+     * cannot wrap the allocation (GHSA-98c5-6f9x-v37v). */
+    len = (apr_size_t)input_len * 6 + 1;
     data = rval = apr_palloc(mp, len);
     if (rval == NULL) return NULL;
 
-    for (i = 0; i < input_len;) {
+    for (i = 0; i < (apr_size_t)input_len;) {
         bytes_left = input_len - i;
         unicode_len = 0; d = 0;
         utf = (unsigned char *)&input[i];
