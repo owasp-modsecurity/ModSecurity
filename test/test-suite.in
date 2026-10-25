@@ -29,6 +29,7 @@ TESTS+=test/test-cases/regression/auditlog.json
 TESTS+=test/test-cases/regression/collection-case-insensitive.json
 TESTS+=test/test-cases/regression/collection-lua.json
 TESTS+=test/test-cases/regression/collection-regular_expression_key_escape.json
+TESTS+=test/test-cases/regression/collection-regular_expression_key_scope.json
 TESTS+=test/test-cases/regression/collection-regular_expression_selection.json
 TESTS+=test/test-cases/regression/collection-resource.json
 TESTS+=test/test-cases/regression/collection-tx.json
