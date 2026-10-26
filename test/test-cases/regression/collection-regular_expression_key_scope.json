@@ -345,7 +345,7 @@
       "SecAction \"id:1,phase:1,pass,nolog,setsid:victim\"",
       "SecAction \"id:2,phase:1,pass,nolog,setvar:SESSION.authenticated=1\"",
       "SecAction \"id:3,phase:1,pass,nolog,setsid:%{REQUEST_COOKIES:sessionid}\"",
-      "SecRule SESSION:/nomatch|authenticated/ \"@eq 1\" \"id:4,phase:1,deny,status:403\""
+      "SecRule SESSION:'/nomatch|authenticated/' \"@eq 1\" \"id:4,phase:1,deny,status:403\""
     ]
   }
 ]

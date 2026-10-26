@@ -194,6 +194,31 @@ void InMemoryPerProcess::resolveMultiMatches(const std::string& var,
 
 void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
     std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
+    resolveRegularExpressionWithPrefix("", var, l, ke);
+}
+
+
+/* The compartments (initcol/setsid/setuid keys) are attacker-influenced, so
+ * they select entries by a plain prefix comparison and the rule's regex is
+ * applied to the variable name only, as in v2. */
+void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
+    std::string compartment, std::vector<const VariableValue *> *l,
+    variables::KeyExclusions &ke) {
+    resolveRegularExpressionWithPrefix(compartment + "::", var, l, ke);
+}
+
+
+void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
+    std::string compartment, std::string compartment2,
+    std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
+    resolveRegularExpressionWithPrefix(
+        compartment + "::" + compartment2 + "::", var, l, ke);
+}
+
+
+void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
+    const std::string &prefix, const std::string& var,
+    std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
     Utils::Regex r(var, true);
     if (r.hasError()) {
         return;
@@ -204,7 +229,13 @@ void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
         const std::shared_lock lock(m_mutex); // read lock (shared access)
 
         for (const auto& x : m_map) {
-            const auto ret = Utils::regex_search(x.first, r);
+            // case-insensitive, like the MyEqual lookups on m_map
+            if (x.first.size() < prefix.size()
+                || !MyEqual()(x.first.substr(0, prefix.size()), prefix)) {
+                continue;
+            }
+            const auto ret = Utils::regex_search(
+                x.first.substr(prefix.size()), r);
             if (ret <= 0) {
                 continue;
             }
