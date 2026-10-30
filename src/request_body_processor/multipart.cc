@@ -633,7 +633,18 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         /* loop will stop when (*p == '\0') */
     }
 
-    // filename* takes precedence over filename, so we set the variable accordingly
+    // A part can carry both filename and filename*. Backends disagree on
+    // which one they use (PHP takes filename, RFC 2231 decoders take
+    // filename*), so expose both and flag the part when they differ.
+    if (!m_mpp->m_filenameStar.empty() && !m_mpp->m_filename.empty()
+        && m_mpp->m_filenameStar != m_mpp->m_filename) {
+        m_flag_invalid_part = 1;
+        ms_dbg_a(m_transaction, 4, "Multipart: Warning: filename and " \
+            "filename* differ: " + m_mpp->m_filename + " / " \
+            + m_mpp->m_filenameStar + ".");
+        m_transaction->m_variableMultipartFileName.set(m_mpp->m_name,
+            m_mpp->m_filename, m_mpp->m_filenameOffset);
+    }
     if (!m_mpp->m_filenameStar.empty()) {
         m_transaction->m_variableMultipartFileName.set(m_mpp->m_name, m_mpp->m_filenameStar, \
             m_mpp->m_filenameStarOffset);
@@ -1415,11 +1426,13 @@ int Multipart::multipart_complete(std::string *error) {
                     m->m_tmp_file->getFilename(), m->m_filenameOffset);
             }
 
-            // filename* takes precedence over filename, so we set the variable accordingly
+            // Expose both filename and filename* when they differ, see
+            // process_part_header().
             if (!m->m_filenameStar.empty()) {
                 m_transaction->m_variableFiles.set(m->m_name,
                     m->m_filenameStar, m->m_filenameStarOffset);
-            } else if (!m->m_filename.empty()) {
+            }
+            if (!m->m_filename.empty() && m->m_filename != m->m_filenameStar) {
                 m_transaction->m_variableFiles.set(m->m_name,
                     m->m_filename, m->m_filenameOffset);
             }
