@@ -670,6 +670,15 @@ class Variables : public std::vector<Variable *> {
             [v](const Variable *m) {
                 const auto *r = dynamic_cast<const VariableRegex *>(m);
                 if (r) {
+                    const auto &c = v->getCollection();
+                    auto eq = [](unsigned char a, unsigned char b) {
+                        return std::tolower(a) == std::tolower(b);
+                    };
+                    if (r->m_collectionName.size() != c.size()
+                        || !std::equal(c.begin(), c.end(),
+                            r->m_collectionName.begin(), eq)) {
+                        return false;
+                    }
                     return !r->m_r.searchAll(v->getKey()).empty();
                 }
                 return v->getKeyWithCollection() == *m->m_fullName.get();

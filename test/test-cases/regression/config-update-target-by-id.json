@@ -175,7 +175,7 @@
     },
     "rules": [
       "SecRuleEngine On",
-      "SecRuleUpdateTargetById 1 \"!ARGS:/xxx/\"",
+      "SecRuleUpdateTargetById 1 \"!ARGS_NAMES:/xxx/\"",
       "SecRule ARGS_NAMES \"@contains yyy\" \"id:1,phase:2,deny,status:403\""
     ]
   },
@@ -220,7 +220,7 @@
     },
     "rules": [
       "SecRuleEngine On",
-      "SecRuleUpdateTargetById 1 \"!ARGS:/xxx/\"",
+      "SecRuleUpdateTargetById 1 \"!ARGS_NAMES:/xxx/\"",
       "SecRule ARGS_NAMES \"@contains yyy\" \"id:1,phase:2,deny,status:403\""
     ]
   }
