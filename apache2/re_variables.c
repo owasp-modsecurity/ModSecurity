@@ -1559,6 +1559,20 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
                 apr_table_addn(vartab, rvar->name, (void *)rvar);
 
                 count++;
+
+                /* Also expose filename when it differs from filename*. */
+                if (parts[i]->filename_star != NULL && parts[i]->filename != NULL
+                    && strcmp(parts[i]->filename, parts[i]->filename_star) != 0)
+                {
+                    rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
+                    rvar->value = parts[i]->filename;
+                    rvar->value_len = strlen(rvar->value);
+                    rvar->name = apr_psprintf(mptmp, "FILES:%s",
+                        log_escape_nq(mptmp, parts[i]->name));
+                    apr_table_addn(vartab, rvar->name, (void *)rvar);
+
+                    count++;
+                }
             }
         }
     }
@@ -1799,6 +1813,19 @@ static int var_multipart_filename_generate(modsec_rec *msr, msre_var *var, msre_
                 log_escape_nq(mptmp, parts[i]->name));
             apr_table_addn(vartab, rvar->name, (void *)rvar);
             count++;
+
+            /* Also expose filename when it differs from filename*. */
+            if (parts[i]->filename_star != NULL && parts[i]->filename != NULL
+                && strcmp(parts[i]->filename, parts[i]->filename_star) != 0)
+            {
+                rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
+                rvar->value = parts[i]->filename;
+                rvar->value_len = strlen(rvar->value);
+                rvar->name = apr_psprintf(mptmp, "MULTIPART_FILENAME:%s",
+                    log_escape_nq(mptmp, parts[i]->name));
+                apr_table_addn(vartab, rvar->name, (void *)rvar);
+                count++;
+            }
         }
     }
 

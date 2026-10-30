@@ -419,6 +419,19 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
+        /* Backends disagree on which of filename and filename* they use
+         * (PHP takes filename, RFC 2231 decoders take filename*). Both
+         * are inspected; flag the part when they differ.
+         */
+        if (msr->mpd->mpp->filename != NULL && msr->mpd->mpp->filename_star != NULL
+            && strcmp(msr->mpd->mpp->filename, msr->mpd->mpp->filename_star) != 0)
+        {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: filename and filename* differ: %s / %s.",
+                log_escape_nq(msr->mp, msr->mpd->mpp->filename),
+                log_escape_nq(msr->mp, msr->mpd->mpp->filename_star));
+        }
+
         /* Some parsers use crude methods to extract the name and filename
          * values from the C-D header. We need to check for the case where they
          * didn't understand C-D but we did: whitespace between "filename" or
