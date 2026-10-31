@@ -82,6 +82,12 @@ int apache2_exec(modsec_rec *msr, const char *command, const char **argv, char *
     ap_add_cgi_vars(r);
     ap_add_common_vars(r);
 
+    /* ap_add_cgi_vars() runs and destroys a sub-request for r->path_info.
+     * If that sub-request logs an error, hook_error_log() points msr->r at
+     * it, so restore the request this transaction belongs to.
+     */
+    msr->r = r;
+
     /* PHP hack, getting around its silly security checks. */
     apr_table_add(r->subprocess_env, "PATH_TRANSLATED", command);
     apr_table_add(r->subprocess_env, "REDIRECT_STATUS", "302");
