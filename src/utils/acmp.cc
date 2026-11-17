@@ -268,8 +268,6 @@ static int acmp_connect_fail_branches(ACMP *parser) {
     std::vector<acmp_node_t *> arr;
     std::vector<acmp_node_t *> arr2;
 
-    parser->root_node->text = (char *)"";
-
     parser->root_node->fail = parser->root_node;
 
     /* All first-level children will fail back to root node */
@@ -296,7 +294,9 @@ static int acmp_connect_fail_branches(ACMP *parser) {
                 node->fail = (goto_node != NULL) ? goto_node : parser->root_node;
             }
 #ifdef DEBUG_ACMP
-            fprintf(stderr, "fail direction: *%s* => *%s*\n", node->text, node->fail->text);
+            fprintf(stderr, "fail direction: %ld (depth %d) => %ld (depth %d)\n",
+                (long)node->letter, node->depth,
+                (long)node->fail->letter, node->fail->depth);
 #endif
             child = node->child;
             while (child != NULL) {
@@ -368,7 +368,7 @@ int acmp_prepare(ACMP *parser) {
 int acmp_add_pattern(ACMP *parser, const char *pattern,
         acmp_callback_t callback, void *data, size_t len)
 {
-    size_t length, i, j;
+    size_t length, i;
     long *ucs_chars;
     acmp_node_t *parent, *child;
 
@@ -392,11 +392,6 @@ if (parser->is_active != 0) return -1;
             child->pattern = (char *)"";
             child->letter = letter;
             child->depth = i;
-            child->text = (char *)calloc(1, i + 2);
-            /* ENH: Check alloc succeded */
-            for (j = 0; j <= i; j++) {
-                child->text[j] = pattern[j];
-            }
         }
         if (i == length - 1) {
             if (child->is_last == 0) {
@@ -449,8 +444,7 @@ int acmp_process_quick(ACMPT *acmpt, const char **match, const char *data, size_
             go_to = acmp_goto(node, letter);
             if (go_to != NULL) {
                 if (go_to->is_last) {
-                    /* Report the phrase as listed: the node text keeps the
-                     * spelling of the first phrase that created the node. */
+                    /* Report the phrase as listed. */
                     *match = go_to->pattern;
                     return offset;
                 }
@@ -462,8 +456,7 @@ int acmp_process_quick(ACMPT *acmpt, const char **match, const char *data, size_
 
         /* If node has o_match, then we found a pattern */
         if (node->o_match != NULL) {
-            /* The phrase that ends here is the one o_match points to; the
-             * text of this node is the longer path that led to it. */
+            /* The phrase that ends here is the one o_match points to. */
             *match = node->o_match->pattern;
             return offset;
         }
