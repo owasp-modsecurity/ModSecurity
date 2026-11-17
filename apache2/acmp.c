@@ -377,7 +377,7 @@ static void acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
  */
 static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
     /* Already connected ? */
-    acmp_node_t *child, *node, *goto_node;
+    acmp_node_t *child, *node, *goto_node, *fail_node;
     apr_array_header_t *arr, *arr2, *tmp;
 
     if (parser->is_failtree_done != 0) return APR_SUCCESS;
@@ -402,7 +402,16 @@ static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
             node = *(acmp_node_t **)apr_array_pop(arr);
             node->fail = parser->root_node;
             if (node->parent != parser->root_node) {
-                goto_node = acmp_child_for_code(node->parent->fail, node->letter);
+                /* Walk the fail chain of the parent until a node with a
+                 * child for this letter is found, or the root is reached.
+                 * The trie is processed level by level, so every node on
+                 * the chain already has its final fail link. */
+                fail_node = node->parent->fail;
+                for (;;) {
+                    goto_node = acmp_child_for_code(fail_node, node->letter);
+                    if ((goto_node != NULL) || (fail_node == parser->root_node)) break;
+                    fail_node = fail_node->fail;
+                }
                 node->fail = (goto_node != NULL) ? goto_node : parser->root_node;
             }
 #ifdef DEBUG_ACMP
