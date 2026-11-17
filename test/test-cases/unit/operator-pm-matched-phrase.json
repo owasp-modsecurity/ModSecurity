@@ -52,5 +52,23 @@
       "capture": 1,
       "output": "bin/rm",
       "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "pm",
+      "param": "abcd bcx c",
+      "input": "abcy",
+      "capture": 1,
+      "output": "c",
+      "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "pm",
+      "param": "abcde bcdx cdy d",
+      "input": "abcdz",
+      "capture": 1,
+      "output": "d",
+      "ret": 1
    }
 ]
