@@ -139,3 +139,43 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=abcdz",
 	),
 },
+
+{
+	type => "rule",
+	comment => "pm matched phrase: phrase found through the o_match of the fail node",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:x "\@pm abcd bcx c" "id:500608,phase:2,deny,status:403,capture,logdata:'tx0=%{TX.0}'"
+	),
+	match_log => {
+		error => [ qr/Matched phrase "c" at ARGS:x\..*\[data "tx0=c"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=abcy",
+	),
+},
+
+{
+	type => "rule",
+	comment => "pm matched phrase: phrase found at the end of a longer fail chain",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:x "\@pm abcde bcdx cdy d" "id:500609,phase:2,deny,status:403,capture,logdata:'tx0=%{TX.0}'"
+	),
+	match_log => {
+		error => [ qr/Matched phrase "d" at ARGS:x\..*\[data "tx0=d"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=abcdz",
+	),
+},

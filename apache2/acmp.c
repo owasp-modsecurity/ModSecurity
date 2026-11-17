@@ -271,28 +271,6 @@ static inline acmp_node_t *acmp_goto(acmp_node_t *node, acmp_utf8_char_t letter)
 }
 
 /**
- * Connects each node with its first fail node that is end of a phrase.
- */
-static void acmp_connect_other_matches(ACMP *parser, acmp_node_t *node) {
-    acmp_node_t *child, *om;
-
-    for (child = node->child; child != NULL; child = child->sibling) {
-        if (child->fail == NULL) continue;
-        for (om = child->fail; om != parser->root_node; om = om->fail) {
-            if (om->is_last) {
-                child->o_match = om;
-                break;
-            }
-        }
-    }
-
-    /* Go recursively through children of this node that have a child node */
-    for(child = node->child; child != NULL; child = child->sibling) {
-        if (child->child != NULL) acmp_connect_other_matches(parser, child);
-    }
-}
-
-/**
  * Adds leaves to binary tree, working from sorted array of keyword tree nodes
  */
 static void acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
@@ -372,7 +350,8 @@ static void acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
 }
 
 /**
- * Constructs fail paths on keyword trie
+ * Constructs fail paths on keyword trie, and connects each node with the
+ * first node on its fail chain that is the end of a phrase (o_match).
  */
 static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
     /* Already connected ? */
@@ -412,6 +391,14 @@ static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
                 }
                 node->fail = (goto_node != NULL) ? goto_node : parser->root_node;
             }
+            /* The fail node is shallower, so its o_match is already final. */
+            if (node->fail == parser->root_node) {
+                node->o_match = NULL;
+            } else if (node->fail->is_last) {
+                node->o_match = node->fail;
+            } else {
+                node->o_match = node->fail->o_match;
+            }
 #ifdef DEBUG_ACMP
             fprintf(stderr, "fail direction: %ld (depth %d) => %ld (depth %d)\n",
                 (long)node->letter, node->depth,
@@ -429,7 +416,6 @@ static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
         arr = arr2;
         arr2 = tmp;
     }
-    acmp_connect_other_matches(parser, parser->root_node);
     if (parser->root_node->child != NULL) acmp_build_binary_tree(parser, parser->root_node);
     parser->is_failtree_done = 1;
     return APR_SUCCESS;
