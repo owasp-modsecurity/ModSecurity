@@ -267,7 +267,6 @@ static int acmp_connect_fail_branches(ACMP *parser) {
 
     std::vector<acmp_node_t *> arr;
     std::vector<acmp_node_t *> arr2;
-    std::vector<acmp_node_t *> tmp;
 
     parser->root_node->text = (char *)"";
 
@@ -283,7 +282,6 @@ static int acmp_connect_fail_branches(ACMP *parser) {
         while (arr.empty() == false) {
             node = arr.back();
             arr.pop_back();
-            node->fail = parser->root_node;
             if (node->parent != parser->root_node) {
                 /* Walk the fail chain of the parent until a node with a
                  * child for this letter is found, or the root is reached.
@@ -308,9 +306,7 @@ static int acmp_connect_fail_branches(ACMP *parser) {
         }
         if (arr2.empty() == true) break;
 
-        tmp = arr;
-        arr = arr2;
-        arr2 = tmp;
+        arr.swap(arr2);
     }
 
     acmp_connect_other_matches(parser, parser->root_node);
