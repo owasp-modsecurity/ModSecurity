@@ -577,7 +577,9 @@ apr_status_t acmp_process_quick(ACMPT *acmpt, const char **match, const char *da
             go_to = acmp_goto(node, letter);
             if (go_to != NULL) {
                 if (go_to->is_last) {
-                    *match = go_to->text;
+                    /* Report the phrase as listed: the node text keeps the
+                     * spelling of the first phrase that created the node. */
+                    *match = go_to->pattern;
                     return 1;
                 }
             }
@@ -588,7 +590,9 @@ apr_status_t acmp_process_quick(ACMPT *acmpt, const char **match, const char *da
 
         /* If node has o_match, then we found a pattern */
         if (node->o_match != NULL) {
-            *match = node->text;
+            /* The phrase that ends here is the one o_match points to; the
+             * text of this node is the longer path that led to it. */
+            *match = node->o_match->pattern;
             return 1;
         }
     }
