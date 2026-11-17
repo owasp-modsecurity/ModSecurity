@@ -400,7 +400,6 @@ static apr_status_t acmp_connect_fail_branches(ACMP *parser) {
     for (;;) {
         while (apr_is_empty_array(arr) == 0) {
             node = *(acmp_node_t **)apr_array_pop(arr);
-            node->fail = parser->root_node;
             if (node->parent != parser->root_node) {
                 /* Walk the fail chain of the parent until a node with a
                  * child for this letter is found, or the root is reached.
