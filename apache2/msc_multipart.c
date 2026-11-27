@@ -178,7 +178,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                     return -19;
                 }
             }
-            value = apr_pmemdup(msr->mp, start_of_filename, p - start_of_filename);
+            value = apr_pstrmemdup(msr->mp, start_of_filename, p - start_of_filename);
         } else if ((*p == '"') || (*p == '\'')) {
             /* quoted */
             quote = *p; // remember which quote character was used for the value

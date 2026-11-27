@@ -326,4 +326,37 @@
 	),
 },
 
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename* value ends where the client ended it",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecRule MULTIPART_FILENAME "\@streq AAAAA" "id:2,phase:2,pass,log,msg:'file name parsed as sent'"
+		SecRule MULTIPART_FILENAME "!\@streq AAAAA" "id:1,phase:2,deny,status:403,msg:'file name is %{MATCHED_VAR}'"
+	),
+	match_log => {
+		error => [ qr/file name parsed as sent/, 1 ],
+		-error => [ qr/file name is/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+		"--b\r\n"
+		# apr_psprintf() of this folded header leaves 4047 bytes of it in the unused part of a pool node
+		. ("N" x 4060) . ": " . ("v" x 10) . "\r\n " . ("d" x 4085) . "\r\n"
+		# fills the node in use, so that the filename* value is allocated in that unused part
+		. "X-Pad: " . ("x" x 4020) . "\r\n"
+		. qq(Content-Disposition: form-data; name="f"; filename*=UTF-8''AAAAA\r\n)
+		. "\r\n"
+		. "x\r\n"
+		. "--b--\r\n",
+	),
+},
+
 
