@@ -671,6 +671,8 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
      * the web server (connector) log.
      */
     void *m_logCbData;
+
+    bool m_responseBodyToBeInspected;
 };
 
 
