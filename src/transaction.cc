@@ -1566,8 +1566,6 @@ std::string Transaction::toOldAuditLogFormat(int parts,
 
 std::string Transaction::toJSON(int parts) {
 #ifdef WITH_YAJL
-    const unsigned char *buf;
-    size_t len;
     yajl_gen g;
     std::string log;
     std::string ts = utils::string::ascTime(&m_timeStamp);
@@ -1578,11 +1576,24 @@ std::string Transaction::toJSON(int parts) {
       return "";
     }
     yajl_gen_config(g, yajl_gen_beautify, 0);
+    /* append data directly to std::string */
+    yajl_gen_config(
+        g,
+        yajl_gen_print_callback,
+        +[](void *ctx, const char *str, size_t len) {
+            auto *out = static_cast<std::string *>(ctx);
+            out->append(str, len);
+        },
+        &log
+    );
+
+    /* typical log will have at least 1 kB */
+    log.reserve(1024);
 
     /* main */
     yajl_gen_map_open(g);
 
-    /* trasaction */
+    /* transaction */
     yajl_gen_string(g, reinterpret_cast<const unsigned char*>("transaction"),
         strlen("transaction"));
 
@@ -1626,8 +1637,8 @@ std::string Transaction::toJSON(int parts) {
         yajl_gen_map_open(g);
 
         m_variableRequestHeaders.resolve(&l);
-        for (auto &h : l) {
-            LOGFY_ADD(utils::string::toHexIfNeeded(h->getKey().c_str()).c_str(), utils::string::toHexIfNeeded(h->getValue()));
+        for (const auto *h : l) {
+            LOGFY_ADD(utils::string::toHexIfNeeded(h->getKey()).c_str(), utils::string::toHexIfNeeded(h->getValue()));
             delete h;
         }
 
@@ -1656,7 +1667,7 @@ std::string Transaction::toJSON(int parts) {
         yajl_gen_map_open(g);
 
         m_variableResponseHeaders.resolve(&l);
-        for (auto &h : l) {
+        for (const auto *h: l) {
             LOGFY_ADD(h->getKey().c_str(), h->getValue());
             delete h;
         }
@@ -1705,7 +1716,7 @@ std::string Transaction::toJSON(int parts) {
             reinterpret_cast<const unsigned char*>("messages"),
             strlen("messages"));
         yajl_gen_array_open(g);
-        for (auto a : m_rulesMessages) {
+        for (const auto &a : m_rulesMessages) {
             yajl_gen_map_open(g);
             LOGFY_ADD("message", a.m_message);
             yajl_gen_string(g,
@@ -1726,7 +1737,7 @@ std::string Transaction::toJSON(int parts) {
                 reinterpret_cast<const unsigned char*>("tags"),
                 strlen("tags"));
             yajl_gen_array_open(g);
-            for (auto b : a.m_tags) {
+            for (const auto &b : a.m_tags) {
                 yajl_gen_string(g,
                     reinterpret_cast<const unsigned char*>(b.data()),
                     b.length());
@@ -1748,10 +1759,7 @@ std::string Transaction::toJSON(int parts) {
     /* end: main */
     yajl_gen_map_close(g);
 
-    yajl_gen_get_buf(g, &buf, &len);
-
-    log.assign(reinterpret_cast<const char*>(buf), len);
-    log.append("\n");
+    log.push_back('\n');
 
     yajl_gen_free(g);
 
