@@ -461,9 +461,9 @@ int Transaction::processURI(const char *uri, const char *method,
     // - m_uri
     // - m_variableRequestURIRaw
     // - m_variableRequestLine
-    size_t pos_raw_fragment = uri_s.find("#");
+    const size_t pos_raw_fragment = uri_s.find("#");
     if (pos_raw_fragment != std::string::npos) {
-        uri_s = uri_s.substr(0, pos_raw_fragment);
+        uri_s.erase(pos_raw_fragment);
     }
 
     // Rules see the request target in origin form (RFC 9112, section 3.2.1):
