@@ -91,7 +91,8 @@ std::string uri_decode(const std::string & sSrc) {
     // last decodable '%'
     const unsigned char * const SRC_LAST_DEC = SRC_END - 2;
 
-    char * const pStart = new char[SRC_LEN];
+    std::string result(SRC_LEN, '\0');
+    char * const pStart = result.data();
     char * pEnd = pStart;
 
     while (pSrc < SRC_LAST_DEC) {
@@ -112,9 +113,8 @@ std::string uri_decode(const std::string & sSrc) {
         *pEnd++ = *pSrc++;
     }
 
-    std::string sResult(pStart, pEnd);
-    delete [] pStart;
-    return sResult;
+    result.resize(static_cast<std::size_t>(pEnd - pStart));
+    return result;
 }
 
 
