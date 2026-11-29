@@ -369,13 +369,19 @@ int Transaction::processURI(const char *uri, const char *method,
     const size_t methodLength = std::strlen(method);
     m_variableRequestMethod.set(method, 0);
 
+    std::string requestLine;
+    requestLine.reserve(methodLength + 1 + m_uri.size()
+        + sizeof(" HTTP/") - 1 + m_httpVersion.size());
+    requestLine.append(method, methodLength);
+    requestLine.push_back(' ');
+    requestLine.append(m_uri);
+    requestLine.append(" HTTP/");
+    requestLine.append(m_httpVersion);
 
-    std::string requestLine(std::string(method) + " " + std::string(uri));
-    m_variableRequestLine.set(requestLine \
-        + " HTTP/" + std::string(http_version), m_variableOffset);
+    m_variableRequestLine.set(requestLine, m_variableOffset);
 
-    m_variableRequestProtocol.set("HTTP/" + std::string(http_version),
-        m_variableOffset + requestLine.size() + 1);
+    m_variableRequestProtocol.set("HTTP/" + m_httpVersion,
+        m_variableOffset + methodLength + 1 + m_uri.size() + 1);
 
     m_uri_no_query_string_decoded = path_info;
 
@@ -433,7 +439,7 @@ int Transaction::processURI(const char *uri, const char *method,
 
     m_variableRequestURI.set(parsedURI, methodLength + 1,
         uri_s.size());
-    m_variableRequestURIRaw.set(uri, methodLength + 1);
+    m_variableRequestURIRaw.set(m_uri, methodLength + 1);
 
     if (m_variableQueryString.m_value.empty() == false) {
         extractArguments("GET", m_variableQueryString.m_value,
