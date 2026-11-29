@@ -366,6 +366,7 @@ int Transaction::processURI(const char *uri, const char *method,
 
     size_t var_size = pos_raw_query;
 
+    const size_t methodLength = std::strlen(method);
     m_variableRequestMethod.set(method, 0);
 
 
@@ -382,7 +383,7 @@ int Transaction::processURI(const char *uri, const char *method,
         std::string qry = std::string(uri_s, pos_raw_query + 1,
             uri_s.length() - (pos_raw_query + 1));
         m_variableQueryString.set(qry, pos_raw_query + 1
-            + std::string(method).size() + 1);
+            + methodLength + 1);
     }
 
 
@@ -390,10 +391,10 @@ int Transaction::processURI(const char *uri, const char *method,
         var_size = uri_s.size();
     }
 
-    m_variablePathInfo.set(path_info, m_variableOffset + strlen(method) +
+    m_variablePathInfo.set(path_info, m_variableOffset + methodLength +
         1, var_size);
     m_variableRequestFilename.set(path_info,  m_variableOffset +
-        strlen(method) + 1, var_size);
+        methodLength + 1, var_size);
 
 
     size_t offset = path_info.find_last_of("/\\");
@@ -401,7 +402,7 @@ int Transaction::processURI(const char *uri, const char *method,
         std::string basename = std::string(path_info, offset + 1,
             path_info.length() - (offset + 1));
         m_variableRequestBasename.set(basename, m_variableOffset +
-            strlen(method) + 1 + offset + 1);
+            methodLength + 1 + offset + 1);
     }
 
     m_variableOffset = m_variableRequestLine.m_value.size();
@@ -430,9 +431,9 @@ int Transaction::processURI(const char *uri, const char *method,
         }
     }
 
-    m_variableRequestURI.set(parsedURI, std::string(method).size() + 1,
+    m_variableRequestURI.set(parsedURI, methodLength + 1,
         uri_s.size());
-    m_variableRequestURIRaw.set(uri, std::string(method).size() + 1);
+    m_variableRequestURIRaw.set(uri, methodLength + 1);
 
     if (m_variableQueryString.m_value.empty() == false) {
         extractArguments("GET", m_variableQueryString.m_value,
