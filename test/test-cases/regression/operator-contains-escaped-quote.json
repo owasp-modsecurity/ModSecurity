@@ -16,7 +16,7 @@
       "headers": {
         "Host": "net.tutsplus.com",
         "Content-Type": "application/x-www-form-urlencoded",
-        "Content-Length": "21"
+        "Content-Length": "18"
       },
       "uri": "/test.pl",
       "method": "POST",
@@ -60,7 +60,7 @@
       "headers": {
         "Host": "net.tutsplus.com",
         "Content-Type": "application/x-www-form-urlencoded",
-        "Content-Length": "23"
+        "Content-Length": "22"
       },
       "uri": "/test.pl",
       "method": "POST",
@@ -148,7 +148,7 @@
       "headers": {
         "Host": "net.tutsplus.com",
         "Content-Type": "application/x-www-form-urlencoded",
-        "Content-Length": "21"
+        "Content-Length": "18"
       },
       "uri": "/test.pl",
       "method": "POST",
@@ -173,6 +173,666 @@
     "rules": [
       "SecRuleEngine On",
       "SecRule ARGS \"test\\(\\)\\\"quote\\\"\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "contains: escaped double quote at the start of the parameter",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=\"abc"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains \\\"abc\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "streq: escaped double quote right after a macro",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "11"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=POST\"x"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@streq %{REQUEST_METHOD}\\\"x\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "contains: escaped backslash becomes one literal backslash",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "8"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\\b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains a\\\\b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "contains: escaped backslash does not match two backslashes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\\\\b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 0",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains a\\\\b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "contains: escaped backslash followed by escaped quote",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\\\"b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains a\\\\\\\"b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "pm: parameter with an escaped double quote",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "11"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=xx a\"b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@pm a\\\"b cde\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "streq: escaped double quote",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "8"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\"b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@streq a\\\"b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "beginsWith: escaped double quote",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "10"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\"bcd"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@beginsWith a\\\"b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "endsWith: escaped double quote",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "10"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=xxa\"b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@endsWith a\\\"b\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "rx: escaped backslash in front of d is a digit class",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=1234"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx ^\\\\d+$\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "rx: escaped backslash in front of d does not match letters",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=abcd"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 0",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx ^\\\\d+$\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "rx: four backslashes match one literal backslash",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "15"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=C:\\Windows"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx ^C:\\\\\\\\Windows$\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "rx: \\Q..\\E quotes the dot",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "8"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a.b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx ^\\\\Qa.b\\\\E$\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "rx: \\Q..\\E quotes the dot, no match for another character",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "8"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=axb"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 0",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx ^\\\\Qa.b\\\\E$\" \"phase:2,id:999,deny,status:500\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "contains: unquoted operator parameter keeps its backslashes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "net.tutsplus.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "9"
+      },
+      "uri": "/test.pl",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "test=a\\\\b"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/xml; charset=utf-8\n\r",
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Rule returned 1",
+      "http_code": 500
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS @contains a\\\\b \"phase:2,id:999,deny,status:500\""
     ]
   }
 ]
