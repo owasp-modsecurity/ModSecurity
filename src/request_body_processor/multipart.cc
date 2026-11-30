@@ -1805,6 +1805,7 @@ bool Multipart::process(const std::string& data, std::string *error,
                              * MULTIPART_BUF_SIZE bytes
                              */
                             m_flag_error = 1;
+                            m_flag_invalid_part = 1;
                             ms_dbg_a(m_transaction, 4,
                                 "Multipart: Part header line over " \
                                 + std::to_string(MULTIPART_BUF_SIZE) \
