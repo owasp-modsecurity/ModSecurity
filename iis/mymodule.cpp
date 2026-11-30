@@ -22,6 +22,7 @@
 //  IIS7 Server API header file
 #include <Windows.h>
 #include <sal.h>
+#include <string.h>
 #include <strsafe.h>
 #include "httpserv.h"
 
@@ -104,7 +105,14 @@ char *GetIpAddr(apr_pool_t *pool, PSOCKADDR pAddr)
     if (GetNameInfo(pAddr, addrSize, buf, NI_MAXHOST, nullptr, 0, NI_NUMERICHOST) != 0) {
         return apr_pstrdup(pool, "");
     }
-    
+
+    if (pAddr->sa_family == AF_INET6) {
+        char *zone = strchr(buf, '%');
+        if (zone != nullptr) {
+            *zone = '\0';
+        }
+    }
+
     return buf;
 }
 
@@ -302,7 +310,7 @@ HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf)
 	HRESULT hr = S_OK;
 
     pIoBuffer = (BYTE *)VirtualAlloc(NULL,
-                                        1,
+                                        m_dwPageSize,
                                         MEM_COMMIT | MEM_RESERVE,
                                         PAGE_READWRITE);
     if (pIoBuffer == NULL)
@@ -639,9 +647,9 @@ CMyHttpModule::OnSendResponse(
 
          ZeroMemory(szLength, sizeof(szLength));
 
-         hr = StringCchPrintfA(
+          hr = StringCchPrintfA(
                     szLength, 
-                    sizeof(szLength) / sizeof(CHAR) - 1, "%d", 
+                    sizeof(szLength) / sizeof(CHAR), "%llu", 
                     ulTotalLength);
 
         if(FAILED(hr))
@@ -840,7 +848,7 @@ CMyHttpModule::OnBeginRequest(
 	r->hostname = ConvertUTF16ToUTF8(req->CookedUrl.pHost, req->CookedUrl.HostLength / sizeof(WCHAR), r->pool);
 	r->path_info = ConvertUTF16ToUTF8(req->CookedUrl.pAbsPath, req->CookedUrl.AbsPathLength / sizeof(WCHAR), r->pool);
 
-	if(r->hostname == NULL)
+	if(r->hostname == NULL || r->hostname[0] == '\0')
 	{
 		if(req->Headers.KnownHeaders[HttpHeaderHost].pRawValue != NULL)
 			r->hostname = ZeroTerminate(req->Headers.KnownHeaders[HttpHeaderHost].pRawValue,
@@ -941,12 +949,20 @@ CMyHttpModule::OnBeginRequest(
 	switch(req->Verb)
 	{
 	case HttpVerbUnparsed:
-	case HttpVerbUnknown:
 	case HttpVerbInvalid:
     case HttpVerbTRACK:  // used by Microsoft Cluster Server for a non-logged trace
     case HttpVerbSEARCH:
 	default:
 		r->method = "INVALID";
+		r->method_number = M_INVALID;
+		break;
+	case HttpVerbUnknown:
+		// IIS reports unrecognized methods (e.g. PATCH) as HttpVerbUnknown;
+		// keep the raw verb so REQUEST_METHOD is not collapsed to "INVALID".
+		if(req->pUnknownVerb != nullptr && req->UnknownVerbLength > 0)
+			r->method = ZeroTerminate(req->pUnknownVerb, req->UnknownVerbLength, r->pool);
+		else
+			r->method = "INVALID";
 		r->method_number = M_INVALID;
 		break;
 	case HttpVerbOPTIONS:
@@ -1139,7 +1155,7 @@ apr_status_t WriteBodyCallback(request_rec *r, char *buf, unsigned int length)
 
     HRESULT hr = StringCchPrintfA(
             szLength, 
-            sizeof(szLength) / sizeof(CHAR) - 1, "%d", 
+            sizeof(szLength) / sizeof(CHAR), "%u", 
             length);
 
     if(FAILED(hr))
@@ -1227,7 +1243,7 @@ apr_status_t WriteResponseCallback(request_rec *r, char *buf, unsigned int lengt
 
     HRESULT hr = StringCchPrintfA(
             szLength, 
-            sizeof(szLength) / sizeof(CHAR) - 1, "%d", 
+            sizeof(szLength) / sizeof(CHAR), "%u", 
             length);
 
     if(FAILED(hr))
