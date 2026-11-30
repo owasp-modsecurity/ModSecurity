@@ -271,7 +271,8 @@ void Multipart::validate_quotes(const char *data, char quote)  {
 }
 
 
-int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
+int Multipart::parse_content_disposition(const char *c_d_value, int offset,
+    bool *filename_param_space) {
     const char *p = NULL;
 
     /* accept only what we understand */
@@ -319,6 +320,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
 
         name = std::string(start, (p - start));
 
+        bool space_before_eq = (*p != '=');
         while ((*p == '\t') || (*p == ' ')) {
             p++;
         }
@@ -331,9 +333,9 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
             return -13;
         }
 
-        if ((p != start + name.length())
+        if (space_before_eq
             && ((name == "filename") || (name == "filename*"))) {
-            m_mpp->m_filenameParamSpace = true;
+            *filename_param_space = true;
         }
 
         p++;
@@ -829,9 +831,11 @@ int Multipart::process_part_header(std::string *error, int offset) {
         }
         header_value = m_mpp->m_headers.at("Content-Disposition").second;
 
+        bool filename_param_space = false;
         try {
             rc = parse_content_disposition(header_value.c_str(),
-                m_mpp->m_headers.at("Content-Disposition").first);
+                m_mpp->m_headers.at("Content-Disposition").first,
+                &filename_param_space);
         } catch (...) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Unexpected error parsing Content-Disposition header.");
@@ -865,7 +869,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
          * presence of the other one (or of "filename=" somewhere else in the
          * header, e.g. inside the name value) does not hide it.
          */
-        if (m_mpp->m_filenameParamSpace) {
+        if (filename_param_space) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Invalid Content-Disposition " \
                 "header (filename).");

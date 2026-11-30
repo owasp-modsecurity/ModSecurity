@@ -100,7 +100,6 @@ class MultipartPart {
      m_filenameStar(""),
      m_filenameOffset(0),
      m_filenameStarOffset(0),
-     m_filenameParamSpace(false),
      m_filename_charset(""),
      m_filename_charsetOffset(0),
      m_filename_language(""),
@@ -145,10 +144,6 @@ class MultipartPart {
     std::string m_filenameStar; // need to keep track of this for filename* parsing
     size_t m_filenameOffset;
     size_t m_filenameStarOffset;
-    /* set when "filename" or "filename*" is followed by whitespace
-     * before "=", which crude parsers looking for "filename=" miss
-     */
-    bool m_filenameParamSpace;
 
     std::string m_filename_charset;
     size_t m_filename_charsetOffset;
@@ -184,7 +179,12 @@ class Multipart {
     static int is_token_char(unsigned char c);
     int multipart_complete(std::string *err);
 
-    int parse_content_disposition(const char *c_d_value, int offset);
+    /* *filename_param_space is set when "filename" or "filename*" is
+     * followed by whitespace before "=", which crude parsers looking for
+     * "filename=" miss
+     */
+    int parse_content_disposition(const char *c_d_value, int offset,
+        bool *filename_param_space);
     bool process(const std::string& data, std::string *err, int offset);
     int process_boundary(int last_part);
     int process_part_header(std::string *error, int offset);
