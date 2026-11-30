@@ -355,7 +355,13 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
                 p++;
             }
             if ((*p != '\'') || (p == start_of_charset)) {
-                m_flag_invalid_quoting = 1;
+                /* A double quote where the charset should be (e.g. a quoted
+                 * filename*="UTF-8''...") is a quoting problem; a missing or
+                 * invalid charset alone (e.g. filename*=a.txt) is not.
+                 */
+                if (*p == '"') {
+                    m_flag_invalid_quoting = 1;
+                }
                 return -16; // Must be at least one legit char before ' for start of language
             }
             m_mpp->m_filename_charset.assign(start_of_charset, (p - start_of_charset));
@@ -391,6 +397,10 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
                 } else if (isalnum(static_cast<unsigned char>(*p)) || strchr(attr_char_special, *p)) {
                     p++;
                 } else {
+                    /* a quote in the value, e.g. filename*=UTF-8''"a.txt" */
+                    if ((*p == '"') || (*p == '\'')) {
+                        m_flag_invalid_quoting = 1;
+                    }
                     return -19;
                 }
             }
