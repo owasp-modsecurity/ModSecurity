@@ -331,6 +331,11 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
             return -13;
         }
 
+        if ((p != start + name.length())
+            && ((name == "filename") || (name == "filename*"))) {
+            m_mpp->m_filenameParamSpace = true;
+        }
+
         p++;
 
         while ((*p == '\t') || (*p == ' ')) {
@@ -843,23 +848,24 @@ int Multipart::process_part_header(std::string *error, int offset) {
             return -1;
         }
 
+        /* Some parsers use crude methods to extract the name and filename
+         * values from the C-D header. We need to check for the case where they
+         * didn't understand C-D but we did: whitespace between "filename" or
+         * "filename*" and "=". Each parameter is checked on its own, so the
+         * presence of the other one (or of "filename=" somewhere else in the
+         * header, e.g. inside the name value) does not hide it.
+         */
+        if (m_mpp->m_filenameParamSpace) {
+            ms_dbg_a(m_transaction, 1,
+                "Multipart: Invalid Content-Disposition " \
+                "header (filename).");
+
+            error->assign("Multipart: Invalid Content-Disposition " \
+                "header (filename).");
+            return -1;
+        }
+
         if (!m_mpp->m_filename.empty() || !m_mpp->m_filenameStar.empty()) {
-            /* Some parsers use crude methods to extract the name and filename
-             * values from the C-D header. We need to check for the case where they
-             * didn't understand C-D but we did.
-             *
-             * also we need to check if any of the filename or filename* is present
-             */
-            if (strstr(header_value.c_str(), "filename=") == NULL && strstr(header_value.c_str(), "filename*=") == NULL) {
-                ms_dbg_a(m_transaction, 1,
-                    "Multipart: Invalid Content-Disposition " \
-                    "header (filename).");
-
-                error->assign("Multipart: Invalid Content-Disposition " \
-                    "header (filename).");
-                return -1;
-            }
-
             m_mpp->m_type = MULTIPART_FILE;
         } else {
             m_mpp->m_type = MULTIPART_FORMDATA;
