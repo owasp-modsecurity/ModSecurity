@@ -82,11 +82,16 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 #endif
 
 /**
- *
+ * Parses the Content-Disposition header value. *filename_param_space is set
+ * to 1 when "filename" or "filename*" is followed by whitespace before "=",
+ * which crude parsers looking for "filename=" miss.
  */
-static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value) {
+static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
+    int *filename_param_space)
+{
     assert(msr != NULL);
     assert(c_d_value != NULL);
+    assert(filename_param_space != NULL);
     char *p = NULL, *t = NULL;
 
     /* accept only what we understand */
@@ -118,14 +123,15 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
 
         name = apr_pstrmemdup(msr->mp, start, (p - start));
 
+        int space_before_eq = (*p != '=');
         while((*p == '\t') || (*p == ' ')) p++;
         if (*p == '\0') return -5;
 
         if (*p != '=') return -13;
-        if ((p != start + strlen(name))
+        if (space_before_eq
             && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
         {
-            msr->mpd->mpp->filename_param_space = 1;
+            *filename_param_space = 1;
         }
         p++;
 
@@ -382,6 +388,7 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
                 &&(msr->mpd->buf[1] == '\0') ) )
     { /* Empty line. */
         char *header_value = NULL;
+        int filename_param_space = 0;
 
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Disposition");
         if (header_value == NULL) {
@@ -389,7 +396,7 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
-        rc = multipart_parse_content_disposition(msr, header_value);
+        rc = multipart_parse_content_disposition(msr, header_value, &filename_param_space);
         if (rc < 0) {
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%d): %s.",
                     rc, log_escape_nq(msr->mp, header_value));
@@ -408,7 +415,7 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
          * presence of the other one (or of "filename=" somewhere else in the
          * header, e.g. inside the name value) does not hide it.
          */
-        if (msr->mpd->mpp->filename_param_space) {
+        if (filename_param_space) {
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
             return -1;
         }

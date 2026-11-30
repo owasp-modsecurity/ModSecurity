@@ -55,10 +55,6 @@ struct multipart_part {
     char                    *filename_star;
     char                    *filename_charset;
     char                    *filename_language;
-    /* set when "filename" or "filename*" is followed by whitespace
-     * before "=", which crude parsers looking for "filename=" miss
-     */
-    int                      filename_param_space;
 
     char                    *last_header_name;
     apr_table_t             *headers;
