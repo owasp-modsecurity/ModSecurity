@@ -146,7 +146,13 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 p++;
             }
             if ((*p != '\'') || (p == start_of_charset)) {
-                msr->mpd->flag_invalid_quoting = 1;
+                /* A double quote where the charset should be (e.g. a quoted
+                 * filename*="UTF-8''...") is a quoting problem; a missing or
+                 * invalid charset alone (e.g. filename*=a.txt) is not.
+                 */
+                if (*p == '"') {
+                    msr->mpd->flag_invalid_quoting = 1;
+                }
                 return -16; // Must be at least one legit char before ' for start of language
             }
             msr->mpd->mpp->filename_charset = apr_pstrmemdup(msr->mp, start_of_charset, (p - start_of_charset));
@@ -181,6 +187,10 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 } else if (isalnum(*p) || strchr(attr_char_special, *p)) {
                     p++;
                 } else {
+                    /* a quote in the value, e.g. filename*=UTF-8''"a.txt" */
+                    if ((*p == '"') || (*p == '\'')) {
+                        msr->mpd->flag_invalid_quoting = 1;
+                    }
                     return -19;
                 }
             }
