@@ -366,21 +366,18 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
 
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Disposition");
         if (header_value == NULL) {
-            msr->mpd->flag_invalid_part = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: Part missing Content-Disposition header.");
             return -1;
         }
 
         rc = multipart_parse_content_disposition(msr, header_value);
         if (rc < 0) {
-            msr->mpd->flag_invalid_part = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%d): %s.",
                     rc, log_escape_nq(msr->mp, header_value));
             return -1;
         }
 
         if (msr->mpd->mpp->name == NULL) {
-            msr->mpd->flag_invalid_part = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: Content-Disposition header missing name field.");
             return -1;
         }
@@ -391,7 +388,6 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
              * didn't understand C-D but we did.
              */
             if (strstr(header_value, "filename=") == NULL && strstr(header_value, "filename*=") == NULL) {
-                msr->mpd->flag_invalid_part = 1;
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
                 return -1;
             }
@@ -1346,6 +1342,7 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
 
                         if (multipart_process_part_header(msr, error_msg) < 0) {
                             msr->mpd->flag_error = 1;
+                            msr->mpd->flag_invalid_part = 1;
                             return -1;
                         }
                     } else {
