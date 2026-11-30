@@ -524,12 +524,12 @@
     },
     "expected": {
       "debug_log": "Multipart: Duplicate part header: Content-Type.",
-      "error_log": "Multipart request body failed strict validation: DH 1",
+      "error_log": "Multipart request body failed strict validation: DH 1, IP 1",
       "http_code": 400
     },
     "rules": [
       "SecRuleEngine On",
-      "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}'\""
+      "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}, IP %{MULTIPART_INVALID_PART}'\""
     ]
   },
   {
