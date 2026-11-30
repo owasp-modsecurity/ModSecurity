@@ -3519,7 +3519,8 @@
     "rules": [
       "SecRuleEngine On",
       "SecRequestBodyAccess On",
-      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Duplicate part header: Content-Type.\" \"id:1,phase:2,deny,status:403,log\""
+      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Duplicate part header: Content-Type.\" \"id:1,phase:2,deny,status:403,log,chain\"",
+      "SecRule MULTIPART_DUPLICATE_PART_HEADER \"@eq 1\" \"t:none\""
     ]
   },
   {

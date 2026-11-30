@@ -745,7 +745,7 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
 
         error->assign("Multipart: unknown part type: " \
             + std::to_string(m_mpp->m_type));
-        return false;
+        return -1;
     }
 
     /* store the reserved bytes to the multipart
@@ -761,7 +761,7 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
         m_reserve[0] = 0;
     }
 
-    return true;
+    return 1;
 }
 
 
