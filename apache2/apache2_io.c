@@ -368,7 +368,7 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
  * in order to determine whether output buffering should
  * run or not.
  */
-static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
+int output_filter_should_run(modsec_rec *msr, request_rec *r) {
     assert(msr != NULL);
     assert(r != NULL);
     char *content_type = NULL;

@@ -46,6 +46,7 @@ class REQUEST_STORED_CONTEXT : public IHttpStoredContext
 		m_pResponseBuffer = NULL;
 		m_pResponseLength = 0;
 		m_pResponsePosition = 0;
+		m_bResponseTruncated = false;
 	}
 
     ~REQUEST_STORED_CONTEXT()
@@ -84,6 +85,8 @@ class REQUEST_STORED_CONTEXT : public IHttpStoredContext
 	char				*m_pResponseBuffer;
 	ULONGLONG			m_pResponseLength;
 	ULONGLONG			m_pResponsePosition;
+	// only the first SecResponseBodyLimit bytes of the body were buffered
+	bool				m_bResponseTruncated;
 };
 
 
@@ -300,7 +303,7 @@ REQUEST_STORED_CONTEXT *RetrieveIISContext(request_rec *r)
 }
 
 
-HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf)
+HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf, ULONGLONG maxLength)
 {
     OVERLAPPED ovl;
     DWORD dwDataStartOffset;
@@ -329,7 +332,7 @@ HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf)
 		goto Done;
     }
 
-	while(bytesTotal < chunk->FromFileHandle.ByteRange.Length.QuadPart)
+	while(bytesTotal < chunk->FromFileHandle.ByteRange.Length.QuadPart && bytesTotal < maxLength)
 	{
 		DWORD bytesRead = 0;
 		int was_eof = 0;
@@ -401,6 +404,10 @@ HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf)
 		{ 
 			bytesRead = chunk->FromFileHandle.ByteRange.Length.QuadPart - bytesTotal; 
 		}
+		if ((bytesTotal + bytesRead) > maxLength)
+		{
+			bytesRead = (DWORD)(maxLength - bytesTotal);
+		}
 
 		memcpy(buf, pIoBuffer + dwDataStartOffset, bytesRead);
 
@@ -452,6 +459,9 @@ CMyHttpModule::OnSendResponse(
     LARGE_INTEGER  lFileSize;
     REQUEST_NOTIFICATION_STATUS ret = RQ_NOTIFICATION_CONTINUE;
 	ULONGLONG ulTotalLength = 0;
+	ULONGLONG ulBodyLength = 0;
+	apr_size_t ulBufferLength = 0;
+	int bufferRc = 0;
 	DWORD c;
 	request_rec *r = rsc->m_pRequestRec;
 
@@ -595,24 +605,53 @@ CMyHttpModule::OnSendResponse(
         }
     }
 
-	rsc->m_pResponseBuffer = (char *)apr_palloc(rsc->m_pRequestRec->pool, ulTotalLength);
+	ulBodyLength = ulTotalLength;
+
+	// Buffer only what will be inspected: nothing if the MIME type is not
+	// inspected, at most SecResponseBodyLimit bytes otherwise. A body over
+	// the limit with SecResponseBodyLimitAction Reject is not buffered;
+	// modsecProcessResponse() rejects it.
+	//
+	bufferRc = modsecResponseBodyBufferSize(r, ulBodyLength, &ulBufferLength);
+
+	if(bufferRc <= 0 || ulBufferLength == 0)
+		goto SetContentLength;
+
+	rsc->m_pResponseBuffer = (char *)apr_palloc(rsc->m_pRequestRec->pool, ulBufferLength);
+
+	if(rsc->m_pResponseBuffer == NULL)
+	{
+		hr = E_OUTOFMEMORY;
+		goto SetContentLength;
+	}
+
+	rsc->m_bResponseTruncated = (ulBufferLength < ulBodyLength);
 
 	ulTotalLength = 0;
 
-    for(c = 0; c < pRawHttpResponse->EntityChunkCount; c++ )
+    for(c = 0; c < pRawHttpResponse->EntityChunkCount && ulTotalLength < ulBufferLength; c++ )
     {
+        ULONGLONG ulLeft = ulBufferLength - ulTotalLength;
+
         pSourceDataChunk = &pRawHttpResponse->pEntityChunks[ c ];
 
         switch( pSourceDataChunk->DataChunkType )
         {
             case HttpDataChunkFromMemory:
-				memcpy(rsc->m_pResponseBuffer + ulTotalLength, pSourceDataChunk->FromMemory.pBuffer, pSourceDataChunk->FromMemory.BufferLength);
-                ulTotalLength += pSourceDataChunk->FromMemory.BufferLength;
+                {
+                    ULONGLONG ulCopy = pSourceDataChunk->FromMemory.BufferLength;
+
+                    if(ulCopy > ulLeft)
+                        ulCopy = ulLeft;
+
+                    memcpy(rsc->m_pResponseBuffer + ulTotalLength, pSourceDataChunk->FromMemory.pBuffer, (size_t)ulCopy);
+                    ulTotalLength += ulCopy;
+                }
                 break;
             case HttpDataChunkFromFileHandle:
                 pFileByteRange = &pSourceDataChunk->FromFileHandle.ByteRange;
 
-				if(ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength) != S_OK)
+				if(ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength, ulLeft) != S_OK)
 				{
 			        DWORD dwErr = GetLastError();
 
@@ -620,7 +659,7 @@ CMyHttpModule::OnSendResponse(
 	                goto Finished;
 				}
 
-                ulTotalLength += pFileByteRange->Length.QuadPart;
+                ulTotalLength += (pFileByteRange->Length.QuadPart < ulLeft) ? pFileByteRange->Length.QuadPart : ulLeft;
                 break;
             default:
                 // TBD: consider implementing HttpDataChunkFromFragmentCache, 
@@ -632,6 +671,12 @@ CMyHttpModule::OnSendResponse(
 
 	rsc->m_pResponseLength = ulTotalLength;
 
+	// ReadFileChunk() shortens a file chunk that hits EOF early
+	//
+	if(!rsc->m_bResponseTruncated)
+		ulBodyLength = ulTotalLength;
+
+SetContentLength:
 	//
     // If there's no content-length set, we need to set it to avoid chunked transfer mode
     // We can only do it if there is it's the only response to be sent.
@@ -650,7 +695,7 @@ CMyHttpModule::OnSendResponse(
           hr = StringCchPrintfA(
                     szLength, 
                     sizeof(szLength) / sizeof(CHAR), "%llu", 
-                    ulTotalLength);
+                    ulBodyLength);
 
         if(FAILED(hr))
         {
@@ -1218,6 +1263,12 @@ apr_status_t WriteResponseCallback(request_rec *r, char *buf, unsigned int lengt
 	REQUEST_STORED_CONTEXT *rsc = RetrieveIISContext(r);
 
 	if(rsc == NULL || rsc->m_pRequestRec == NULL || rsc->m_pResponseBuffer == NULL)
+		return APR_SUCCESS;
+
+	// Only the first SecResponseBodyLimit bytes were buffered: writing them
+	// back would cut the response, so the client gets the original one.
+	//
+	if(rsc->m_bResponseTruncated)
 		return APR_SUCCESS;
 
 	IHttpContext *pHttpContext = rsc->m_pHttpContext;

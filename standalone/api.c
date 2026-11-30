@@ -533,6 +533,51 @@ int modsecIsResponseBodyAccessEnabled(request_rec *r)
     return msr->txcfg->resbody_access;
 }
 
+/*
+ * Tells a connector that buffers the response body itself (the IIS module)
+ * how much of it to buffer for inspection, before it buffers anything.
+ *
+ * Returns 1 and sets *size when the body is inspected; *size is at most
+ * SecResponseBodyLimit. Returns 0 when nothing is to be buffered (response
+ * body access is off, or the MIME type is not inspected). Returns -1 when
+ * the body is larger than SecResponseBodyLimit and SecResponseBodyLimitAction
+ * is Reject; the length is then put into the Content-Length of
+ * r->headers_out, so that modsecProcessResponse() rejects the response.
+ */
+int modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total, apr_size_t *size) {
+    modsec_rec *msr = retrieve_msr(r);
+
+    *size = 0;
+
+    if (msr == NULL || msr->txcfg == NULL)
+        return 0;
+
+    if (output_filter_should_run(msr, r) <= 0)
+        return 0;
+
+    if (msr->txcfg->of_limit < 0)
+        return 0;
+
+    if (total > (apr_uint64_t)msr->txcfg->of_limit) {
+        if (msr->txcfg->of_limit_action == RESPONSE_BODY_LIMIT_ACTION_REJECT) {
+            apr_table_setn(r->headers_out, "Content-Length",
+                    apr_psprintf(r->pool, "%" APR_UINT64_T_FMT, total));
+            return -1;
+        }
+
+        if (msr->txcfg->debuglog_level >= 4) {
+            msr_log(msr, 4, "Output filter: Processing partial response body (limit %ld)",
+                    msr->txcfg->of_limit);
+        }
+
+        *size = (apr_size_t)msr->txcfg->of_limit;
+        return 1;
+    }
+
+    *size = (apr_size_t)total;
+    return 1;
+}
+
 int modsecProcessResponse(request_rec *r)   {
     int status;
     modsec_rec *msr;
