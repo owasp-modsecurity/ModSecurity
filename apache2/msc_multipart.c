@@ -1363,6 +1363,7 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                              * MULTIPART_BUF_SIZE bytes
                              */
                             msr->mpd->flag_error = 1;
+                            msr->mpd->flag_invalid_part = 1;
                             *error_msg = apr_psprintf(msr->mp,
                                 "Multipart: Part header line over %d bytes long",
                                 MULTIPART_BUF_SIZE);
