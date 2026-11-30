@@ -806,7 +806,6 @@ int Multipart::process_part_header(std::string *error, int offset) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Part missing Content-Disposition header.");
 
-            m_flag_invalid_part = 1;
             error->assign("Multipart: Part missing " \
                 "Content-Disposition header.");
             return -1;
@@ -826,7 +825,6 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 "Multipart: Invalid Content-Disposition header ("
                 + std::to_string(rc) + "): " + header_value);
 
-            m_flag_invalid_part = 1;
             error->assign("Multipart: Invalid Content-Disposition header ("
                 + std::to_string(rc) + "): " + header_value);
             return -1;
@@ -837,7 +835,6 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 "Multipart: Content-Disposition header missing " \
                 "name field.");
 
-            m_flag_invalid_part = 1;
             error->assign("Multipart: Content-Disposition header missing " \
                 "name field.");
 
@@ -852,7 +849,6 @@ int Multipart::process_part_header(std::string *error, int offset) {
              * also we need to check if any of the filename or filename* is present
              */
             if (strstr(header_value.c_str(), "filename=") == NULL && strstr(header_value.c_str(), "filename*=") == NULL) {
-                m_flag_invalid_part = 1;
                 ms_dbg_a(m_transaction, 1,
                     "Multipart: Invalid Content-Disposition " \
                     "header (filename).");
@@ -1799,6 +1795,7 @@ bool Multipart::process(const std::string& data, std::string *error,
 
                         if (process_part_header(error, offset + z) < 0) {
                             m_flag_error = 1;
+                            m_flag_invalid_part = 1;
                             return false;
                         }
 
