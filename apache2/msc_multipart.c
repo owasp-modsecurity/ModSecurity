@@ -189,7 +189,10 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
             }
 
             p++;
-            if (*p == '\0') return -7;
+            if (*p == '\0') {
+                msr->mpd->flag_invalid_quoting = 1;
+                return -7; /* nothing after the opening quote */
+            }
 
             start = p;
             value = apr_pstrdup(msr->mp, p);
@@ -199,6 +202,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 if (*p == '\\') {
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
+                        msr->mpd->flag_invalid_quoting = 1;
                         return -8;
                     }
                     /* only quote and \ can be escaped */
