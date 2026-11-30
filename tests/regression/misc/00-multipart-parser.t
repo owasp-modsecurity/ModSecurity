@@ -1529,7 +1529,6 @@
         ),
     ),
 },
-
 {
     type => "misc",
     comment => "multipart parser (quoted boundary value - two quoted values)",
