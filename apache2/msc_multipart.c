@@ -122,6 +122,11 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
         if (*p == '\0') return -5;
 
         if (*p != '=') return -13;
+        if ((p != start + strlen(name))
+            && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
+        {
+            msr->mpd->mpp->filename_param_space = 1;
+        }
         p++;
 
         while((*p == '\t') || (*p == ' ')) p++;
@@ -386,16 +391,19 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
-        if (msr->mpd->mpp->filename != NULL) {
-            /* Some parsers use crude methods to extract the name and filename
-             * values from the C-D header. We need to check for the case where they
-             * didn't understand C-D but we did.
-             */
-            if (strstr(header_value, "filename=") == NULL && strstr(header_value, "filename*=") == NULL) {
-                *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
-                return -1;
-            }
+        /* Some parsers use crude methods to extract the name and filename
+         * values from the C-D header. We need to check for the case where they
+         * didn't understand C-D but we did: whitespace between "filename" or
+         * "filename*" and "=". Each parameter is checked on its own, so the
+         * presence of the other one (or of "filename=" somewhere else in the
+         * header, e.g. inside the name value) does not hide it.
+         */
+        if (msr->mpd->mpp->filename_param_space) {
+            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
+            return -1;
+        }
 
+        if (msr->mpd->mpp->filename != NULL) {
             msr->mpd->mpp->type = MULTIPART_FILE;
         } else {
             msr->mpd->mpp->type = MULTIPART_FORMDATA;
