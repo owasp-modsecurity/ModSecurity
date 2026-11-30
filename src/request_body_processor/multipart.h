@@ -179,7 +179,12 @@ class Multipart {
     static int is_token_char(unsigned char c);
     int multipart_complete(std::string *err);
 
-    int parse_content_disposition(const char *c_d_value, int offset);
+    /* *filename_param_space is set when "filename" or "filename*" is
+     * followed by whitespace before "=", which crude parsers looking for
+     * "filename=" miss
+     */
+    int parse_content_disposition(const char *c_d_value, int offset,
+        bool *filename_param_space);
     bool process(const std::string& data, std::string *err, int offset);
     int process_boundary(int last_part);
     int process_part_header(std::string *error, int offset);
