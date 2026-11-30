@@ -403,13 +403,15 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
 
             p++;
             if (*p == '\0') {
-                return -7;
+                m_flag_invalid_quoting = 1;
+                return -7; /* nothing after the opening quote */
             }
 
             while (*p != '\0') {
                 if (*p == '\\') {
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
+                        m_flag_invalid_quoting = 1;
                         return -8;
                     }
                     /* only quote and \ can be escaped */
