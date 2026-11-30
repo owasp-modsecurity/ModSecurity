@@ -417,11 +417,11 @@
 		SecDebugLogLevel 9
 		SecRequestBodyAccess On
 		SecRuleEngine On
-		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}'"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}, IP %{MULTIPART_INVALID_PART}'"
 	),
 	match_log => {
 		debug => [ qr/Multipart: Duplicate part header: Content-Type./s, 1 ],
-		error => [ qr/Multipart request body failed strict validation: DH 1/s, 1 ],
+		error => [ qr/Multipart request body failed strict validation: DH 1, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
