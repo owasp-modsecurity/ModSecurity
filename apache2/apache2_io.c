@@ -368,7 +368,7 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
  * in order to determine whether output buffering should
  * run or not.
  */
-int output_filter_should_run(modsec_rec *msr, request_rec *r) {
+static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
     assert(msr != NULL);
     assert(r != NULL);
     char *content_type = NULL;
@@ -427,24 +427,21 @@ int output_filter_should_run(modsec_rec *msr, request_rec *r) {
 }
 
 /**
- * Initialises the output filter.
+ * Decides from the configuration and the response headers whether the
+ * output filter observes the response body. Returns 1 to observe it, 0 not
+ * to, -1 on error and -2 when the Content-Length is over the limit and the
+ * limit action is Reject (the response is then rejected without reading the
+ * body). output_filter_init() uses it, and so does a connector that buffers
+ * the response body itself (the IIS module, through
+ * modsecResponseBodyBufferSize()) before it buffers anything; that call
+ * passes log_content_length 0, so that the Content-Length messages are
+ * logged once, by the filter.
  */
-static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
-        apr_bucket_brigade *bb_in)
-{
+int output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length) {
     assert(msr != NULL);
-    assert(f != NULL);
-    request_rec *r = f->r;
+    assert(r != NULL);
     const char *s_content_length = NULL;
-    apr_status_t rc;
-
-    assert(msr != NULL);
-    msr->of_brigade = apr_brigade_create(msr->mp, f->c->bucket_alloc);
-    if (msr->of_brigade == NULL) {
-        msr_log(msr, 1, "Output filter: Failed to create brigade.");
-        return -1;
-    }
-    msr->of_status = OF_STATUS_IN_PROGRESS;
+    int rc;
 
     rc = output_filter_should_run(msr, r);
     if (rc < 0) return -1; /* output_filter_should_run() generates error msg */
@@ -472,14 +469,16 @@ static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
         long int len;
 
         len = strtol(s_content_length, NULL, 10);
-        if ((len == LONG_MIN)||(len == LONG_MAX)||(len < 0)||(len >= 1073741824)) {
-            msr_log(msr, 1, "Output filter: Invalid Content-Length: %s", log_escape_nq(r->pool,
-                        (char *)s_content_length));
+        if ((len == LONG_MIN)||(len == LONG_MAX)||(len < 0)||(len >= RESPONSE_BODY_HARD_LIMIT)) {
+            if (log_content_length) {
+                msr_log(msr, 1, "Output filter: Invalid Content-Length: %s", log_escape_nq(r->pool,
+                            (char *)s_content_length));
+            }
             return -1; /* Invalid. */
         }
 
         if (len == 0) {
-            if (msr->txcfg->debuglog_level >= 4) {
+            if (log_content_length && msr->txcfg->debuglog_level >= 4) {
                 msr_log(msr, 4, "Output filter: Skipping response since Content-Length is zero.");
             }
 
@@ -487,14 +486,35 @@ static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
         }
 
         if (len > msr->txcfg->of_limit) {
-            msr_log(msr, 1, "Output filter: Content-Length (%s) over the limit (%ld).",
-                    log_escape_nq(r->pool, (char *)s_content_length), msr->txcfg->of_limit);
+            if (log_content_length) {
+                msr_log(msr, 1, "Output filter: Content-Length (%s) over the limit (%ld).",
+                        log_escape_nq(r->pool, (char *)s_content_length), msr->txcfg->of_limit);
+            }
             msr->outbound_error = 1;
             return -2; /* Over the limit. */
         }
     }
 
     return 1;
+}
+
+/**
+ * Initialises the output filter.
+ */
+static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
+        apr_bucket_brigade *bb_in)
+{
+    assert(msr != NULL);
+    assert(f != NULL);
+
+    msr->of_brigade = apr_brigade_create(msr->mp, f->c->bucket_alloc);
+    if (msr->of_brigade == NULL) {
+        msr_log(msr, 1, "Output filter: Failed to create brigade.");
+        return -1;
+    }
+    msr->of_status = OF_STATUS_IN_PROGRESS;
+
+    return output_filter_check(msr, f->r, 1);
 }
 
 /**

@@ -67,7 +67,7 @@ apr_status_t DSOLOCAL input_filter(ap_filter_t *f, apr_bucket_brigade *bb_out,
 
 apr_status_t DSOLOCAL output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in);
 
-int DSOLOCAL output_filter_should_run(modsec_rec *msr, request_rec *r);
+int DSOLOCAL output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length);
 
 apr_status_t DSOLOCAL output_filter_process_headers(modsec_rec *msr, request_rec *r);
 

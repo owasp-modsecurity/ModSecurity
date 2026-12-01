@@ -554,10 +554,13 @@ int modsecProcessResponseHeaders(request_rec *r) {
     if (msr == NULL)
         return 0; /* modsecProcessResponse() reports it */
 
+    /* The status line is set as send_error_bucket() sets it for the
+     * output filter, so that the audit log shows the status sent. */
     rc = output_filter_process_headers(msr, r);
     if (rc < 0) {
         msr->of_status = OF_STATUS_COMPLETE;
         msr->resbody_status = RESBODY_STATUS_ERROR;
+        r->status_line = ap_get_status_line(HTTP_INTERNAL_SERVER_ERROR);
         return HTTP_INTERNAL_SERVER_ERROR;
     }
 
@@ -566,6 +569,7 @@ int modsecProcessResponseHeaders(request_rec *r) {
         if (status != DECLINED) { /* DECLINED means we allow-ed the request. */
             msr->of_status = OF_STATUS_COMPLETE;
             msr->resbody_status = RESBODY_STATUS_ERROR;
+            r->status_line = ap_get_status_line(status);
             return status;
         }
     }
@@ -578,10 +582,13 @@ int modsecProcessResponseHeaders(request_rec *r) {
  * how many bytes of a body of 'total' bytes to buffer for inspection, before
  * it buffers anything. Call it after modsecProcessResponseHeaders().
  *
- * Returns 0 when the body is not inspected (response body access is off, or
- * the MIME type is not inspected). Otherwise the whole body, but at most
- * SecResponseBodyLimit + 1 bytes: the byte over the limit is what tells the
- * output filter that the body is too large, so it applies
+ * Returns 0 when the body is not read: response body access is off, the MIME
+ * type is not inspected, the rule engine is off (ctl:ruleEngine=Off in phase
+ * RESPONSE_HEADERS), or the limit action is Reject and the Content-Length
+ * is over the limit or invalid (the output filter then rejects the response
+ * from the header alone, as it does for Apache). Otherwise the whole body,
+ * but at most SecResponseBodyLimit + 1 bytes: the byte over the limit is
+ * what tells the output filter that the body is too large, so it applies
  * SecResponseBodyLimitAction (Reject, or ProcessPartial with
  * OUTBOUND_DATA_ERROR) as it does for Apache. SecResponseBodyLimit and
  * ctl:responseBodyLimit cannot exceed RESPONSE_BODY_HARD_LIMIT (1 GiB), so
@@ -603,7 +610,12 @@ apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total) {
     if (msr == NULL || msr->txcfg == NULL || msr->txcfg->of_limit < 0)
         return 0;
 
-    if (output_filter_should_run(msr, r) <= 0)
+    /* phase RESPONSE_BODY runs no rules */
+    if (msr->txcfg->is_enabled == MODSEC_DISABLED)
+        return 0;
+
+    /* the decision output_filter_init() takes */
+    if (output_filter_check(msr, r, 0) <= 0)
         return 0;
 
     max = (apr_uint64_t)msr->txcfg->of_limit + 1;
@@ -657,6 +669,10 @@ int modsecProcessResponse(request_rec *r)   {
 
             if(readcnt > 0) {
                 char *tmp = (char *)apr_palloc(r->pool, readcnt);
+                if (tmp == NULL) {
+                    msr_log(msr, 1, "Process response: Failed to allocate memory for the response body.");
+                    return HTTP_INTERNAL_SERVER_ERROR;
+                }
                 memcpy(tmp, buf, readcnt);
                 e = apr_bucket_pool_create(tmp, readcnt, r->pool, r->connection->bucket_alloc);
                 APR_BRIGADE_INSERT_TAIL(bb_in, e);

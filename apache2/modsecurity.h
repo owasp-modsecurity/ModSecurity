@@ -286,8 +286,6 @@ struct modsec_rec {
     unsigned int         of_skipping;
     unsigned int         of_partial;
     unsigned int         of_is_error;
-    /* phase RESPONSE_HEADERS and its preparation already done */
-    unsigned int         of_headers_processed;
 
     unsigned int         resbody_status;
     apr_size_t           resbody_length;
@@ -484,6 +482,10 @@ struct modsec_rec {
 #endif
 
     int                 msc_sdbm_delete_error;
+
+    /* phase RESPONSE_HEADERS has run (output_filter_process_headers()); at
+     * the end, so that the offsets of the other fields do not change */
+    unsigned int         of_headers_processed;
 };
 
 struct directory_config {

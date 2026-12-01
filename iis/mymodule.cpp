@@ -469,6 +469,7 @@ CMyHttpModule::OnSendResponse(
 	ULONGLONG ulTotalLength = 0;
 	ULONGLONG ulBodyLength = 0;
 	apr_size_t ulBufferLength = 0;
+	const char *pszContentLength = NULL;
 	int status = 0;
 	DWORD c;
 	request_rec *r = rsc->m_pRequestRec;
@@ -623,10 +624,30 @@ CMyHttpModule::OnSendResponse(
 	if(status != 0)
 		goto Intercept;
 
-	// Buffer only what will be inspected: nothing if the MIME type is not
-	// inspected, at most SecResponseBodyLimit + 1 bytes otherwise. The output
-	// filter in modsecProcessResponse() applies SecResponseBodyLimitAction to
-	// a body over the limit, as it does for Apache.
+	// When the response has no Content-Length, the module sets one below
+	// (SetContentLength). Give the output filter that length now, so that
+	// with SecResponseBodyLimitAction Reject it rejects a body over the
+	// limit before reading it, as it does on Apache for a response with a
+	// Content-Length. Not from RESPONSE_BODY_HARD_LIMIT on: the filter takes
+	// such a Content-Length as invalid (output_filter_check()), so a body
+	// that large is read up to the limit, as on Apache without a
+	// Content-Length.
+	//
+	if (pResponseProvider->GetHeadersBeingSent() &&
+		(pResponseProvider->GetFlags() & HTTP_SEND_RESPONSE_FLAG_MORE_DATA) == 0 &&
+		pHttpContext->GetResponse()->GetHeader(HttpHeaderContentLength) == NULL)
+	{
+		pszContentLength = apr_psprintf(r->pool, "%" APR_UINT64_T_FMT, (apr_uint64_t)ulBodyLength);
+
+		if (pszContentLength != NULL && ulBodyLength < RESPONSE_BODY_HARD_LIMIT)
+			apr_table_setn(r->headers_out, "Content-Length", pszContentLength);
+	}
+
+	// Buffer only what will be inspected: nothing when the body is not read
+	// (see modsecResponseBodyBufferSize()), at most SecResponseBodyLimit + 1
+	// bytes otherwise. The output filter in modsecProcessResponse() applies
+	// SecResponseBodyLimitAction to a body over the limit, as it does for
+	// Apache.
 	//
 	ulBufferLength = modsecResponseBodyBufferSize(r, ulBodyLength);
 
@@ -666,17 +687,35 @@ CMyHttpModule::OnSendResponse(
                 }
                 break;
             case HttpDataChunkFromFileHandle:
-                pFileByteRange = &pSourceDataChunk->FromFileHandle.ByteRange;
+                {
+                    ULONGLONG ulChunkLength;
 
-				if(ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength, ulLeft) != S_OK)
-				{
-			        DWORD dwErr = GetLastError();
+                    pFileByteRange = &pSourceDataChunk->FromFileHandle.ByteRange;
+                    ulChunkLength = pFileByteRange->Length.QuadPart;
 
-					hr = HRESULT_FROM_WIN32(dwErr);
-	                goto Finished;
-				}
+                    if(ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength, ulLeft) != S_OK)
+                    {
+                        DWORD dwErr = GetLastError();
 
-                ulTotalLength += (pFileByteRange->Length.QuadPart < ulLeft) ? pFileByteRange->Length.QuadPart : ulLeft;
+                        hr = HRESULT_FROM_WIN32(dwErr);
+                        goto Finished;
+                    }
+
+                    // ReadFileChunk() shortens the chunk when the file ends
+                    // early (it was truncated after its size was taken). The
+                    // Content-Length that is already set, or the one set
+                    // below, would then promise more than is sent, so the
+                    // response cannot go out as it is.
+                    //
+                    if(pFileByteRange->Length.QuadPart != ulChunkLength)
+                    {
+                        WriteEventViewerLog("ModSecurity: A file in the response ended before its expected length, rejecting the response.", EVENTLOG_ERROR_TYPE);
+                        status = 500;
+                        goto Intercept;
+                    }
+
+                    ulTotalLength += (ulChunkLength < ulLeft) ? ulChunkLength : ulLeft;
+                }
                 break;
             default:
                 // TBD: consider implementing HttpDataChunkFromFragmentCache, 
@@ -688,52 +727,19 @@ CMyHttpModule::OnSendResponse(
 
 	rsc->m_pResponseLength = ulTotalLength;
 
-	// ReadFileChunk() shortens a file chunk that ends early (the file was
-	// truncated after its size was taken): add the chunks up again, so that
-	// the Content-Length is what will be sent.
-	//
-	ulBodyLength = 0;
-
-    for(c = 0; c < pRawHttpResponse->EntityChunkCount; c++ )
-    {
-        pSourceDataChunk = &pRawHttpResponse->pEntityChunks[ c ];
-
-        if(pSourceDataChunk->DataChunkType == HttpDataChunkFromMemory)
-            ulBodyLength += pSourceDataChunk->FromMemory.BufferLength;
-        else
-            ulBodyLength += pSourceDataChunk->FromFileHandle.ByteRange.Length.QuadPart;
-    }
-
 SetContentLength:
 	//
     // If there's no content-length set, we need to set it to avoid chunked transfer mode
     // We can only do it if there is it's the only response to be sent.
+    // The length was given to the output filter above (pszContentLength).
     //
 
-    DWORD dwFlags = pResponseProvider->GetFlags();
-
-	if (pResponseProvider->GetHeadersBeingSent() && 
-         (dwFlags & HTTP_SEND_RESPONSE_FLAG_MORE_DATA) == 0 &&
-         pHttpContext->GetResponse()->GetHeader(HttpHeaderContentLength) == NULL)    
+	if (pszContentLength != NULL)
     {
-        CHAR szLength[21]; //Max length for a 64 bit int is 20
-
-         ZeroMemory(szLength, sizeof(szLength));
-
-          hr = StringCchPrintfA(
-                    szLength, 
-                    sizeof(szLength) / sizeof(CHAR), "%llu", 
-                    ulBodyLength);
-
-        if(FAILED(hr))
-        {
-            goto Finished;      
-        }
-
          hr = pHttpContext->GetResponse()->SetHeader(
                     HttpHeaderContentLength, 
-                    szLength, 
-                    (USHORT)strlen(szLength),
+                    pszContentLength, 
+                    (USHORT)strlen(pszContentLength),
                     TRUE);
 
         if(FAILED(hr))
@@ -752,6 +758,9 @@ Intercept:
 	if(status != 0 && status != -1)
 	{
 		pHttpContext->GetResponse()->Clear();
+		// Clear() empties the body only: a Content-Length set by the handler
+		// or at SetContentLength would promise the original body.
+		pHttpContext->GetResponse()->DeleteHeader(HttpHeaderContentLength);
 		pHttpContext->GetResponse()->SetStatus(status, "ModSecurity Action");
 		pHttpContext->SetRequestHandled();
 
