@@ -125,6 +125,8 @@ class RuleWithActions : public Rule {
     MatchActions m_actionsRuntimePos;
     SetVars m_actionsSetVar;
     Tags m_actionsTag;
+    /* sanitize* actions: run on every match, like setvar (ADR-0033). */
+    std::vector<actions::Action *> m_actionsSanitize;
 
     /* actions > transformations */
     Transformations m_transformations;
