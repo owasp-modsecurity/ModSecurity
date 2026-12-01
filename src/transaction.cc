@@ -1413,9 +1413,7 @@ std::string Transaction::toOldAuditLogFormatIndex(const std::string &filename,
     char tstr[std::size("[dd/Mmm/yyyy:hh:mm:ss shhmm]")];
     strftime(tstr, std::size(tstr), "[%d/%b/%Y:%H:%M:%S %z]", &timeinfo);
 
-    ss << utils::string::dash_if_empty(
-       m_variableRequestHeaders.resolveFirst("Host").get())
-        << " ";
+    ss << requestHeader("Host") << " ";
     ss << utils::string::dash_if_empty(&this->m_clientIpAddress) << " ";
     /** TODO: Check variable */
     variables::RemoteUser *r = new variables::RemoteUser("REMOTE_USER");
@@ -1745,7 +1743,7 @@ std::string Transaction::toJSON(int parts) {
                 reinterpret_cast<const unsigned char*>("tags"),
                 strlen("tags"));
             yajl_gen_array_open(g);
-            for (auto b : a.m_tags) {
+            for (const auto &b : a.m_tags) {
                 yajl_gen_string(g,
                     reinterpret_cast<const unsigned char*>(b.data()),
                     b.length());
@@ -1842,13 +1840,35 @@ std::string maskOccurrences(const std::string &text,
  * value, its hex-escaped form, and the 100-byte prefix that
  * Operator::resolveMatchMessage keeps of a long value.
  */
+/** The value as a JSON encoder writes it inside a string. */
+std::string jsonEscaped(const std::string &value) {
+    std::string out;
+    for (const unsigned char c : value) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (c < 0x20) {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+
 void addValueForms(std::vector<Transaction::SanitizeMark> *secrets,
     const std::string &value) {
     if (value.empty()) {
         return;
     }
+    /* Also as written in a JSON body that a message quotes
+     * (%{REQUEST_BODY}); escapes a JSON encoder would not choose are not
+     * covered. */
     const std::string hex = utils::string::toHexIfNeeded(value);
-    for (const std::string &form : {value, hex}) {
+    for (const std::string &form : {value, hex, jsonEscaped(value)}) {
         secrets->push_back({form, 0, 0});
         if (form.size() > 100) {
             secrets->push_back({form.substr(0, 100), 0, 0});
@@ -1864,9 +1884,11 @@ void addSecrets(std::vector<Transaction::SanitizeMark> *secrets,
         const auto range = values.equal_range(name);
         for (auto it = range.first; it != range.second; ++it) {
             const std::string &value = it->second->getValue();
-            /* A message shows the value before transformation: when the
-             * matched bytes (taken after it) are not in it, hide it all. */
-            if (mark.m_bytes.empty()
+            /* A message shows the value before transformation, and only
+             * its first 100 bytes: when the matched bytes (taken after the
+             * transformation) are not in it, or the value is truncated,
+             * hide it all. */
+            if (mark.m_bytes.empty() || value.size() > 100
                 || value.find(mark.m_bytes) == std::string::npos) {
                 addValueForms(secrets, value);
             }
@@ -1884,6 +1906,9 @@ RuleMessage maskMessage(const RuleMessage &rm,
     copy.m_match = maskOccurrences(copy.m_match, secrets);
     copy.m_message = maskOccurrences(copy.m_message, secrets);
     copy.m_data = maskOccurrences(copy.m_data, secrets);
+    for (auto &tag : copy.m_tags) {
+        tag = maskOccurrences(tag, secrets);
+    }
     return copy;
 }
 
@@ -1946,15 +1971,15 @@ std::string Transaction::sanitizeValue(const SanitizeMarks &marks,
 
     std::vector<SanitizeMark> bytes;
     for (auto it = range.first; it != range.second; ++it) {
-        if (it->second.m_bytes.empty()) {
+        /* The matched bytes come from the transformed value: when those of
+         * any mark are not in this one, mask all of it. */
+        if (it->second.m_bytes.empty()
+            || value.find(it->second.m_bytes) == std::string::npos) {
             return kSanitizeMask;
         }
         bytes.push_back(it->second);
     }
-    /* The matched bytes come from the transformed value: when they are not
-     * in this one, mask all of it. */
-    std::string masked = maskOccurrences(value, bytes);
-    return masked == value ? kSanitizeMask : masked;
+    return maskOccurrences(value, bytes);
 }
 
 

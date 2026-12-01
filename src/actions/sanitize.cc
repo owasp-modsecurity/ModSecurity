@@ -15,6 +15,7 @@
 
 #include "src/actions/sanitize.h"
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 
@@ -60,18 +61,35 @@ bool Sanitize::init(std::string *error) {
 }
 
 
+namespace {
+
+/* The action runs on every match: add each mark once. */
+void addMark(Transaction::SanitizeMarks *marks, const std::string &name,
+    const Transaction::SanitizeMark &mark) {
+    const auto range = marks->equal_range(name);
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second.m_bytes == mark.m_bytes
+            && it->second.m_keepHead == mark.m_keepHead
+            && it->second.m_keepTail == mark.m_keepTail) {
+            return;
+        }
+    }
+    marks->emplace(name, mark);
+}
+
+}  // namespace
+
+
 bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
     switch (m_target) {
         case Target::Arg:
-            t->m_sanitizeArgs.emplace(m_markName, Transaction::SanitizeMark());
+            addMark(&t->m_sanitizeArgs, m_markName, {});
             return true;
         case Target::RequestHeader:
-            t->m_sanitizeRequestHeaders.emplace(m_markName,
-                Transaction::SanitizeMark());
+            addMark(&t->m_sanitizeRequestHeaders, m_markName, {});
             return true;
         case Target::ResponseHeader:
-            t->m_sanitizeResponseHeaders.emplace(m_markName,
-                Transaction::SanitizeMark());
+            addMark(&t->m_sanitizeResponseHeaders, m_markName, {});
             return true;
         case Target::Matched:
         case Target::MatchedBytes:
@@ -112,9 +130,14 @@ bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
     } else if (collection.find("_NAMES") == std::string::npos) {
         /* MATCHED_VAR holds the value after the rule's transformations,
          * which is what a msg or logdata macro of this rule shows. */
-        t->m_sanitizeStrings.push_back(t->m_variableMatchedVar.m_value);
+        const std::string &value = t->m_variableMatchedVar.m_value;
+        auto &strings = t->m_sanitizeStrings;
+        if (std::find(strings.begin(), strings.end(), value)
+            == strings.end()) {
+            strings.push_back(value);
+        }
     }
-    marks->emplace(key, mark);
+    addMark(marks, key, mark);
 
     return true;
 }
