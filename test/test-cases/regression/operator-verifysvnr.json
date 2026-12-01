@@ -44,5 +44,47 @@
       "SecRuleEngine On",
       "SecRule ARGS \"@verifysvnr \\d{4} ?\\d{6}\" \"id:1,phase:2,capture,pass,t:trim\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @verifysvnr logs the match offset in the whole value, not in the searched substring",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?param1=x1237%20010180",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "\\[ref \"o1,11v"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:param1 \"@verifysvnr ^\\d{4} ?\\d{6}$\" \"id:1,phase:1,pass,log\""
+    ]
   }
 ]
