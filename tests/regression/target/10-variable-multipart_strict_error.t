@@ -417,10 +417,11 @@
 		SecDebugLogLevel 9
 		SecRequestBodyAccess On
 		SecRuleEngine On
-		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}'"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:'200003',phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: DH %{MULTIPART_DUPLICATE_PART_HEADER}, IP %{MULTIPART_INVALID_PART}'"
 	),
 	match_log => {
 		debug => [ qr/Multipart: Duplicate part header: Content-Type./s, 1 ],
+		error => [ qr/Multipart request body failed strict validation: DH 1, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -466,6 +467,7 @@
 	),
 	match_log => {
 		debug => [ qr/Multipart: Invalid Content-Disposition header \(-17/s, 1 ],
+		error => [ qr/Multipart request body failed strict validation: IQ 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -510,12 +512,13 @@
 		SecRequestBodyAccess On
 		SecRuleEngine On
 		SecRequestBodyAccess On
-		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'PE %{REQBODY_PROCESSOR_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
 		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -556,12 +559,13 @@
 		SecRequestBodyAccess On
 		SecRuleEngine On
 		SecRequestBodyAccess On
-		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'PE %{REQBODY_PROCESSOR_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
 		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename\*=UTF8''safe.php/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -602,12 +606,13 @@
 		SecRequestBodyAccess On
 		SecRuleEngine On
 		SecRequestBodyAccess On
-		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'PE %{REQBODY_PROCESSOR_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
 		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -646,12 +651,13 @@
 		SecRequestBodyAccess On
 		SecRuleEngine On
 		SecRequestBodyAccess On
-		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'PE %{REQBODY_PROCESSOR_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
 		debug => [ qr/Invalid Content-Disposition header \(-18\): form-data; name="file"; filename\*=UTF-8''Math\+physics%20v1\.pdf%ZZ/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -693,12 +699,13 @@
 		SecRequestBodyAccess On
 		SecRuleEngine On
 		SecRequestBodyAccess On
-		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'PE %{REQBODY_PROCESSOR_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
 		debug => [ qr/Invalid Content-Disposition header \(-16\): form-data; name="file"; filename\*="UTF-8''Math\+physics%20v1\.pdf"/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -720,6 +727,603 @@
 			Content-Type: application/pdf
 
 			%PDF-1.7
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "Testing Variables :: MULTIPART_FILENAME* without charset",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(-16\): form-data; name="file"; filename\*=a\.txt/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(119),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename*=a.txt
+			Content-Type: application/pdf
+
+			%PDF-1.7
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "Testing Variables :: MULTIPART_FILENAME* with quoted value",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(-19\): form-data; name="file"; filename\*=UTF-8''"a\.txt"/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(128),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename*=UTF-8''"a.txt"
+			Content-Type: application/pdf
+
+			%PDF-1.7
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename with spaces around =",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(121),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename = "a.txt"
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename with space before =, filename* also present",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename = "a.txt"; filename*=UTF-8''b.txt
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename* with space before =",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename* = UTF-8''a.txt
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename with space before =, filename= inside the name value",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="x filename=y"; filename = "a.txt"
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename with a tab before =",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename) . "\t" . q(="a.txt"
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename with space before = after header folding",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(filename\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*HF 1, [^\"]*IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename
+			 ="a.txt"
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename and filename* without spaces (control)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 0, IP 0,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=UTF-8''a.txt
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition value with only an opening quote",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(-7\)/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition quoted value ending in a backslash",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(-8\)/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a\
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart part header without colon sets MULTIPART_INVALID_PART",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid part header \(colon missing\)/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IQ 0, IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition form-data; name="file"
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart part header line over the buffer size sets MULTIPART_INVALID_PART",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Part header line over 4096 bytes long/s, 1 ],
+		error => [ qr/data "RE 1, [^\"]*IQ 0, IP 1,/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"
+			X-Long: ) . "a" x 4096 . q(
+			Content-Type: text/plain
+
+			Some content
+
+			--b--
+		),
+	    ),
+	),
+},
+
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition value without closing quote",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Invalid Content-Disposition header \(-10\): form-data; name="file"; filename="a\.txt/s, 1 ],
+		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 0, HF 0, LF 0, SM 0, IQ 1, IP 1/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(118),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt
+			Content-Type: text/plain
+
+			Some content
 
 			--b--
 		),
