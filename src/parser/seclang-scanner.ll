@@ -545,11 +545,14 @@ EQUALS_MINUS                            (?i:=\-)
 {ACTION_PAUSE}                                                          { return p::make_ACTION_PAUSE(yytext, *driver.loc.back()); }
 {ACTION_PREPEND}                                                        { return p::make_ACTION_PREPEND(yytext, *driver.loc.back()); }
 {ACTION_PROXY}                                                          { return p::make_ACTION_PROXY(yytext, *driver.loc.back()); }
+{ACTION_SANITIZE_ARG}:'{FREE_TEXT_QUOTE}'                               { return p::make_ACTION_SANITIZE_ARG(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_ARG}:{FREE_TEXT_SPACE_COMMA_QUOTE}                     { return p::make_ACTION_SANITIZE_ARG(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_MATCHED}                                               { return p::make_ACTION_SANITIZE_MATCHED(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_MATCHED_BYTES}                                         { return p::make_ACTION_SANITIZE_MATCHED_BYTES(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_MATCHED_BYTES}:{FREE_TEXT_SPACE_COMMA_QUOTE}           { return p::make_ACTION_SANITIZE_MATCHED_BYTES(yytext, *driver.loc.back()); }
+{ACTION_SANITIZE_REQUEST_HEADER}:'{FREE_TEXT_QUOTE}'                    { return p::make_ACTION_SANITIZE_REQUEST_HEADER(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_REQUEST_HEADER}:{FREE_TEXT_SPACE_COMMA_QUOTE}          { return p::make_ACTION_SANITIZE_REQUEST_HEADER(yytext, *driver.loc.back()); }
+{ACTION_SANITIZE_RESPONSE_HEADER}:'{FREE_TEXT_QUOTE}'                   { return p::make_ACTION_SANITIZE_RESPONSE_HEADER(yytext, *driver.loc.back()); }
 {ACTION_SANITIZE_RESPONSE_HEADER}:{FREE_TEXT_SPACE_COMMA_QUOTE}         { return p::make_ACTION_SANITIZE_RESPONSE_HEADER(yytext, *driver.loc.back()); }
 {ACTION_SETRSC}:                                                        { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_SETRSC(yytext, *driver.loc.back()); }
 
