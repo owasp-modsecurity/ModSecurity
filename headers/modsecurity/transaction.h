@@ -416,6 +416,12 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
 #endif
     void serverLog(const RuleMessage &rm);
 
+    /**
+     * A copy of the rule message with the values marked by the sanitize*
+     * actions masked (ADR-0033). Every log writer goes through this.
+     */
+    RuleMessage sanitized(const RuleMessage &rm) const;
+
     int getRuleEngineState() const;
 
     std::string toJSON(int parts);
@@ -655,10 +661,39 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
 
     std::vector<std::shared_ptr<RequestBodyProcessor::MultipartPartTmpFile>> m_multipartPartTmpFiles;
 
+    /**
+     * A value marked by a sanitize* action (ADR-0033). With m_bytes empty
+     * the whole value is masked; otherwise only the occurrences of m_bytes
+     * in it, leaving m_keepHead and m_keepTail bytes of each in clear.
+     */
+    struct SanitizeMark {
+        std::string m_bytes;
+        size_t m_keepHead = 0;
+        size_t m_keepTail = 0;
+    };
+    /** Marks keyed by the lower-cased argument or header name. */
+    using SanitizeMarks = std::multimap<std::string, SanitizeMark>;
+    SanitizeMarks m_sanitizeArgs;
+    SanitizeMarks m_sanitizeRequestHeaders;
+    SanitizeMarks m_sanitizeResponseHeaders;
+    /** Further text to mask in rule messages (transformed MATCHED_VAR). */
+    std::vector<std::string> m_sanitizeStrings;
+    /** The bytes the operator matched in the last matched value. */
+    std::string m_sanitizeMatchedBytes;
+
  private:
 
     Transaction(ModSecurity *ms, RulesSet *rules, const char *id,
         void *logCbData, const time_t timestamp);
+
+    bool hasSanitizeMarks() const;
+    std::string sanitizeValue(const SanitizeMarks &marks,
+        const std::string &name, const std::string &value) const;
+    std::vector<SanitizeMark> sanitizeSecrets() const;
+    std::string sanitizeArgsText(const std::string &text,
+        std::vector<std::string> *encoded = nullptr) const;
+    std::string sanitizeUri(const std::string &uri) const;
+    std::string sanitizedRequestBody() const;
 
     /**
      * Pointer to the callback function that will be called to fill

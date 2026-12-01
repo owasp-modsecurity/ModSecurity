@@ -130,6 +130,7 @@ ACTIONS = \
 	actions/phase.cc \
 	actions/rev.cc \
 	actions/rule_id.cc \
+	actions/sanitize.cc \
 	actions/severity.cc \
 	actions/set_env.cc \
 	actions/set_rsc.cc \

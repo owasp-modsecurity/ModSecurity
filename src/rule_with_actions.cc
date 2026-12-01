@@ -41,6 +41,7 @@
 #include "src/actions/severity.h"
 #include "src/actions/capture.h"
 #include "src/actions/multi_match.h"
+#include "src/actions/sanitize.h"
 #include "src/actions/set_var.h"
 #include "src/actions/block.h"
 #include "src/variables/variable.h"
@@ -108,6 +109,8 @@ RuleWithActions::RuleWithActions(
                         m_msg = ma;
                     } else if (auto sva = dynamic_cast<actions::SetVar *>(a)) {
                         m_actionsSetVar.push_back(sva);
+                    } else if (dynamic_cast<actions::Sanitize *>(a)) {
+                        m_actionsSanitize.push_back(a);
                     } else if (auto ta = dynamic_cast<actions::Tag *>(a)) {
                         m_actionsTag.push_back(ta);
                     } else if (dynamic_cast<actions::Block *>(a)) {
@@ -166,6 +169,11 @@ RuleWithActions::~RuleWithActions() {
         m_actionsSetVar.pop_back();
         delete a;
     }
+    while (m_actionsSanitize.empty() == false) {
+        auto *a = m_actionsSanitize.back();
+        m_actionsSanitize.pop_back();
+        delete a;
+    }
     while (m_actionsTag.empty() == false) {
         auto *a = m_actionsTag.back();
         m_actionsTag.pop_back();
@@ -206,6 +214,14 @@ void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *
         ms_dbg_a(trans, 4, "Running [independent] (non-disruptive) " \
             "action: " + *a->m_name.get());
 
+        a->evaluate(this, trans);
+    }
+
+    /* Each match marks its own variable, before any log line of this
+     * match is written (multiMatch logs here). */
+    for (actions::Action *a : m_actionsSanitize) {
+        ms_dbg_a(trans, 4, "Running [independent] (non-disruptive) " \
+            "action: " + *a->m_name.get());
         a->evaluate(this, trans);
     }
 
