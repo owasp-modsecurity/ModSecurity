@@ -219,6 +219,11 @@ void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *
 
     /* Each match marks its own variable, before any log line of this
      * match is written (multiMatch logs here). */
+    for (const auto &a : trans->m_rules->m_defaultActions[getPhase()]) {
+        if (dynamic_cast<actions::Sanitize *>(a.get())) {
+            a->evaluate(this, trans);
+        }
+    }
     for (actions::Action *a : m_actionsSanitize) {
         ms_dbg_a(trans, 4, "Running [independent] (non-disruptive) " \
             "action: " + *a->m_name.get());
@@ -267,7 +272,8 @@ void RuleWithActions::executeActionsAfterFullMatch(Transaction *trans,
         if (a.get()->action_kind != actions::Action::Kind::RunTimeOnlyIfMatchKind) {
             continue;
         }
-        if (!a.get()->isDisruptive()) {
+        if (!a.get()->isDisruptive()
+            && !dynamic_cast<actions::Sanitize *>(a.get())) {
             executeAction(trans, containsBlock, ruleMessage, a.get(), true);
         }
     }
