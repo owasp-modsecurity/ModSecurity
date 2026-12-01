@@ -21,14 +21,27 @@ using namespace modsecurity::utils::string;
 
 namespace modsecurity::actions::transformations {
 
+static bool find_first_backslash(const std::string &value, std::size_t &first_pos) {
+    const void *found = std::memchr(value.data(), '\\', value.size());
+    if (!found) {
+        return false;
+    }
+    first_pos = static_cast<std::size_t>(static_cast<const char *>(found) - value.data());
+    return true;
+}
 
-static inline int ansi_c_sequences_decode_inplace(std::string &value) {
+static inline bool ansi_c_sequences_decode_inplace(std::string &value) {
+    std::size_t first_pos = 0;
+    if (!find_first_backslash(value, first_pos)) {
+        return false;
+    }
+
     auto d = reinterpret_cast<unsigned char *>(value.data());
-    const unsigned char* input = d;
+    const unsigned char* input = d + first_pos;
     const auto input_len = value.length();
 
     bool changed = false;
-    std::string::size_type i = 0;
+    std::string::size_type i = first_pos;
     while (i < input_len) {
         if ((input[i] == '\\') && (i + 1 < input_len)) {
             int c = -1;
