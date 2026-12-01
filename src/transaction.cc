@@ -1390,9 +1390,22 @@ bool Transaction::intervention(ModSecurityIntervention *it) {
 }
 
 
+namespace {
+RuleMessage maskMessage(const RuleMessage &rm,
+    const std::vector<Transaction::SanitizeMark> &secrets);
+}  // namespace
+
+
 std::string Transaction::toOldAuditLogFormatIndex(const std::string &filename,
     double size, const std::string &md5) {
     std::stringstream ss;
+    auto requestHeader = [this](const std::string &name) {
+        const auto v = m_variableRequestHeaders.resolveFirst(name);
+        if (!v || v->empty()) {
+            return std::string("-");
+        }
+        return sanitizeValue(m_sanitizeRequestHeaders, name, *v);
+    };
 
     struct tm timeinfo;
     localtime_r(&this->m_timeStamp, &timeinfo);
@@ -1425,23 +1438,20 @@ std::string Transaction::toOldAuditLogFormatIndex(const std::string &filename,
     ss << "\"";
     ss << utils::string::dash_if_empty(m_variableRequestMethod.evaluate());
     ss << " ";
-    ss << this->m_uri.c_str() << " ";
+    ss << sanitizeUri(this->m_uri) << " ";
     ss << "HTTP/" << m_httpVersion.c_str();
     ss << "\" ";
 
     ss << this->m_httpCodeReturned << " ";
     ss << this->m_responseBody.tellp() << " ";
     /** TODO: Check variable */
-    ss << utils::string::dash_if_empty(
-        m_variableRequestHeaders.resolveFirst("REFERER").get()) << " ";
+    ss << requestHeader("Referer") << " ";
     ss << "\"";
-    ss << utils::string::dash_if_empty(
-        m_variableRequestHeaders.resolveFirst("User-Agent").get());
+    ss << requestHeader("User-Agent");
     ss << "\" ";
     ss << m_id << " ";
     /** TODO: Check variable */
-    ss << utils::string::dash_if_empty(
-        m_variableRequestHeaders.resolveFirst("REFERER").get()) << " ";
+    ss << requestHeader("Referer") << " ";
 
     ss << filename << " ";
     ss << "0" << " ";
@@ -1478,7 +1488,7 @@ std::string Transaction::toOldAuditLogFormat(int parts,
         audit_log << prefix;
         audit_log << utils::string::dash_if_empty(
             m_variableRequestMethod.evaluate());
-        audit_log << " " << this->m_uri.c_str() << " " << "HTTP/";
+        audit_log << " " << sanitizeUri(this->m_uri) << " " << "HTTP/";
         audit_log << this->m_httpVersion.c_str() << std::endl;
 
         m_variableRequestHeaders.resolve(&l);
@@ -1486,14 +1496,15 @@ std::string Transaction::toOldAuditLogFormat(int parts,
             size_t pos = strlen("REQUEST_HEADERS:");
             audit_log << prefix;
             audit_log << h->getKeyWithCollection().c_str() + pos << ": ";
-            audit_log << h->getValue().c_str() << std::endl;
+            audit_log << sanitizeValue(m_sanitizeRequestHeaders, h->getKey(),
+                h->getValue()).c_str() << std::endl;
             delete h;
         }
         audit_log << prefix << std::endl;
     }
     if (parts & audit_log::AuditLog::CAuditLogPart
         &&  m_requestBody.tellp() > 0) {
-        std::string body =  m_requestBody.str();
+        std::string body = sanitizedRequestBody();
         audit_log << prefix << "--" << trailer << "-" << "C--" << std::endl;
         if (body.size() > 0) {
             audit_log << prefix << body << std::endl;
@@ -1524,7 +1535,8 @@ std::string Transaction::toOldAuditLogFormat(int parts,
         for (auto &h : l) {
             audit_log << prefix;
             audit_log << h->getKey().c_str() << ": ";
-            audit_log << h->getValue().c_str() << std::endl;
+            audit_log << sanitizeValue(m_sanitizeResponseHeaders, h->getKey(),
+                h->getValue()).c_str() << std::endl;
             delete h;
         }
     }
@@ -1537,8 +1549,10 @@ std::string Transaction::toOldAuditLogFormat(int parts,
     }
     if (parts & audit_log::AuditLog::HAuditLogPart) {
         audit_log << prefix << "--" << trailer << "-" << "H--" << std::endl;
+        const auto secrets = sanitizeSecrets();
         for (const auto &a : m_rulesMessages) {
-            audit_log << prefix << a.log(0, m_httpCodeReturned) << std::endl;
+            audit_log << prefix << maskMessage(a, secrets).log(0,
+                m_httpCodeReturned) << std::endl;
         }
         audit_log << prefix << std::endl;
         /** TODO: write audit_log H part. */
@@ -1611,11 +1625,11 @@ std::string Transaction::toJSON(int parts) {
 
     LOGFY_ADD("http_version", m_httpVersion);
     LOGFY_ADD("hostname", m_requestHostName);
-    LOGFY_ADD("uri", this->m_uri);
+    LOGFY_ADD("uri", sanitizeUri(this->m_uri));
 
     if (parts & audit_log::AuditLog::CAuditLogPart) {
         // FIXME: check for the binary content size.
-        LOGFY_ADD("body", utils::string::toHexIfNeeded(this->m_requestBody.str()));
+        LOGFY_ADD("body", utils::string::toHexIfNeeded(sanitizedRequestBody()));
     }
 
     /* request headers */
@@ -1627,7 +1641,9 @@ std::string Transaction::toJSON(int parts) {
 
         m_variableRequestHeaders.resolve(&l);
         for (auto &h : l) {
-            LOGFY_ADD(utils::string::toHexIfNeeded(h->getKey().c_str()).c_str(), utils::string::toHexIfNeeded(h->getValue()));
+            LOGFY_ADD(utils::string::toHexIfNeeded(h->getKey().c_str()).c_str(),
+                utils::string::toHexIfNeeded(sanitizeValue(
+                    m_sanitizeRequestHeaders, h->getKey(), h->getValue())));
             delete h;
         }
 
@@ -1657,7 +1673,8 @@ std::string Transaction::toJSON(int parts) {
 
         m_variableResponseHeaders.resolve(&l);
         for (auto &h : l) {
-            LOGFY_ADD(h->getKey().c_str(), h->getValue());
+            LOGFY_ADD(h->getKey().c_str(), sanitizeValue(
+                m_sanitizeResponseHeaders, h->getKey(), h->getValue()));
             delete h;
         }
 
@@ -1705,7 +1722,9 @@ std::string Transaction::toJSON(int parts) {
             reinterpret_cast<const unsigned char*>("messages"),
             strlen("messages"));
         yajl_gen_array_open(g);
-        for (auto a : m_rulesMessages) {
+        const auto secrets = sanitizeSecrets();
+        for (const auto &rm : m_rulesMessages) {
+            const RuleMessage a = maskMessage(rm, secrets);
             yajl_gen_map_open(g);
             LOGFY_ADD("message", a.m_message);
             yajl_gen_string(g,
@@ -1764,7 +1783,266 @@ std::string Transaction::toJSON(int parts) {
 
 
 void Transaction::serverLog(const RuleMessage &rm) {
-    m_ms->serverLog(m_logCbData, rm);
+    if (!hasSanitizeMarks()) {
+        m_ms->serverLog(m_logCbData, rm);
+        return;
+    }
+    m_ms->serverLog(m_logCbData, sanitized(rm));
+}
+
+
+namespace {
+
+const char kSanitizeMask[] = "**sanitized**";
+
+/**
+ * Writes every occurrence of each mark's bytes in text as the mask, keeping
+ * the mark's head and tail bytes in clear; overlapping or adjacent masked
+ * spans become one mask. Returns text unchanged when nothing was found.
+ */
+std::string maskOccurrences(const std::string &text,
+    const std::vector<Transaction::SanitizeMark> &marks) {
+    std::vector<bool> hide(text.size(), false);
+    bool found = false;
+
+    for (const auto &m : marks) {
+        const size_t len = m.m_bytes.size();
+        if (len == 0) {
+            continue;
+        }
+        /* Keeping as many bytes as were matched would hide nothing: hide
+         * the whole match instead. */
+        const bool keep = m.m_keepHead + m.m_keepTail < len;
+        const size_t from = keep ? m.m_keepHead : 0;
+        const size_t to = keep ? len - m.m_keepTail : len;
+        for (size_t p = text.find(m.m_bytes); p != std::string::npos;
+            p = text.find(m.m_bytes, p + 1)) {
+            std::fill(hide.begin() + p + from, hide.begin() + p + to, true);
+            found = true;
+        }
+    }
+    if (!found) {
+        return text;
+    }
+
+    std::string out;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (!hide[i]) {
+            out += text[i];
+        } else if (i == 0 || !hide[i - 1]) {
+            out += kSanitizeMask;
+        }
+    }
+    return out;
+}
+
+
+/**
+ * Adds to secrets what a rule message can show of a whole marked value: the
+ * value, its hex-escaped form, and the 100-byte prefix that
+ * Operator::resolveMatchMessage keeps of a long value.
+ */
+void addValueForms(std::vector<Transaction::SanitizeMark> *secrets,
+    const std::string &value) {
+    if (value.empty()) {
+        return;
+    }
+    const std::string hex = utils::string::toHexIfNeeded(value);
+    for (const std::string &form : {value, hex}) {
+        secrets->push_back({form, 0, 0});
+        if (form.size() > 100) {
+            secrets->push_back({form.substr(0, 100), 0, 0});
+        }
+    }
+}
+
+
+void addSecrets(std::vector<Transaction::SanitizeMark> *secrets,
+    const Transaction::SanitizeMarks &marks,
+    const AnchoredSetVariable &values) {
+    for (const auto &[name, mark] : marks) {
+        const auto range = values.equal_range(name);
+        for (auto it = range.first; it != range.second; ++it) {
+            const std::string &value = it->second->getValue();
+            /* A message shows the value before transformation: when the
+             * matched bytes (taken after it) are not in it, hide it all. */
+            if (mark.m_bytes.empty()
+                || value.find(mark.m_bytes) == std::string::npos) {
+                addValueForms(secrets, value);
+            }
+        }
+        if (!mark.m_bytes.empty()) {
+            secrets->push_back(mark);
+        }
+    }
+}
+
+
+RuleMessage maskMessage(const RuleMessage &rm,
+    const std::vector<Transaction::SanitizeMark> &secrets) {
+    RuleMessage copy(rm);
+    copy.m_match = maskOccurrences(copy.m_match, secrets);
+    copy.m_message = maskOccurrences(copy.m_message, secrets);
+    copy.m_data = maskOccurrences(copy.m_data, secrets);
+    return copy;
+}
+
+}  // namespace
+
+
+bool Transaction::hasSanitizeMarks() const {
+    return !m_sanitizeArgs.empty() || !m_sanitizeRequestHeaders.empty()
+        || !m_sanitizeResponseHeaders.empty();
+}
+
+
+/**
+ * What a rule message, which is free text, can show of the marked values:
+ * each is masked wherever it appears in the message.
+ */
+std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
+    std::vector<SanitizeMark> secrets;
+    if (!hasSanitizeMarks()) {
+        return secrets;
+    }
+    for (const auto &s : m_sanitizeStrings) {
+        addValueForms(&secrets, s);
+    }
+    addSecrets(&secrets, m_sanitizeArgs, m_variableArgs);
+    addSecrets(&secrets, m_sanitizeRequestHeaders, m_variableRequestHeaders);
+    addSecrets(&secrets, m_sanitizeResponseHeaders, m_variableResponseHeaders);
+
+    /* Rules matching REQUEST_URI, QUERY_STRING or REQUEST_BODY show an
+     * argument still URL-encoded. */
+    std::vector<std::string> encoded;
+    const size_t q = m_uri.find('?');
+    if (q != std::string::npos) {
+        sanitizeArgsText(m_uri.substr(q + 1), &encoded);
+    }
+    if (m_requestBodyType == WWWFormUrlEncoded) {
+        sanitizeArgsText(m_requestBody.str(), &encoded);
+    }
+    for (const auto &e : encoded) {
+        addValueForms(&secrets, e);
+    }
+    return secrets;
+}
+
+
+RuleMessage Transaction::sanitized(const RuleMessage &rm) const {
+    if (!hasSanitizeMarks()) {
+        return rm;
+    }
+    return maskMessage(rm, sanitizeSecrets());
+}
+
+
+std::string Transaction::sanitizeValue(const SanitizeMarks &marks,
+    const std::string &name, const std::string &value) const {
+    const auto range = marks.equal_range(utils::string::tolower(name));
+    if (range.first == range.second) {
+        return value;
+    }
+
+    std::vector<SanitizeMark> bytes;
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second.m_bytes.empty()) {
+            return kSanitizeMask;
+        }
+        bytes.push_back(it->second);
+    }
+    /* The matched bytes come from the transformed value: when they are not
+     * in this one, mask all of it. */
+    std::string masked = maskOccurrences(value, bytes);
+    return masked == value ? kSanitizeMask : masked;
+}
+
+
+/**
+ * Masks the marked arguments of a query string or URL-encoded body, split
+ * as extractArguments splits it (its ssplit keeps no positions to rewrite
+ * the text with). Adds the raw form of each marked value that differs from
+ * the decoded one to encoded, when given.
+ */
+std::string Transaction::sanitizeArgsText(const std::string &text,
+    std::vector<std::string> *encoded) const {
+    if (m_sanitizeArgs.empty()) {
+        return text;
+    }
+    char sep = '&';
+    if (m_rules->m_secArgumentSeparator.m_set) {
+        sep = m_rules->m_secArgumentSeparator.m_value.at(0);
+    }
+
+    std::string out;
+    size_t start = 0;
+    while (start <= text.size()) {
+        size_t end = text.find(sep, start);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        std::string pair = text.substr(start, end - start);
+        const size_t eq = pair.find('=');
+        if (eq != std::string::npos) {
+            int invalid_count;
+            std::string name = pair.substr(0, eq);
+            const std::string raw = pair.substr(eq + 1);
+            std::string value = raw;
+            utils::urldecode_nonstrict_inplace(name, invalid_count);
+            utils::urldecode_nonstrict_inplace(value, invalid_count);
+            const std::string masked = sanitizeValue(m_sanitizeArgs, name,
+                value);
+            if (masked != value && encoded != nullptr && raw != value) {
+                encoded->push_back(raw);
+            }
+            if (masked != value) {
+                /* Partial masks are placed in the decoded value; an
+                 * encoded value gets the whole mask. */
+                pair.replace(eq + 1, std::string::npos,
+                    raw == value ? masked : kSanitizeMask);
+            }
+        }
+        out += pair;
+        if (end < text.size()) {
+            out += sep;
+        }
+        start = end + 1;
+    }
+    return out;
+}
+
+
+std::string Transaction::sanitizeUri(const std::string &uri) const {
+    const size_t q = uri.find('?');
+    if (q == std::string::npos || m_sanitizeArgs.empty()) {
+        return uri;
+    }
+    return uri.substr(0, q + 1) + sanitizeArgsText(uri.substr(q + 1));
+}
+
+
+std::string Transaction::sanitizedRequestBody() const {
+    std::string body = m_requestBody.str();
+    if (m_sanitizeArgs.empty()) {
+        return body;
+    }
+    if (m_requestBodyType == WWWFormUrlEncoded
+        && m_requestBodyProcessor != JSONRequestBody
+        && m_requestBodyProcessor != XMLRequestBody) {
+        return sanitizeArgsText(body);
+    }
+    /* ponytail: no positions are kept for JSON, XML or multipart arguments,
+     * so a marked argument from such a body masks the whole body
+     * (ADR-0033 allows this). Locate the value if that proves too coarse.
+     * A marked argument with more values in ARGS than in ARGS_GET came
+     * from the body. */
+    for (const auto &mark : m_sanitizeArgs) {
+        if (m_variableArgs.count(mark.first)
+            > m_variableArgsGet.count(mark.first)) {
+            return kSanitizeMask;
+        }
+    }
+    return body;
 }
 
 
