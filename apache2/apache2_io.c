@@ -750,6 +750,11 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
         /* Process phase RESPONSE_HEADERS */
         rc = output_filter_process_headers(msr, r);
         if (rc < 0) { /* error */
+            /* The error response goes through this filter again
+             * (hook_insert_error_filter), and its status and headers
+             * have to be taken then, as before.
+             */
+            msr->of_headers_processed = 0;
             ap_remove_output_filter(f);
             return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
         }

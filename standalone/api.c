@@ -583,13 +583,23 @@ int modsecProcessResponseHeaders(request_rec *r) {
  * SecResponseBodyLimit + 1 bytes: the byte over the limit is what tells the
  * output filter that the body is too large, so it applies
  * SecResponseBodyLimitAction (Reject, or ProcessPartial with
- * OUTBOUND_DATA_ERROR) as it does for Apache. The result is at most
- * 1 GiB + 1, so it fits a 32-bit apr_size_t.
+ * OUTBOUND_DATA_ERROR) as it does for Apache. SecResponseBodyLimit and
+ * ctl:responseBodyLimit cannot exceed RESPONSE_BODY_HARD_LIMIT (1 GiB), so
+ * the result fits a 32-bit apr_size_t.
+ *
+ * Returns 0 as well when there is no output filter (for example after
+ * ctl:ruleEngine=Off in phase 1 or 2), since modsecProcessResponse() then
+ * reads nothing.
  */
 apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total) {
-    modsec_rec *msr = retrieve_msr(r);
+    modsec_rec *msr;
     apr_uint64_t max;
 
+    /* the same transaction modsecProcessResponse() uses */
+    if (r->output_filters == NULL)
+        return 0;
+
+    msr = (modsec_rec *)r->output_filters->ctx;
     if (msr == NULL || msr->txcfg == NULL || msr->txcfg->of_limit < 0)
         return 0;
 
@@ -693,12 +703,12 @@ int modsecProcessResponse(request_rec *r)   {
     /* copy bb_out */
     // is there a way to tell whether the response body was modified or not?
     //
-    // Not for a partial body (over SecResponseBodyLimit with ProcessPartial):
-    // the connector buffered only the first SecResponseBodyLimit + 1 bytes,
-    // and writing them back would cut the response. The client gets the
-    // original response.
+    // Not reached: output_filter() never returns DECLINED, so the check above
+    // always returns first. Before enabling it, note that of_brigade has
+    // already been passed on (and emptied) by send_of_brigade(), that
+    // stream_output_length is not the flattened length, and that a partial
+    // body (ProcessPartial) must not be written back.
     if (modsecWriteResponse != NULL
-            && !msr->of_partial
             && (msr->txcfg->content_injection_enabled || msr->content_prepend_len != 0 || msr->content_append_len != 0)
             && msr->txcfg->resbody_access)   {
 
