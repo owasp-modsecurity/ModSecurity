@@ -286,6 +286,8 @@ struct modsec_rec {
     unsigned int         of_skipping;
     unsigned int         of_partial;
     unsigned int         of_is_error;
+    /* phase RESPONSE_HEADERS and its preparation already done */
+    unsigned int         of_headers_processed;
 
     unsigned int         resbody_status;
     apr_size_t           resbody_length;

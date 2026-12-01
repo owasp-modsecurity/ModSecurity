@@ -670,6 +670,42 @@ static int flatten_response_body(modsec_rec *msr) {
 }
 
 /**
+ * Updates the transaction from the response headers and runs phase
+ * RESPONSE_HEADERS, once per transaction. The output filter calls it on its
+ * first invocation. A connector that buffers the response body itself (the
+ * IIS module) calls it earlier, through modsecProcessResponseHeaders(), so
+ * that the ctl actions of phase RESPONSE_HEADERS are in effect when it
+ * decides how much of the body to buffer.
+ *
+ * Returns the result of modsecurity_process_phase(), or 0 if this already
+ * ran for the transaction.
+ */
+apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r) {
+    assert(msr != NULL);
+    assert(r != NULL);
+
+    msr->r = r;
+
+    if (msr->of_headers_processed) {
+        return 0;
+    }
+    msr->of_headers_processed = 1;
+
+    /* Update our context from the request structure. */
+    msr->response_status = r->status;
+    msr->status_line = ((r->status_line != NULL)
+            ? r->status_line : ap_get_status_line(r->status));
+    msr->response_protocol = get_response_protocol(r);
+
+    if(msr->txcfg->crypto_hash_location_rx == 1 || msr->txcfg->crypto_hash_location_pm == 1)
+        modify_response_header(msr);
+
+    msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
+
+    return modsecurity_process_phase(msr, PHASE_RESPONSE_HEADERS);
+}
+
+/**
  * Output filter.
  */
 apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
@@ -711,20 +747,8 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
 
     /* Initialise on first invocation */
     if (msr->of_status == OF_STATUS_NOT_STARTED) {
-        /* Update our context from the request structure. */
-        msr->r = r;
-        msr->response_status = r->status;
-        msr->status_line = ((r->status_line != NULL)
-                ? r->status_line : ap_get_status_line(r->status));
-        msr->response_protocol = get_response_protocol(r);
-
-        if(msr->txcfg->crypto_hash_location_rx == 1 || msr->txcfg->crypto_hash_location_pm == 1)
-            rc = modify_response_header(msr);
-
-        msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
-
         /* Process phase RESPONSE_HEADERS */
-        rc = modsecurity_process_phase(msr, PHASE_RESPONSE_HEADERS);
+        rc = output_filter_process_headers(msr, r);
         if (rc < 0) { /* error */
             ap_remove_output_filter(f);
             return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);

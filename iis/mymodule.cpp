@@ -46,7 +46,6 @@ class REQUEST_STORED_CONTEXT : public IHttpStoredContext
 		m_pResponseBuffer = NULL;
 		m_pResponseLength = 0;
 		m_pResponsePosition = 0;
-		m_bResponseTruncated = false;
 	}
 
     ~REQUEST_STORED_CONTEXT()
@@ -85,8 +84,6 @@ class REQUEST_STORED_CONTEXT : public IHttpStoredContext
 	char				*m_pResponseBuffer;
 	ULONGLONG			m_pResponseLength;
 	ULONGLONG			m_pResponsePosition;
-	// only the first SecResponseBodyLimit bytes of the body were buffered
-	bool				m_bResponseTruncated;
 };
 
 
@@ -394,6 +391,17 @@ HRESULT CMyHttpModule::ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf, ULONGLON
 			}
 		}
 
+		// Fewer bytes than the offset into the page: the file ends before the
+		// requested position (it was truncated after its size was taken).
+		// Treat it as EOF, otherwise bytesRead underflows below, or the loop
+		// never advances.
+		//
+		if (bytesRead <= dwDataStartOffset)
+		{
+			chunk->FromFileHandle.ByteRange.Length.QuadPart = bytesTotal;
+			break;
+		}
+
 		bytesRead -= dwDataStartOffset;
 
 		if (bytesRead > chunk->FromFileHandle.ByteRange.Length.QuadPart)
@@ -461,7 +469,7 @@ CMyHttpModule::OnSendResponse(
 	ULONGLONG ulTotalLength = 0;
 	ULONGLONG ulBodyLength = 0;
 	apr_size_t ulBufferLength = 0;
-	int bufferRc = 0;
+	int status = 0;
 	DWORD c;
 	request_rec *r = rsc->m_pRequestRec;
 
@@ -607,25 +615,34 @@ CMyHttpModule::OnSendResponse(
 
 	ulBodyLength = ulTotalLength;
 
-	// Buffer only what will be inspected: nothing if the MIME type is not
-	// inspected, at most SecResponseBodyLimit bytes otherwise. A body over
-	// the limit with SecResponseBodyLimitAction Reject is not buffered;
-	// modsecProcessResponse() rejects it.
+	// Run phase RESPONSE_HEADERS before buffering: its ctl actions can
+	// change whether the body is inspected and the response body limit.
 	//
-	bufferRc = modsecResponseBodyBufferSize(r, ulBodyLength, &ulBufferLength);
+	status = modsecProcessResponseHeaders(r);
 
-	if(bufferRc <= 0 || ulBufferLength == 0)
+	if(status != 0)
+		goto Intercept;
+
+	// Buffer only what will be inspected: nothing if the MIME type is not
+	// inspected, at most SecResponseBodyLimit + 1 bytes otherwise. The output
+	// filter in modsecProcessResponse() applies SecResponseBodyLimitAction to
+	// a body over the limit, as it does for Apache.
+	//
+	ulBufferLength = modsecResponseBodyBufferSize(r, ulBodyLength);
+
+	if(ulBufferLength == 0)
 		goto SetContentLength;
 
 	rsc->m_pResponseBuffer = (char *)apr_palloc(rsc->m_pRequestRec->pool, ulBufferLength);
 
 	if(rsc->m_pResponseBuffer == NULL)
 	{
-		hr = E_OUTOFMEMORY;
-		goto SetContentLength;
+		// Do not let the response out uninspected.
+		//
+		WriteEventViewerLog("ModSecurity: Failed to allocate memory for the response body, rejecting the response.", EVENTLOG_ERROR_TYPE);
+		status = 500;
+		goto Intercept;
 	}
-
-	rsc->m_bResponseTruncated = (ulBufferLength < ulBodyLength);
 
 	ulTotalLength = 0;
 
@@ -671,10 +688,21 @@ CMyHttpModule::OnSendResponse(
 
 	rsc->m_pResponseLength = ulTotalLength;
 
-	// ReadFileChunk() shortens a file chunk that hits EOF early
+	// ReadFileChunk() shortens a file chunk that ends early (the file was
+	// truncated after its size was taken): add the chunks up again, so that
+	// the Content-Length is what will be sent.
 	//
-	if(!rsc->m_bResponseTruncated)
-		ulBodyLength = ulTotalLength;
+	ulBodyLength = 0;
+
+    for(c = 0; c < pRawHttpResponse->EntityChunkCount; c++ )
+    {
+        pSourceDataChunk = &pRawHttpResponse->pEntityChunks[ c ];
+
+        if(pSourceDataChunk->DataChunkType == HttpDataChunkFromMemory)
+            ulBodyLength += pSourceDataChunk->FromMemory.BufferLength;
+        else
+            ulBodyLength += pSourceDataChunk->FromFileHandle.ByteRange.Length.QuadPart;
+    }
 
 SetContentLength:
 	//
@@ -716,8 +744,9 @@ SetContentLength:
 
 Finished:
 
-	int status = modsecProcessResponse(rsc->m_pRequestRec);
+	status = modsecProcessResponse(rsc->m_pRequestRec);
 
+Intercept:
 	// the logic here is temporary, needs clarification
 	//
 	if(status != 0 && status != -1)
@@ -1263,12 +1292,6 @@ apr_status_t WriteResponseCallback(request_rec *r, char *buf, unsigned int lengt
 	REQUEST_STORED_CONTEXT *rsc = RetrieveIISContext(r);
 
 	if(rsc == NULL || rsc->m_pRequestRec == NULL || rsc->m_pResponseBuffer == NULL)
-		return APR_SUCCESS;
-
-	// Only the first SecResponseBodyLimit bytes were buffered: writing them
-	// back would cut the response, so the client gets the original one.
-	//
-	if(rsc->m_bResponseTruncated)
 		return APR_SUCCESS;
 
 	IHttpContext *pHttpContext = rsc->m_pHttpContext;

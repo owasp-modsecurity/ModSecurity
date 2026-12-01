@@ -129,7 +129,8 @@ void modsecSetWriteResponse(apr_status_t (*func)(request_rec *r, char *buf, unsi
 void modsecSetDropAction(int (*func)(request_rec *r));
 
 int modsecIsResponseBodyAccessEnabled(request_rec *r);
-int modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total, apr_size_t *size);
+int modsecProcessResponseHeaders(request_rec *r);
+apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total);
 int modsecIsRequestBodyAccessEnabled(request_rec *r);
 
 int modsecContextState(request_rec *r);

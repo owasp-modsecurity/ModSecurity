@@ -534,48 +534,71 @@ int modsecIsResponseBodyAccessEnabled(request_rec *r)
 }
 
 /*
- * Tells a connector that buffers the response body itself (the IIS module)
- * how much of it to buffer for inspection, before it buffers anything.
+ * Runs phase RESPONSE_HEADERS before a connector that buffers the response
+ * body itself (the IIS module) reads the body, so that the ctl actions of
+ * that phase (responseBodyAccess, responseBodyLimit, ruleEngine) are in
+ * effect for modsecResponseBodyBufferSize(). modsecProcessResponse() then
+ * does not run the phase again.
  *
- * Returns 1 and sets *size when the body is inspected; *size is at most
- * SecResponseBodyLimit. Returns 0 when nothing is to be buffered (response
- * body access is off, or the MIME type is not inspected). Returns -1 when
- * the body is larger than SecResponseBodyLimit and SecResponseBodyLimitAction
- * is Reject; the length is then put into the Content-Length of
- * r->headers_out, so that modsecProcessResponse() rejects the response.
+ * Returns 0 to go on, or the HTTP status to answer with. In the latter case
+ * the connector must not call modsecProcessResponse().
  */
-int modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total, apr_size_t *size) {
+int modsecProcessResponseHeaders(request_rec *r) {
+    modsec_rec *msr;
+    apr_status_t rc;
+
+    if (r->output_filters == NULL)
+        return 0;
+
+    msr = (modsec_rec *)r->output_filters->ctx;
+    if (msr == NULL)
+        return 0; /* modsecProcessResponse() reports it */
+
+    rc = output_filter_process_headers(msr, r);
+    if (rc < 0) {
+        msr->of_status = OF_STATUS_COMPLETE;
+        msr->resbody_status = RESBODY_STATUS_ERROR;
+        return HTTP_INTERNAL_SERVER_ERROR;
+    }
+
+    if (rc > 0) {
+        int status = perform_interception(msr);
+        if (status != DECLINED) { /* DECLINED means we allow-ed the request. */
+            msr->of_status = OF_STATUS_COMPLETE;
+            msr->resbody_status = RESBODY_STATUS_ERROR;
+            return status;
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * Tells a connector that buffers the response body itself (the IIS module)
+ * how many bytes of a body of 'total' bytes to buffer for inspection, before
+ * it buffers anything. Call it after modsecProcessResponseHeaders().
+ *
+ * Returns 0 when the body is not inspected (response body access is off, or
+ * the MIME type is not inspected). Otherwise the whole body, but at most
+ * SecResponseBodyLimit + 1 bytes: the byte over the limit is what tells the
+ * output filter that the body is too large, so it applies
+ * SecResponseBodyLimitAction (Reject, or ProcessPartial with
+ * OUTBOUND_DATA_ERROR) as it does for Apache. The result is at most
+ * 1 GiB + 1, so it fits a 32-bit apr_size_t.
+ */
+apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total) {
     modsec_rec *msr = retrieve_msr(r);
+    apr_uint64_t max;
 
-    *size = 0;
-
-    if (msr == NULL || msr->txcfg == NULL)
+    if (msr == NULL || msr->txcfg == NULL || msr->txcfg->of_limit < 0)
         return 0;
 
     if (output_filter_should_run(msr, r) <= 0)
         return 0;
 
-    if (msr->txcfg->of_limit < 0)
-        return 0;
+    max = (apr_uint64_t)msr->txcfg->of_limit + 1;
 
-    if (total > (apr_uint64_t)msr->txcfg->of_limit) {
-        if (msr->txcfg->of_limit_action == RESPONSE_BODY_LIMIT_ACTION_REJECT) {
-            apr_table_setn(r->headers_out, "Content-Length",
-                    apr_psprintf(r->pool, "%" APR_UINT64_T_FMT, total));
-            return -1;
-        }
-
-        if (msr->txcfg->debuglog_level >= 4) {
-            msr_log(msr, 4, "Output filter: Processing partial response body (limit %ld)",
-                    msr->txcfg->of_limit);
-        }
-
-        *size = (apr_size_t)msr->txcfg->of_limit;
-        return 1;
-    }
-
-    *size = (apr_size_t)total;
-    return 1;
+    return (apr_size_t)(total < max ? total : max);
 }
 
 int modsecProcessResponse(request_rec *r)   {
@@ -669,7 +692,13 @@ int modsecProcessResponse(request_rec *r)   {
 
     /* copy bb_out */
     // is there a way to tell whether the response body was modified or not?
+    //
+    // Not for a partial body (over SecResponseBodyLimit with ProcessPartial):
+    // the connector buffered only the first SecResponseBodyLimit + 1 bytes,
+    // and writing them back would cut the response. The client gets the
+    // original response.
     if (modsecWriteResponse != NULL
+            && !msr->of_partial
             && (msr->txcfg->content_injection_enabled || msr->content_prepend_len != 0 || msr->content_append_len != 0)
             && msr->txcfg->resbody_access)   {
 
