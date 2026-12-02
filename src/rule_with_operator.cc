@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <iterator>
 #include <iostream>
 #include <string>
 #include <cstring>
@@ -159,8 +160,9 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
     getVariablesExceptions(*trans, exclusion, &addition); // cppcheck-suppress ctunullpointer
 
     // This rule's ctl:ruleRemoveTargetById entries, looked up once.
-    const auto removedById = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
-    const bool anyRemovedById = removedById.first != removedById.second;
+    const auto [removedFirst, removedLast] =
+        trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
+    const bool anyRemovedById = removedFirst != removedLast;
 
     for (std::size_t i = 0; i < m_variables->size(); i++) {
         Variable *variable = m_variables->at(i);
@@ -169,7 +171,7 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
         }
         if (anyRemovedById) {
             const auto& str2 = *variable->m_fullName.get();
-            const bool removed = std::any_of(removedById.first, removedById.second,
+            const bool removed = std::any_of(removedFirst, removedLast,
                 [&str2](const auto &m) -> bool {
                     const auto& str1 = m.second;
                     return str1.size() == str2.size() &&
@@ -260,12 +262,10 @@ bool RuleWithOperator::evaluate(Transaction *trans,
     // rehash the map, which invalidates iterators but not pointers. Empty,
     // and never allocated, for a rule without such entries.
     std::vector<const std::string *> removedTargets;
-    {
-        const auto range = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
-        for (auto it = range.first; it != range.second; ++it) {
-            removedTargets.push_back(&it->second);
-        }
-    }
+    const auto [targetsFirst, targetsLast] =
+        trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
+    std::transform(targetsFirst, targetsLast, std::back_inserter(removedTargets),
+        [](const auto &m) { return &m.second; });
 
     for (auto &var : vars) {
         std::vector<const VariableValue *> e;
@@ -277,22 +277,16 @@ bool RuleWithOperator::evaluate(Transaction *trans,
             const std::string &value = v->getValue();
             const std::string &key = v->getKeyWithCollection();
 
-            if (exclusion.contains(v)) {
+            if (exclusion.contains(v) ||
+                (!removedTargets.empty() &&
+                    std::any_of(removedTargets.begin(), removedTargets.end(),
+                        [&key](const std::string *target) {
+                            return *target == key;
+                        }))
+            ) {
                 delete v;
                 v = nullptr;
                 continue;
-            }
-            if (!removedTargets.empty()) {
-                const bool removedById = std::any_of(removedTargets.begin(),
-                    removedTargets.end(),
-                    [&key](const std::string *target) -> bool {
-                        return *target == key;
-                    });
-                if (removedById) {
-                    delete v;
-                    v = nullptr;
-                    continue;
-                }
             }
             if (exclusion.contains(v) ||
                 std::find_if(trans->m_ruleRemoveTargetByTag.begin(),
