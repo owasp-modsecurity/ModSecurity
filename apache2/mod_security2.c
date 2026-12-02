@@ -197,7 +197,7 @@ int perform_interception(modsec_rec *msr) {
 
             var->value = (char *)actionset->intercept_pause;
             var->value_len = strlen(actionset->intercept_pause);
-            expand_macros(msr, var, NULL, msr->mp);
+            expand_macros(msr, var, actionset->rule, msr->mp);
 
             pause = atoi(var->value);
             if ((pause == LONG_MAX)||(pause == LONG_MIN)||(pause <= 0))

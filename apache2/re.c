@@ -1666,7 +1666,7 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
 
                             var->value = (char *)action->param;
                             var->value_len = strlen(action->param);
-                            expand_macros(msr, var, NULL, msr->mp);
+                            expand_macros(msr, var, rule, msr->mp);
 
                             if (msr->txcfg->debuglog_level >= 9) {
                                 msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s", var->value, re->param);
@@ -2202,7 +2202,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->msg;
         var->value_len = strlen(actionset->msg);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         msg = apr_psprintf(msr->mp, " [msg \"%s\"]",
                 log_escape_ex(msr->mp, var->value, var->value_len));
@@ -2212,7 +2212,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->logdata;
         var->value_len = strlen(actionset->logdata);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         logdata = apr_psprintf(msr->mp, " [data \"%s",
                 log_escape_hex(msr->mp, (unsigned char *)var->value, var->value_len));
@@ -2259,7 +2259,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
 
             var->value = (char *)action->param;
             var->value_len = strlen(action->param);
-            expand_macros(msr, var, NULL, msr->mp);
+            expand_macros(msr, var, actionset->rule, msr->mp);
 
             tags = apr_psprintf(msr->mp, "%s [tag \"%s\"]", tags,
                log_escape(msr->mp, var->value));
