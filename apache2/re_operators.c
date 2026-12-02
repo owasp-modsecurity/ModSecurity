@@ -588,18 +588,21 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
 
         expand_macros(msr, re_pattern, rule, msr->mp);
 
-        if(strlen(re_pattern->value) > 0)   {
-            if(rule->escape_re == 1)    {
-                pattern = log_escape_re(msr->mp, re_pattern->value);
+        if(rule->escape_re == 1)    {
+            /* By length: a NUL byte in the expanded data is escaped as
+             * \x00 instead of ending the pattern. */
+            if(re_pattern->value_len > 0)   {
+                pattern = log_escape_re_literal(msr->mp, re_pattern->value,
+                        re_pattern->value_len);
                 if (msr->txcfg->debuglog_level >= 6) {
                     msr_log(msr, 6, "Escaping pattern [%s]",pattern);
                 }
                 regex = msre_op_rsub_compile(msr->mp, rule, pattern,
                         &errptr, &erroffset);
-            } else  {
-                regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
-                        &errptr, &erroffset);
             }
+        } else if(strlen(re_pattern->value) > 0)   {
+            regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
+                    &errptr, &erroffset);
         }
         /* The regex compiled from the expanded pattern belongs to this
          * request (msr->mp): it is not stored in the rule, which is shared

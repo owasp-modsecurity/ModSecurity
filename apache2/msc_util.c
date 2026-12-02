@@ -1144,6 +1144,18 @@ char *log_escape_re(apr_pool_t *mp, const char *text) {
     return _log_escape(mp, (const unsigned char *)text, text ? strlen(text) : 0, 1, 1, 1);
 }
 
+/**
+ * Escapes text_length bytes for use as a literal in a PCRE pattern: every
+ * metacharacter outside a character class gets a backslash, and control
+ * (NUL included) and non-ASCII bytes are written as \xHH (\n, \r, \t as
+ * such). Callers must not compile the result with the EXTENDED option (white
+ * space and # are not escaped). log_escape_re() escapes fewer characters and
+ * is kept as it was for @validateHash and the debug log.
+ */
+char *log_escape_re_literal(apr_pool_t *mp, const char *text, unsigned long int text_length) {
+    return _log_escape(mp, (const unsigned char *)text, text_length, 1, 1, 2);
+}
+
 char *log_escape(apr_pool_t *mp, const char *text) {
     return _log_escape(mp, (const unsigned char *)text, text ? strlen(text) : 0, 1, 0, 0);
 }
@@ -1243,7 +1255,10 @@ char *log_escape_hex(apr_pool_t *mp, const unsigned char *text, unsigned long in
 }
 
 /**
- * Transform input into a form safe for logging.
+ * Transform input into a form safe for logging. escape_re 1 also escapes
+ * + . [ ] ( ) ? / (log_escape_re()); escape_re 2 escapes every regex
+ * metacharacter and writes backspace and vertical tab as \xHH
+ * (log_escape_re_literal()).
  */
 static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned long int input_len,
         int escape_quotes, int escape_colon, int escape_re)
@@ -1341,9 +1356,27 @@ static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned lo
                     *d++ = input[i];
                 }
                 break;
+            case '*' :
+            case '|' :
+            case '^' :
+            case '$' :
+            case '{' :
+            case '}' :
+                if (escape_re == 2) {
+                    *d++ = '\\';
+                }
+                *d++ = input[i];
+                break;
             case '\b' :
                 *d++ = '\\';
-                *d++ = 'b';
+                if (escape_re == 2) {
+                    /* In a regex, \b is a word boundary. */
+                    *d++ = 'x';
+                    c2x(input[i], d);
+                    d += 2;
+                } else {
+                    *d++ = 'b';
+                }
                 break;
             case '\n' :
                 *d++ = '\\';
@@ -1359,7 +1392,14 @@ static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned lo
                 break;
             case '\v' :
                 *d++ = '\\';
-                *d++ = 'v';
+                if (escape_re == 2) {
+                    /* In a regex, \v is any vertical white space. */
+                    *d++ = 'x';
+                    c2x(input[i], d);
+                    d += 2;
+                } else {
+                    *d++ = 'v';
+                }
                 break;
             case '\\' :
                 *d++ = '\\';

@@ -559,3 +559,162 @@ do {
 		"a secret b",
 	),
 },
+# The d flag escapes every regex metacharacter of the expanded pattern, so request
+# data quoted in the pattern is replaced literally. The data used to change the
+# pattern: "*" made it fail to compile, "^", "$" and "{n}" made it never match,
+# "|" split it into alternatives.
+{
+	type => "misc",
+	comment => "rsub (d flag, macro data with * ^ \$ | { })",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500370,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/d" "id:500371,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq a=x&b=1" "id:500372,phase:2,deny,status:403"
+	),
+	match_log => {
+		debug => [ qr/Escaping pattern \[\\\*\\\^\\\$\\\|\\\{1\\\}\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=%2a%5e%24%7c%7b1%7d",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=*^\$|{1}&b=1",
+	),
+},
+# Backspace and vertical tab are written as \x08 and \x0b: in a regex, \b is a word
+# boundary and \v any vertical white space, so the pattern built from this data
+# did not match it.
+{
+	type => "misc",
+	comment => "rsub (d flag, macro data with vertical tab and backspace)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500373,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/d" "id:500374,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@rx ^a=\\n-\\x08&b=x\$" "id:500375,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=%0b-%08",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=\n-\x08&b=\x0b-\x08",
+	),
+},
+# With "|" escaped, request data can no longer make the pattern match the empty
+# string. Before, "a|" matched the empty string, which the rewrite loop never got
+# past.
+{
+	type => "misc",
+	comment => "rsub (d flag, macro data that would match the empty string)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500376,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/d" "id:500377,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq xb ab" "id:500378,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=a%7c",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a|b ab",
+	),
+},
+# Behaviour change: the d flag escapes the whole expanded pattern, so "^" and "$"
+# written in the rule next to the macro are literals too (as ". ( ) [ ] + ?" were).
+{
+	type => "misc",
+	comment => "rsub (d flag, ^ and \$ in the rule's own pattern are literals)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/^%{REQUEST_HEADERS.X-Secret}\$/x/d" "id:500379,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq a=x b" "id:500380,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+			"X-Secret" => "secret",
+		],
+		"a=^secret\$ b",
+	),
+},
+# The d flag escapes the expanded data by its length: a NUL byte is matched as
+# \x00 instead of ending the pattern (the pattern used to be just "a", which
+# replaced every "a" and left the NUL byte and "b" in the body).
+{
+	type => "misc",
+	comment => "rsub (d flag, macro data with a NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500381,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/d" "id:500382,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq a=x&b=ab" "id:500383,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=a%00b",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=a\x00b&b=ab",
+	),
+},
+# A leading NUL byte used to empty the pattern: the rule failed ("regex data is
+# null") and the body went through unchanged.
+{
+	type => "misc",
+	comment => "rsub (d flag, macro data that starts with a NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500384,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/d" "id:500385,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq a=x&b=1" "id:500386,phase:2,deny,status:403"
+	),
+	match_log => {
+		debug => [ qr/Escaping pattern \[\\x00secret\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=%00secret",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=\x00secret&b=1",
+	),
+},
