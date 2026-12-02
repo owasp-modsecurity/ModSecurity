@@ -235,6 +235,22 @@ int perform_interception(modsec_rec *msr) {
             break;
 
         case ACTION_PROXY :
+            /* The proxy action stored the target, expanded for this
+             * transaction, in msr->intercept_uri when it executed (the
+             * shared actionset does not keep it). Defensive only:
+             * msre_perform_disruptive_actions() runs the intercepting
+             * action, which sets it, before it records the interception,
+             * so this is reached only if that action failed (allocation
+             * failure). Fail closed.
+             */
+            if (msr->intercept_uri == NULL) {
+                log_level = 1;
+                status = HTTP_INTERNAL_SERVER_ERROR;
+                message = apr_psprintf(msr->mp, "Access denied with code 500%s "
+                        "(Internal Error: no target for the proxy action).",
+                        phase_text);
+                break;
+            }
 #if !(defined(VERSION_IIS)) && !(defined(VERSION_STANDALONE))
             if (msr->phase < 3) {
                 if (ap_find_linked_module("mod_proxy.c") == NULL) {
@@ -243,15 +259,15 @@ int perform_interception(modsec_rec *msr) {
                     message = apr_psprintf(msr->mp, "Access denied with code 500%s "
                         "(Configuration Error: Proxy action to %s requested but mod_proxy not found).",
                         phase_text,
-                        log_escape_nq(msr->mp, actionset->intercept_uri));
+                        log_escape_nq(msr->mp, msr->intercept_uri));
                 } else {
-                    msr->r->filename = apr_psprintf(msr->mp, "proxy:%s", actionset->intercept_uri);
+                    msr->r->filename = apr_psprintf(msr->mp, "proxy:%s", msr->intercept_uri);
                     msr->r->proxyreq = PROXYREQ_REVERSE;
                     msr->r->handler = "proxy-server";
                     status = OK;
                     message = apr_psprintf(msr->mp, "Access denied using proxy to%s %s.",
                         phase_text,
-                        log_escape_nq(msr->mp, actionset->intercept_uri));
+                        log_escape_nq(msr->mp, msr->intercept_uri));
                 }
             } else {
                 log_level = 1;
@@ -267,7 +283,7 @@ int perform_interception(modsec_rec *msr) {
                 "(Configuration Error: Proxy action to %s requested but "
                 "proxy is only available in Apache version).",
                 phase_text,
-                log_escape_nq(msr->mp, actionset->intercept_uri));
+                log_escape_nq(msr->mp, msr->intercept_uri));
 #endif
             break;
 
@@ -339,6 +355,22 @@ int perform_interception(modsec_rec *msr) {
             break;
 
         case ACTION_REDIRECT :
+            /* The redirect action stored the target, expanded for this
+             * transaction, in msr->intercept_uri when it executed (the
+             * shared actionset does not keep it). Defensive only:
+             * msre_perform_disruptive_actions() runs the intercepting
+             * action, which sets it, before it records the interception,
+             * so this is reached only if that action failed (allocation
+             * failure). Fail closed.
+             */
+            if (msr->intercept_uri == NULL) {
+                log_level = 1;
+                status = HTTP_INTERNAL_SERVER_ERROR;
+                message = apr_psprintf(msr->mp, "Access denied with code 500%s "
+                        "(Internal Error: no target for the redirect action).",
+                        phase_text);
+                break;
+            }
             /* The redirect action expanded the macros of the target
              * when the rule matched. Do not expand it again: a "%{"
              * still present now came from a value that the first
@@ -346,7 +378,7 @@ int perform_interception(modsec_rec *msr) {
              * such as TX, ENV or a collection), or is literal text that
              * the rule author wrote.
              */
-            apr_table_setn(msr->r->headers_out, "Location", actionset->intercept_uri);
+            apr_table_setn(msr->r->headers_out, "Location", msr->intercept_uri);
             if ((actionset->intercept_status == 301)||(actionset->intercept_status == 302)
                     ||(actionset->intercept_status == 303)||(actionset->intercept_status == 307))
             {
@@ -356,7 +388,7 @@ int perform_interception(modsec_rec *msr) {
             }
             message = apr_psprintf(msr->mp, "Access denied with redirection to %s using "
                     "status %d%s.",
-                    log_escape_nq(msr->mp, actionset->intercept_uri), status,
+                    log_escape_nq(msr->mp, msr->intercept_uri), status,
                     phase_text);
             break;
 

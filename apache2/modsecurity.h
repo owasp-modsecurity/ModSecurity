@@ -411,6 +411,10 @@ struct modsec_rec {
     unsigned int         intercept_phase;
     msre_actionset      *intercept_actionset;
     const char          *intercept_message;
+    /* Target of a redirect or proxy interception, expanded for this
+     * transaction when the disruptive action executed.
+     */
+    const char          *intercept_uri;
 
     /* performance measurement */
     apr_time_t       request_time;

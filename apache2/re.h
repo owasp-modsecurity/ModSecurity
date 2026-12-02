@@ -303,7 +303,6 @@ struct msre_actionset {
 
     /* Disruptive */
     int                      intercept_action;
-    const char              *intercept_uri;
     int                      intercept_status;
     const char              *intercept_pause;
 

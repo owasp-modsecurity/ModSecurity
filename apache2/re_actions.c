@@ -666,7 +666,6 @@ static apr_status_t msre_action_redirect_init(msre_engine *engine, apr_pool_t *m
     assert(actionset != NULL);
     assert(action != NULL);
     actionset->intercept_action = ACTION_REDIRECT;
-    actionset->intercept_uri = action->param;
     actionset->intercept_action_rec = action;
     return 1;
 }
@@ -676,7 +675,6 @@ static apr_status_t msre_action_redirect_execute(modsec_rec *msr, apr_pool_t *mp
 {
     assert(msr != NULL);
     assert(rule != NULL);
-    assert(rule->actionset != NULL);
     assert(action != NULL);
     msc_string *var = NULL;
 
@@ -686,7 +684,11 @@ static apr_status_t msre_action_redirect_execute(modsec_rec *msr, apr_pool_t *mp
     var->value_len = strlen(var->value);
     expand_macros(msr, var, rule, mptmp);
 
-    rule->actionset->intercept_uri = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    /* The expanded target belongs to this transaction. Keep it in the
+     * transaction, not in the rule's actionset, which all transactions
+     * (threads) share.
+     */
+    msr->intercept_uri = apr_pstrmemdup(msr->mp, var->value, var->value_len);
 
     return 1;
 }
@@ -704,7 +706,6 @@ static apr_status_t msre_action_proxy_init(msre_engine *engine, apr_pool_t *mp, 
     assert(actionset != NULL);
     assert(action != NULL);
     actionset->intercept_action = ACTION_PROXY;
-    actionset->intercept_uri = action->param;
     actionset->intercept_action_rec = action;
     return 1;
 }
@@ -728,7 +729,7 @@ static apr_status_t msre_action_proxy_execute(modsec_rec *msr, apr_pool_t *mptmp
     var->value_len = strlen(var->value);
     expand_macros(msr, var, rule, mptmp);
 
-    rule->actionset->intercept_uri = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    msr->intercept_uri = apr_pstrmemdup(msr->mp, var->value, var->value_len);
 
     return 1;
 }
