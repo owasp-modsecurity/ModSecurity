@@ -354,6 +354,36 @@ static char *param_remove_escape(msre_rule *rule, char *str, int len)  {
     return ret;
 }
 
+#if !defined(MSC_TEST)
+static int msre_op_set_tx_flag(modsec_rec *msr, const char *name);
+static int msre_op_pcre_limits_exceeded(int rc);
+static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
+        const char *my_error_msg, char **error_msg);
+
+/* The options ap_pregcomp() used for @rsub: PCRE2_DUPNAMES always, and
+ * AP_REG_DEFAULT (DOTALL, DOLLAR_ENDONLY) */
+#ifndef WITH_PCRE
+#define RSUB_PCRE_OPTIONS (PCRE2_DUPNAMES | PCRE2_DOTALL | PCRE2_DOLLAR_ENDONLY)
+#define RSUB_PCRE_CASELESS PCRE2_CASELESS
+#else
+#define RSUB_PCRE_OPTIONS (PCRE_DUPNAMES | PCRE_DOTALL | PCRE_DOLLAR_ENDONLY)
+#define RSUB_PCRE_CASELESS PCRE_CASELESS
+#endif
+
+/* Extra room in the first output buffer of @rsub, for replacements longer
+ * than their match (the buffer is doubled when it is not enough) */
+#define RSUB_OUTPUT_HEADROOM (10 * 1024)
+
+/* Compiles an @rsub pattern with the options above, the i flag of the rule
+ * and the configured PCRE limits (as for @rx) */
+static msc_regex_t *msre_op_rsub_compile(apr_pool_t *mp, msre_rule *rule,
+        const char *pattern, const char **errptr, int *erroffset)
+{
+    return msc_pregcomp_ex(mp, pattern,
+            RSUB_PCRE_OPTIONS | (rule->sub_ignore_case ? RSUB_PCRE_CASELESS : 0),
+            errptr, erroffset, msc_pcre_match_limit, msc_pcre_match_limit_recursion);
+}
+
 /**
  * \brief Init function to rsub operator
  *
@@ -363,7 +393,6 @@ static char *param_remove_escape(msre_rule *rule, char *str, int len)  {
  * \retval 1 On Success
  * \retval 0 On Fail
  */
-#if !defined(MSC_TEST)
 static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
     assert(rule != NULL);
     assert(rule->ruleset != NULL);
@@ -373,11 +402,9 @@ static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
         ap_log_perror(APLOG_MARK, APLOG_EMERG, 0, rule->ruleset->mp, "msre_op_rsub_param_init: error_msg is NULL");
         return -1;
     }
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-    ap_regex_t *regex;
-#else
-    regex_t     *regex;
-#endif
+    msc_regex_t *regex;
+    const char *errptr = NULL;
+    int erroffset = 0;
     const char *pattern = NULL;
     const char *line = NULL;
     char *reg_pattern = NULL;
@@ -477,17 +504,24 @@ static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
         }
     }
 
+    rule->sub_ignore_case = ignore_case;
+
     e_pattern = param_remove_escape(rule, reg_pattern, strlen(reg_pattern));
     pattern = apr_pstrndup(rule->ruleset->mp, e_pattern, strlen(e_pattern));
 
     if(strstr(pattern,"%{") == NULL)    {
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-        regex = ap_pregcomp(rule->ruleset->mp, pattern, AP_REG_EXTENDED |
-                (ignore_case ? AP_REG_ICASE : 0));
-#else
-        regex = ap_pregcomp(rule->ruleset->mp, pattern, REG_EXTENDED |
-                (ignore_case ? REG_ICASE : 0));
-#endif
+        /* Compiled with the configured limits, as for @rx */
+        regex = msre_op_rsub_compile(rule->ruleset->mp, rule, pattern,
+                &errptr, &erroffset);
+        if (regex == NULL) {
+            if (errptr != NULL) {
+                *error_msg = apr_psprintf(rule->ruleset->mp, "Error compiling pattern (offset %d): %s",
+                        erroffset, errptr);
+            } else {
+                *error_msg = apr_psprintf(rule->ruleset->mp, "Error compiling pattern: memory allocation failed");
+            }
+            return 0;
+        }
         rule->sub_regex = regex;
     } else {
         rule->re_precomp = 1;
@@ -528,14 +562,14 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     char *offset = NULL;
     char *data = NULL, *pattern = NULL;
     char *data_out = NULL;
+    char *my_error_msg = NULL;
+    const char *errptr = NULL;
+    int erroffset = 0;
     unsigned int size = 0;
     unsigned int maxsize=0;
     int output_body = 0, input_body = 0, sl;
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-    ap_regmatch_t pmatch[AP_MAX_REG_MATCH];
-#else
-    regmatch_t  pmatch[AP_MAX_REG_MATCH];
-#endif
+    int ovector[33];
+    int rc;
 
     *error_msg = NULL;
 
@@ -559,17 +593,11 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
                 if (msr->txcfg->debuglog_level >= 6) {
                     msr_log(msr, 6, "Escaping pattern [%s]",pattern);
                 }
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-                rule->sub_regex = ap_pregcomp(msr->mp, pattern, AP_REG_EXTENDED);
-#else
-                rule->sub_regex = ap_pregcomp(msr->mp, pattern, REG_EXTENDED);
-#endif
+                rule->sub_regex = msre_op_rsub_compile(msr->mp, rule, pattern,
+                        &errptr, &erroffset);
             } else  {
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-                rule->sub_regex = ap_pregcomp(msr->mp, re_pattern->value, AP_REG_EXTENDED);
-#else
-                rule->sub_regex = ap_pregcomp(msr->mp, re_pattern->value, REG_EXTENDED);
-#endif
+                rule->sub_regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
+                        &errptr, &erroffset);
             }
         } else    {
             rule->sub_regex = NULL;
@@ -578,6 +606,15 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     }
 
     if(rule->sub_regex == NULL)   {
+        if (errptr != NULL) {
+            /* As with @rx: the error is logged, the flag is set, and the
+             * rule neither matches nor mismatches. The data is unchanged. */
+            *error_msg = apr_psprintf(msr->mp, "Error compiling pattern (offset %d): %s",
+                    erroffset, errptr);
+            msr_log(msr, 3, "%s.", *error_msg);
+            if (msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR") < 0) return -1;
+            return rule->op_negated;
+        }
         *error_msg = "Internal Error: regex data is null.";
         return -1;
     }
@@ -588,7 +625,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     if(strstr(rule->sub_str,"%{") != NULL)
         expand_macros(msr, str, rule, msr->mp);
 
-    maxsize=var->value_len+(AP_MAX_REG_MATCH*1024)+1;
+    maxsize=var->value_len+RSUB_OUTPUT_HEADROOM+1;
 
 nextround:
 
@@ -601,11 +638,26 @@ nextround:
 
     data_out=data;
     size=0;
-    for (offset = (char*)var->value; !ap_regexec(rule->sub_regex,  offset, AP_MAX_REG_MATCH, pmatch, 0); )  {
+    /* The subject is passed with its length: it is not a C string (it can
+     * contain NUL bytes, and STREAM_INPUT_BODY is not always terminated),
+     * and measuring it before every match would be quadratic. */
+    for (offset = (char*)var->value;
+        (rc = msc_regexec_capture(rule->sub_regex, offset,
+            var->value_len - (unsigned int)(offset - var->value),
+            ovector, 30, &my_error_msg)) >= 0; )
+    {
         //Copy of data before the regex match
         int i;
-        int s = pmatch [0].rm_so;
-        int p_len=pmatch [0].rm_eo - pmatch [0].rm_so;
+        int s = ovector[0];
+        int p_len = ovector[1] - ovector[0];
+
+        /* \K in a lookahead (PCRE1, PCRE2 before 10.38) can end a match
+         * before its start. Take it as an empty match where it ends, so
+         * that offset still moves on. */
+        if (p_len <= 0) {
+            s = ovector[1];
+            p_len = 0;
+        }
         if (size+s>maxsize) {
             maxsize*=2;
             goto nextround;
@@ -619,14 +671,26 @@ nextround:
             char *x = str->value+i;
             if (*x == '\\' && *(x + 1) > '0' && *(x + 1) <= '9') {
                 int capture=*(x + 1) - 48;
-                int capture_len=pmatch[capture].rm_eo-pmatch[capture].rm_so;
+                int capture_len=0;
+
+                /* Groups from rc on are not set in this match (rc is 0 when
+                 * the pattern has more groups than ovector holds, all of
+                 * \1..\9 are then in ovector); an unset group in between is -1, -1. */
+                if ((rc == 0) || (capture < rc)) {
+                    capture_len=ovector[2*capture+1]-ovector[2*capture];
+                }
+                if (capture_len < 0) {
+                    capture_len = 0;
+                }
 
                 if (size+capture_len>maxsize)
                 {
                     maxsize*=2;
                     goto nextround;
                 }
-                memcpy(data_out,offset+pmatch[capture].rm_so,capture_len);
+                if (capture_len > 0) {
+                    memcpy(data_out,offset+ovector[2*capture],capture_len);
+                }
                 data_out+= capture_len;
                 size+=capture_len;
                 i+=2;
@@ -644,10 +708,33 @@ nextround:
         }
         offset+=s;
         offset+=p_len;
+
+        /* An empty match does not move offset: copy one byte and go on
+         * after it, or stop at the end of the data, where the pattern
+         * would match the empty string again. A non-empty match at the
+         * same position is not tried, so patterns that prefer the empty
+         * match (lazy ?? or *?, an empty first alternative) do not give
+         * Perl's s///g result. */
+        if (p_len == 0) {
+            if ((unsigned int)(offset - var->value) >= var->value_len) break;
+            if (size+1>maxsize) {
+                maxsize*=2;
+                goto nextround;
+            }
+            *data_out=*offset;
+            data_out++;
+            size++;
+            offset++;
+        }
     }
 
+    /* A match error (rc < -1: a PCRE limit, or another error) stops the
+     * loop. The replacements made before it are kept and the data after
+     * the last successful match is copied unchanged (it is not rewritten);
+     * the error is reported below, once the stream has been replaced. */
+
     //Copy of data after the last regex match
-    sl = strlen(offset);
+    sl = var->value_len - (unsigned int)(offset - var->value);
     if (size+sl>maxsize) {
         maxsize*=2;
         goto nextround;
@@ -656,6 +743,12 @@ nextround:
     data_out+=sl;
     size+=sl;
     *data_out=0;
+
+    if ((rc < -1) && (msr->txcfg->debuglog_level >= 4)) {
+        msr_log(msr, 4, "rsub: rewrite stopped at byte %u of %u (match error %d), "
+                "the rest is copied unchanged.",
+                (unsigned int)(offset - var->value), var->value_len, rc);
+    }
 
     if (msr->stream_output_data != NULL && output_body == 1) {
         free(msr->stream_output_data);
@@ -694,6 +787,20 @@ nextround:
 
         var->value_len = size;
         var->value = msr->stream_input_data;
+    }
+
+    if (msre_op_pcre_limits_exceeded(rc)) {
+        /* As with @rx: the flags are set, and the rule neither matches nor
+         * mismatches. */
+        if (msre_op_pcre_limits_error(msr, rule, rc, my_error_msg, error_msg) < 0) return -1;
+        return rule->op_negated;
+    }
+    else if (rc < -1) {
+        /* As with @rx: an error. */
+        *error_msg = apr_psprintf(msr->mp, "Regex execution failed (%d): %s",
+                rc, my_error_msg);
+        msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR");
+        return -1;
     }
 
     if (! *error_msg) {

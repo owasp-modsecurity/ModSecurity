@@ -171,15 +171,13 @@ struct msre_rule {
     msc_script              *script;
     #endif
 
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-    ap_regex_t              *sub_regex;
-#else
-    regex_t                 *sub_regex;
-#endif
+    msc_regex_t             *sub_regex;
     char                    *sub_str;
     char                    *re_str;
     int                     re_precomp;
     int                     escape_re;
+    /* @rsub: the i flag, also for patterns compiled at request time */
+    int                     sub_ignore_case;
 
     TreeRoot                *ip_op;
 };
