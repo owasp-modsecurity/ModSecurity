@@ -80,7 +80,7 @@ msre_var *generate_single_var(modsec_rec *msr, msre_var *var, apr_array_header_t
     }
 
     /* Copy the value so that we can transform it in place. */
-    rvar->value = apr_pstrndup(mptmp, rvar->value, rvar->value_len);
+    rvar->value = apr_pstrmemdup(mptmp, rvar->value, rvar->value_len);
 
     /* Transform rvar in a loop. */
     for (i = 0; i < tfn_arr->nelts; i++) {
@@ -142,7 +142,7 @@ apr_table_t *generate_multi_var(modsec_rec *msr, msre_var *var, apr_array_header
         rvar = (msre_var *)telts[j].val;
 
         /* Copy the value so that we can transform it in place. */
-        rvar->value = apr_pstrndup(mptmp, rvar->value, rvar->value_len);
+        rvar->value = apr_pstrmemdup(mptmp, rvar->value, rvar->value_len);
 
         /* Transform rvar in a loop. */
         for (i = 0; i < tfn_arr->nelts; i++) {
