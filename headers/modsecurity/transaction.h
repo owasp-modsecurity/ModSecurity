@@ -521,9 +521,11 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
 
     /**
      * Rule IDs disabled via ctl:ruleRemoveById. O(1) average lookup —
-     * checked once per rule evaluated, so this is a hot path.
+     * checked once per rule evaluated, so this is a hot path. Keyed by
+     * int64_t, the type of RuleWithActions::m_ruleId, so that a rule id
+     * above INT_MAX is never narrowed into another rule's id.
      */
-    std::unordered_set<int> m_ruleRemoveById;
+    std::unordered_set<int64_t> m_ruleRemoveById;
 
     /**
      * ID ranges disabled via ctl:ruleRemoveById=min-max. Ranges are
@@ -549,8 +551,9 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
      * rule ID so RuleWithOperator::evaluate()/getFinalVars() can use
      * equal_range() to look at only the entries for the current rule,
      * instead of scanning the whole set for every rule x variable pair.
+     * Keyed by int64_t, like m_ruleRemoveById.
      */
-    std::unordered_multimap<int, std::string> m_ruleRemoveTargetById;
+    std::unordered_multimap<int64_t, std::string> m_ruleRemoveTargetById;
 
     /**
      *

@@ -513,5 +513,47 @@
       "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;ARGS:c,ctl:ruleRemoveTargetById=3;ARGS:a,ctl:ruleRemoveTargetById=3;ARGS:b,ctl:ruleRemoveTargetById=4;ARGS:c\"",
       "SecRule ARGS \"@contains attack\" \"id:3,phase:2,t:none,status:403,deny\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing CtlRuleRemoveTargetById: a rule id above INT_MAX isn't another rule's id",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/index.html?a=attack",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"id:2,phase:1,pass,nolog,ctl:ruleRemoveTargetById=1;ARGS\"",
+      "SecRule ARGS \"@contains attack\" \"id:4294967297,phase:2,t:none,status:403,deny\""
+    ]
   }
 ]
