@@ -40,12 +40,29 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
     }
 
     if ((rc = apr_file_info_get(&finfo, wanted, gsb->db)) != APR_SUCCESS)  {
-        *error_msg = apr_psprintf(mp, "Could not cannot get gsb malware file information \"%s\": %s", gsb->dbfn, apr_strerror(rc, errstr, 1024));
+        *error_msg = apr_psprintf(mp, "Could not get gsb database file information \"%s\": %s", gsb->dbfn, apr_strerror(rc, errstr, 1024));
         apr_file_close(gsb->db);
         return 0;
     }
 
-    buf = (char *)malloc(finfo.size+1);
+    /* finfo.size is an apr_off_t (64-bit with large file support and on
+     * Windows), while malloc() and apr_file_read_full() take a size_t: on a
+     * 32-bit build a larger file would be truncated to a smaller buffer and a
+     * partial read. Refuse such a file instead.
+     */
+    if (finfo.size < 0)   {
+        *error_msg = apr_psprintf(mp, "Could not load gsb database \"%s\": invalid file size", gsb->dbfn);
+        apr_file_close(gsb->db);
+        return 0;
+    }
+
+    if ((apr_uint64_t)finfo.size >= (apr_uint64_t)((apr_size_t)-1))   {
+        *error_msg = apr_psprintf(mp, "Could not load gsb database \"%s\": file is too large", gsb->dbfn);
+        apr_file_close(gsb->db);
+        return 0;
+    }
+
+    buf = (char *)malloc((apr_size_t)finfo.size + 1);
 
     if (buf == NULL)   {
         *error_msg = apr_psprintf(mp, "Could not alloc memory for gsb data");
@@ -53,7 +70,17 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         return 0;
     }
 
-    rc = apr_file_read_full(gsb->db, buf, finfo.size, &nbytes);
+    rc = apr_file_read_full(gsb->db, buf, (apr_size_t)finfo.size, &nbytes);
+
+    if (rc != APR_SUCCESS)   {
+        *error_msg = apr_psprintf(mp, "Could not read gsb database \"%s\": %s", gsb->dbfn, apr_strerror(rc, errstr, 1024));
+        free(buf);
+        buf = NULL;
+        apr_file_close(gsb->db);
+        return 0;
+    }
+
+    buf[nbytes] = '\0';
 
     gsb->gsb_table = apr_hash_make(dcfg->mp);
 
@@ -65,6 +92,11 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         return 0;
     }
 
+    /* Entries are separated by TAB only. The 32 characters after the first
+     * "+" or "-" of an entry must end it, so a CR or LF after them (for
+     * example a newline at the end of the file) makes the entry longer and
+     * it is ignored.
+     */
     p = apr_strtok(buf,"\t",&savedptr);
 
     while (p != NULL)   {
@@ -73,16 +105,24 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
 
         if(op != NULL)   {
             char *hash = ++op;
-            if(strlen(hash) == 32)
-            apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, "malware");
+            if(strlen(hash) == 32)   {
+                /* apr_hash_set() keeps the key pointer, so the key must
+                 * outlive buf, which is freed below: copy it into the pool.
+                 */
+                apr_hash_set(gsb->gsb_table, apr_pstrdup(mp, hash), APR_HASH_KEY_STRING, "malware");
+            }
         }
 
         op = strchr(p,'-');
 
         if(op != NULL)   {
             char *hash = ++op;
-            if(strlen(hash) == 32)
-            apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, NULL);
+            if(strlen(hash) == 32)   {
+                /* A NULL value only deletes the entry: apr_hash_set() does
+                 * not keep this key, so it may point into buf.
+                 */
+                apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, NULL);
+            }
         }
 
         p = apr_strtok(NULL,"\t",&savedptr);
@@ -114,6 +154,7 @@ int gsb_db_init(directory_config *dcfg, const char *dbfn, char **error_msg)
     if ((dcfg->gsb == NULL) || (dcfg->gsb == NOT_SET_P)) {
         dcfg->gsb = apr_pcalloc(dcfg->mp, sizeof(gsb_db));
         if (dcfg->gsb == NULL)  {
+            *error_msg = "Could not allocate memory for gsb database";
             return -1;
         }
     }
