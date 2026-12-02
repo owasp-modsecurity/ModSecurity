@@ -57,20 +57,28 @@ static apr_status_t modsecurity_request_body_start_init(modsec_rec *msr, char **
         }
     } else {
         /* Prepare to store request body on disk. */
+        char *filename = NULL;
 
-        msr->msc_reqbody_filename = apr_psprintf(msr->mp, "%s/%s-%s-request_body-XXXXXX",
+        msr->msc_reqbody_fd = -1;
+        if (msr->txcfg->tmp_dir == NULL) {
+            *error_msg = apr_pstrdup(msr->mp, "Input filter: SecTmpDir is not configured.");
+            return -1;
+        }
+
+        filename = apr_psprintf(msr->mp, "%s/%s-%s-request_body-XXXXXX",
             msr->txcfg->tmp_dir, current_filetime(msr->mp), msr->txid);
-        if (msr->msc_reqbody_filename == NULL) {
+        if (filename == NULL) {
             *error_msg = apr_pstrdup(msr->mp, "Input filter: Failed to generate an on-disk filename.");
             return -1;
         }
 
-        msr->msc_reqbody_fd = msc_mkstemp((char *)msr->msc_reqbody_filename);
+        msr->msc_reqbody_fd = msc_mkstemp(filename);
         if (msr->msc_reqbody_fd < 0) {
             *error_msg = apr_psprintf(msr->mp, "Input filter: Failed to create temporary file: %s",
-                msr->msc_reqbody_filename);
+                filename);
             return -1;
         }
+        msr->msc_reqbody_filename = filename;
 
         msr_log(msr, 4, "Input filter: Created temporary file to store request body: %s",
             msr->msc_reqbody_filename);
@@ -172,6 +180,11 @@ static apr_status_t modsecurity_request_body_store_disk(modsec_rec *msr,
 
     *error_msg = NULL;
 
+    if (msr->msc_reqbody_fd < 0) {
+        *error_msg = apr_pstrdup(msr->mp, "Input filter: Temporary file descriptor is invalid.");
+        return -1;
+    }
+
     i = write(msr->msc_reqbody_fd, data, length);
     if (i != length) {
         *error_msg = apr_psprintf(msr->mp, "Input filter: Failed writing %" APR_SIZE_T_FMT
@@ -210,7 +223,10 @@ static apr_status_t modsecurity_request_body_store_memory(modsec_rec *msr,
 
         /* Initialise disk storage */
         msr->msc_reqbody_storage = MSC_REQBODY_DISK;
-        if (modsecurity_request_body_start_init(msr, error_msg) < 0) return -1;
+        if (modsecurity_request_body_start_init(msr, error_msg) < 0) {
+            msr->msc_reqbody_storage = MSC_REQBODY_MEMORY;
+            return -1;
+        }
 
         /* Write the data we keep in memory */
         chunks = (msc_data_chunk **)msr->msc_reqbody_chunks->elts;
@@ -781,9 +797,7 @@ apr_status_t modsecurity_request_body_retrieve_start(modsec_rec *msr, char **err
             return -1;
         }
         msr->msc_reqbody_disk_chunk->is_permanent = 1;
-    }
-    else
-    if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
+    } else if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
         msr->msc_reqbody_disk_chunk = apr_pcalloc(msr->msc_reqbody_mp, sizeof(msc_data_chunk));
         if (msr->msc_reqbody_disk_chunk == NULL) {
             *error_msg = apr_psprintf(msr->mp, "Failed to allocate %lu bytes for request body disk chunk.",
@@ -796,6 +810,11 @@ apr_status_t modsecurity_request_body_retrieve_start(modsec_rec *msr, char **err
         if (msr->msc_reqbody_disk_chunk->data == NULL) {
             *error_msg = apr_psprintf(msr->mp, "Failed to allocate %d bytes for request body disk chunk data.",
                 CHUNK_CAPACITY);
+            return -1;
+        }
+
+        if (msr->msc_reqbody_filename == NULL) {
+            *error_msg = apr_pstrdup(msr->mp, "Temporary file name is NULL.");
             return -1;
         }
 
@@ -912,6 +931,11 @@ apr_status_t modsecurity_request_body_retrieve(modsec_rec *msr,
         /* Send CHUNK_CAPACITY bytes at a time unless a lower limit was requested. */
         if ((nbytes != -1)&&(my_nbytes > nbytes)) {
             my_nbytes = nbytes;
+        }
+
+        if (msr->msc_reqbody_fd < 0) {
+            *error_msg = apr_pstrdup(msr->mp, "Input filter: Temporary file descriptor is invalid for reading.");
+            return -1;
         }
 
         i = read(msr->msc_reqbody_fd, msr->msc_reqbody_disk_chunk->data, my_nbytes);
