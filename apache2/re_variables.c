@@ -1356,39 +1356,71 @@ static int var_files_tmp_contents_generate(modsec_rec *msr, msre_var *var,
             }
             /* If we had a match add this argument to the collection. */
             if (match) {
-                char buf[1024];
                 FILE *file;
-                size_t nread;
                 char *full_content = NULL;
-                char *full_content_tmp_ptr = NULL;
-                size_t total_lenght = 0;
+                size_t total_length = 0;
                 msre_var *rvar = NULL;
 
-                file = fopen(parts[i]->tmp_file_name, "r");
-                if (file == NULL) continue;
+                /* Binary mode, so that the content is read byte-exact on
+                 * Windows too (no CR LF translation, no stop at 0x1A)
+                 */
+                file = fopen(parts[i]->tmp_file_name, "rb");
+                if (file == NULL) {
+                    if (msr->txcfg->debuglog_level >= 3) {
+                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s not created, "
+                            "failed to open temporary file %s.",
+                            log_escape_nq(mptmp, parts[i]->name),
+                            log_escape(mptmp, parts[i]->tmp_file_name));
+                    }
+                    continue;
+                }
 
-                full_content = (char *)apr_pcalloc(mptmp, (sizeof(char)*parts[i]->length) + 1);
+                /* No need to zero the buffer: it is terminated at the end
+                 * of what was read, and value_len is set from that.
+                 */
+                full_content = (char *)apr_palloc(mptmp, (sizeof(char)*parts[i]->length) + 1);
                 if (full_content == NULL) {
                     if (msr->txcfg->debuglog_level >= 3) {
                         msr_log(msr, 3, "Variable FILES_TMP_CONTENT will not be created, not " \
                             "enough memory available.");
                     }
+                    fclose(file);
                     goto files_tmp_content_not_enough_mem;
                 }
-                full_content_tmp_ptr = full_content;
 
-                while ((nread = fread(buf, 1, 1023, file)) > 0)
-                {   
-                    full_content_tmp_ptr = memcpy(full_content_tmp_ptr, buf, nread);
-                    full_content_tmp_ptr += nread;
-                    total_lenght         += nread;
+                /* Read at most the number of bytes the buffer was sized for
+                 * and terminate at the end of what was read.
+                 */
+                total_length = fread(full_content, 1, parts[i]->length, file);
+                full_content[total_length] = '\0';
+                if (ferror(file)) {
+                    /* A real I/O error: the rules see less than was uploaded. */
+                    if (msr->txcfg->debuglog_level >= 3) {
+                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s: read error after %"
+                            APR_SIZE_T_FMT " of %u bytes from temporary file %s.",
+                            log_escape_nq(mptmp, parts[i]->name), total_length,
+                            parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
+                    }
                 }
-                full_content_tmp_ptr[total_lenght] = '\0';
+                else if (total_length < parts[i]->length) {
+                    /* The file holds less than the part length, e.g. when the
+                     * multipart parser stopped writing it; the parser reports
+                     * that itself, so this is a debug message only (level 4:
+                     * not sent to the error log, does not make the
+                     * transaction relevant).
+                     */
+                    if (msr->txcfg->debuglog_level >= 4) {
+                        msr_log(msr, 4, "Variable FILES_TMP_CONTENT:%s: read %" APR_SIZE_T_FMT
+                            " of %u bytes from temporary file %s.",
+                            log_escape_nq(mptmp, parts[i]->name), total_length,
+                            parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
+                    }
+                }
                 fclose(file);
 
                 rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
                 rvar->value = full_content;
-                rvar->value_len = total_lenght;
+                rvar->value_len = total_length;
                 rvar->name = apr_psprintf(mptmp, "FILES_TMP_CONTENT:%s",
                     log_escape_nq(mptmp, parts[i]->name));
                 apr_table_addn(vartab, rvar->name, (void *)rvar);
