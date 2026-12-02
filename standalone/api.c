@@ -746,4 +746,30 @@ void modsecReportRemoteLoadedRules()
     }
 
 }
+
+void modsecLogInterventionError(request_rec *r, int status, const char *reason)
+{
+    modsec_rec *msr = retrieve_msr(r);
+    const char *msg = NULL;
+
+    if (msr == NULL) {
+        return;
+    }
+
+    r->status = status;
+
+    if (msr->intercept_actionset != NULL) {
+        msg = msc_alert_message(msr, msr->intercept_actionset, NULL, reason);
+    } else {
+        msg = apr_pstrdup(msr->mp, reason);
+    }
+
+    if (msr->txid != NULL) {
+        msg = apr_psprintf(msr->mp, "%s [unique_id \"%s\"]", msg, log_escape(msr->mp, msr->txid));
+    }
+
+    *(const char **)apr_array_push(msr->alerts) = msg;
+    msr->is_relevant++;
+    msr_log(msr, 4, "%s", msg);
+}
 #endif

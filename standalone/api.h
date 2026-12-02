@@ -140,6 +140,7 @@ const char *modsecIsServerSignatureAvailale(void);
 #ifdef VERSION_IIS
 void modsecStatusEngineCall(void);
 void modsecReportRemoteLoadedRules(void);
+void modsecLogInterventionError(request_rec *r, int status, const char *reason);
 #endif
 
 #ifdef __cplusplus
