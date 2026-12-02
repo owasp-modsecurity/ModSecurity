@@ -42,7 +42,15 @@ class Transaction;
 
 class AnchoredVariable {
  public:
+    // `name` is bound by reference into m_name and must outlive this
+    // object - pass one of the constants from variable_names.h (or
+    // another object with static/program-duration storage), never a
+    // temporary or a name built at runtime.
     AnchoredVariable(Transaction* t, const std::string &name);
+    // |name| is kept by reference: a temporary (a string literal, say)
+    // would dangle, so it doesn't compile. Pass a variable_names::
+    // constant.
+    AnchoredVariable(Transaction* t, std::string &&name) = delete;
 
     AnchoredVariable(const AnchoredVariable &a) = delete;
     AnchoredVariable &operator= (const AnchoredVariable &a) = delete;
@@ -59,7 +67,7 @@ class AnchoredVariable {
 
     Transaction *m_transaction;
     int m_offset;
-    std::string m_name;
+    const std::string &m_name;
     std::string m_value;
 
  private:
