@@ -142,3 +142,98 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
 	),
 },
+
+# A larger page fetched through a proxy action arrives in several brigades:
+# the Content-Length the hash engine computes for the inspected part must not
+# be sent with the unchanged, complete body.
+{
+	type => "config",
+	comment => "SecHashEngine (proxy action, partial response, Content-Length)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimit 100
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule REQUEST_URI "\@streq /hash-proxy.html" "phase:1,proxy:'http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-many-links.html',id:500402"
+		<Files hash-many-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-many-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n";
+		print $fh "<a href=\"/item.php?id=1\">item</a>\n" for (1 .. 2000);
+		print $fh "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		# the links of the proxied response were hashed
+		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
+		error => [ qr/Access denied using proxy to \(phase 1\)/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/\A<html><head><title>links<\/title><\/head><body>\n(?:<a href="\/item\.php\?id=1">item<\/a>\n){2000}<\/body><\/html>\n\z/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
+	),
+},
+
+# The same page fetched through a proxy action with content to prepend: the
+# prepend removes Content-Length, the response arrives in several brigades,
+# and the hashed length of the inspected part must not be sent with the
+# complete body.
+{
+	type => "config",
+	comment => "SecHashEngine (proxy action, partial response without Content-Length)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimit 100
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule REQUEST_URI "\@streq /hash-proxy.html" "phase:1,proxy:'http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-many-links.html',prepend:'PREPEND',id:500403"
+		<Files hash-many-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-many-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n";
+		print $fh "<a href=\"/item.php?id=1\">item</a>\n" for (1 .. 2000);
+		print $fh "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		# the links of the proxied response were hashed
+		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
+		error => [ qr/Access denied using proxy to \(phase 1\)/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/\APREPEND<html><head><title>links<\/title><\/head><body>\n(?:<a href="\/item\.php\?id=1">item<\/a>\n){2000}<\/body><\/html>\n\z/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
+	),
+},

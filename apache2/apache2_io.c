@@ -702,7 +702,7 @@ static int flatten_response_body(modsec_rec *msr) {
 apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
     request_rec *r = f->r;
     modsec_rec *msr = (modsec_rec *)f->ctx;
-    apr_bucket *bucket = NULL, *eos_bucket = NULL;
+    apr_bucket *bucket = NULL, *eos_bucket = NULL, *first_unread_bucket = NULL;
     apr_status_t rc;
     int start_skipping = 0;
 
@@ -843,28 +843,13 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
         apr_size_t buflen;
 
         /* Look into response data if configured to do so,
-         * unless we've already processed a partial response.
+         * unless we've already processed a partial response
+         * or have just gone over the limit (each read of a pipe
+         * or file bucket inserts a new bucket for the rest, so
+         * reading on would pull the whole response into memory).
          */
-        if ((msr->of_skipping == 0)&&(!msr->of_partial)) { /* Observe the response data. */
-            /* Retrieve data from the bucket. */
-            rc = apr_bucket_read(bucket, &buf, &buflen, APR_BLOCK_READ);
-            if (rc != APR_SUCCESS) {
-                msr->of_status = OF_STATUS_COMPLETE;
-                msr->resbody_status = RESBODY_STATUS_ERROR;
-
-                msr_log(msr, 1, "Output filter: Failed to read bucket (rc %d): %s",
-                        rc, get_apr_error(r->pool, rc));
-
-                ap_remove_output_filter(f);
-                return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
-            }
-
-            if (msr->txcfg->debuglog_level >= 9) {
-                msr_log(msr, 9, "Output filter: Bucket type %s contains %" APR_SIZE_T_FMT " bytes.",
-                        bucket->type->name, buflen);
-            }
-
-            /* Check the response size. */
+        if ((msr->of_skipping == 0)&&(!msr->of_partial)&&(!start_skipping)) { /* Observe the response data. */
+            /* Check the response size before reading more of it. */
             if (msr->resbody_length > (apr_size_t)msr->txcfg->of_limit) {
                 /* The size of the response is larger than what we're
                  * ready to accept. We need to decide what we want to do
@@ -882,8 +867,11 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                     ap_remove_output_filter(f);
                     return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
                 } else {
-                    /* Process partial response. */
+                    /* Process partial response; this bucket and the
+                     * ones after it are not read.
+                     */
                     start_skipping = 1;
+                    first_unread_bucket = bucket;
                     msr->resbody_length = msr->txcfg->of_limit;
 
                     if (msr->txcfg->debuglog_level >= 4) {
@@ -892,6 +880,24 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                     }
                 }
             } else {
+                /* Retrieve data from the bucket. */
+                rc = apr_bucket_read(bucket, &buf, &buflen, APR_BLOCK_READ);
+                if (rc != APR_SUCCESS) {
+                    msr->of_status = OF_STATUS_COMPLETE;
+                    msr->resbody_status = RESBODY_STATUS_ERROR;
+
+                    msr_log(msr, 1, "Output filter: Failed to read bucket (rc %d): %s",
+                            rc, get_apr_error(r->pool, rc));
+
+                    ap_remove_output_filter(f);
+                    return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
+                }
+
+                if (msr->txcfg->debuglog_level >= 9) {
+                    msr_log(msr, 9, "Output filter: Bucket type %s contains %" APR_SIZE_T_FMT " bytes.",
+                            bucket->type->name, buflen);
+                }
+
                 msr->resbody_length += buflen;
             }
         }
@@ -925,6 +931,16 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
      * want to keep the response body.
      */
     if ((msr->of_skipping == 0)&&(msr->of_partial == 0)) {
+        apr_bucket_brigade *bb_unread = NULL;
+        const char *content_length = NULL;
+
+        /* Over the limit: keep only what we have read; the unread
+         * rest is not inspected and goes out with the partial body.
+         */
+        if (start_skipping) {
+            bb_unread = apr_brigade_split(bb_in, first_unread_bucket);
+        }
+
         ap_save_brigade(f, &msr->of_brigade, &bb_in, msr->mp);
 
         /* Do we need to process a partial response? */
@@ -939,6 +955,14 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                 msr->stream_output_data = (char *)malloc(msr->resbody_length+1);
             }
 
+            /* The hash engine sets Content-Length for the rewritten
+             * body, but a partial body is sent as it is: keep the
+             * header the response had.
+             */
+            if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED) {
+                content_length = apr_table_get(r->headers_out, "Content-Length");
+            }
+
             if (flatten_response_body(msr) < 0) {
                 if (msr->txcfg->stream_outbody_inspection)  {
                     if(msr->stream_output_data != NULL) {
@@ -949,7 +973,16 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
 
                 ap_remove_output_filter(f);
                 msr->of_status = OF_STATUS_COMPLETE;
+                apr_brigade_cleanup(bb_unread);
                 return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
+            }
+
+            if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED) {
+                if (content_length != NULL) {
+                    apr_table_set(r->headers_out, "Content-Length", content_length);
+                } else {
+                    apr_table_unset(r->headers_out, "Content-Length");
+                }
             }
 
             /* Process phase RESPONSE_BODY */
@@ -957,6 +990,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
             if (rc < 0) {
                 ap_remove_output_filter(f);
                 msr->of_status = OF_STATUS_COMPLETE;
+                apr_brigade_cleanup(bb_unread);
                 return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
             }
             if (rc > 0) {
@@ -968,6 +1002,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                      */
                     ap_remove_output_filter(f);
                     msr->of_status = OF_STATUS_COMPLETE;
+                    apr_brigade_cleanup(bb_unread);
                     return send_error_bucket(msr, f, status);
                 }
             }
@@ -979,6 +1014,11 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
 
             /* Prepend content as necessary. */
             prepend_content_to_of_brigade(msr, f);
+
+            /* Send the unread rest in the same brigade, so that
+             * filters further down still see the whole response.
+             */
+            APR_BRIGADE_CONCAT(msr->of_brigade, bb_unread);
 
             if ((rc = send_of_brigade(msr, f)) != APR_SUCCESS) {
                 return rc;
