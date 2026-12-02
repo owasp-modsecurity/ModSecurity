@@ -37,7 +37,8 @@
 		"<!-- " . ("A" x 5000) . " -->",
 	),
 },
-# Partial rewrite: the replacements made before the limit is hit are kept, the data after the last successful match is copied unchanged
+# Partial rewrite: the replacements made before the limit is hit are kept,
+# the data after the last successful match is copied unchanged
 {
 	type => "misc",
 	comment => "rsub (PCRE limits after a replacement)",
@@ -95,7 +96,8 @@
 		"1 <b>one<end> 2 <I>two<END> 3",
 	),
 },
-# Parity test: passes without the fix too (covers the request-time compile of an escaped macro pattern)
+# Parity test: passes without the fix too (covers the request-time compile of
+# an escaped macro pattern)
 {
 	type => "misc",
 	comment => "rsub (pattern with a macro, d flag)",
@@ -355,9 +357,9 @@
 # Later PCRE2 releases reject it: the pattern comes from a macro so that it is
 # compiled at request time, and MSC_PCRE_ERROR is set instead (status 403).
 # CI's regression job builds with PCRE2 only, so the 409 path runs only on
-# --with-pcre builds (or with a PCRE2 older than 10.38). The error log must show which path was taken: rule 500348,
-# or the compile error for this very pattern (not any other failure; the error
-# log escapes the backslash).
+# --with-pcre builds (or with a PCRE2 older than 10.38). The error log must
+# show which path was taken: rule 500348, or the compile error for this very
+# pattern (not any other failure; the error log escapes the backslash).
 {
 	type => "misc",
 	comment => "rsub (match that ends before it starts)",
@@ -444,11 +446,18 @@
 # substitution loop for a while) and, until its response arrives, small
 # requests with another value of the macro pass through the same rule.
 # The page must come back whole, with only its own pattern replaced.
+# If no second request was answered while the first one was in progress, the
+# run proves nothing: the case then fails as inconclusive.
+#
+# The harness evaluates this file as a list of test hashes, so a helper
+# cannot be defined with "my" before the list. It is a named sub inside
+# do { ...; () }, which adds no element to the list.
 do {
 	# Sends $first_request and, until its response arrives (at most 60 s),
 	# $second_request again and again, each on a new connection and waiting
 	# for its response. Returns the first response ("" if the connection was
-	# closed without one).
+	# closed without one) and the number of second requests answered in the
+	# meantime.
 	sub rsub_race {
 		my ($first_request, $second_request) = @_;
 		require IO::Socket::INET;
@@ -458,16 +467,18 @@ do {
 		my $first = IO::Socket::INET->new($server) or die "connect: $!";
 		print $first $first_request;
 		my $replied = IO::Select->new($first);
+		my $overlaps = 0;
 		until ($replied->can_read(0.002) or time() > $deadline) {
 			my $second = IO::Socket::INET->new($server) or die "connect: $!";
 			print $second $second_request;
-			my @ignored = <$second>;
+			my @answer = <$second>;
+			$overlaps++ if @answer;
 		}
 		my $response = "";
 		while ($replied->can_read(1) and time() <= $deadline) {
 			last unless sysread($first, $response, 65536, length($response));
 		}
-		return $response;
+		return ($response, $overlaps);
 	}
 	();
 },
@@ -485,22 +496,32 @@ do {
 		SecRule STREAM_OUTPUT_BODY "\@rsub s/%{ARGS.w}/X/" "phase:4,pass,nolog,t:none,id:500360"
 	),
 	test => sub {
-		# 2 MB, 200000 matches
-		my $pairs = 200000;
+		# 4 MB, 400000 matches (under SecResponseBodyLimit): large enough
+		# that second requests get through while it is rewritten
+		my $pairs = 400000;
 		open(my $page, ">", "$ENV{HTDOCS}/rsub-race.txt") or die $!;
 		print $page "aaaa bbbb " x $pairs;
 		close $page;
-		my $response = rsub_race(
-			"GET /rsub-race.txt?w=aaaa HTTP/1.0\r\n\r\n",
-			"GET /test.txt?w=bbbb HTTP/1.0\r\n\r\n");
+		my ($response, $overlaps) = eval {
+			rsub_race(
+				"GET /rsub-race.txt?w=aaaa HTTP/1.0\r\n\r\n",
+				"GET /test.txt?w=bbbb HTTP/1.0\r\n\r\n");
+		};
+		my $error = $@;
 		unlink("$ENV{HTDOCS}/rsub-race.txt");
+		die $error if $error;
 
 		my ($status) = $response =~ m/^HTTP\/1\.\d (\d+)/;
 		(my $body = $response) =~ s/^.*?\r\n\r\n//s;
 		my $aaaa_left = () = $body =~ /aaaa/g;
 		my $bbbb_left = () = $body =~ /bbbb/g;
 		msg("first client: status " . ($status // "none") . ", " . length($body)
-			. " body bytes, $aaaa_left x aaaa left, $bbbb_left x bbbb left");
+			. " body bytes, $aaaa_left x aaaa left, $bbbb_left x bbbb left;"
+			. " $overlaps second requests answered meanwhile");
+		if ($overlaps == 0) {
+			msg("inconclusive: no second request overlapped the first one");
+			return 1;
+		}
 		return (defined $status && $status == 200 && $aaaa_left == 0
 			&& $bbbb_left == $pairs && length($body) == 7 * $pairs) ? 0 : 1;
 	},
@@ -520,13 +541,18 @@ do {
 	),
 	test => sub {
 		my $body = "aaaa bbbb " x 200000;
-		my $response = rsub_race(
+		my ($response, $overlaps) = rsub_race(
 			"POST /test.txt?w=aaaa HTTP/1.0\r\nContent-Type: text/plain\r\n"
 				. "Content-Length: " . length($body) . "\r\n\r\n" . $body,
 			"POST /test.txt?w=bbbb HTTP/1.0\r\nContent-Type: text/plain\r\n"
 				. "Content-Length: 4\r\n\r\nbbbb");
 		my ($status) = $response =~ m/^HTTP\/1\.\d (\d+)/;
-		msg("first client: status " . ($status // "none (connection closed)"));
+		msg("first client: status " . ($status // "none (connection closed)")
+			. "; $overlaps second requests answered meanwhile");
+		if ($overlaps == 0) {
+			msg("inconclusive: no second request overlapped the first one");
+			return 1;
+		}
 		return (defined $status && $status == 200) ? 0 : 1;
 	},
 },
