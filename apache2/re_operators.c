@@ -166,6 +166,7 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
     assert(var != NULL);
     assert(error_msg != NULL);
     TreeRoot *rtree = NULL;
+    const char *ip = NULL;
     int res = 0;
 
     *error_msg = NULL;
@@ -177,7 +178,14 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
 
     rtree = rule->ip_op;
 
-    res = tree_contains_ip(msr->mp, rtree, var->value, NULL, error_msg);
+    /* The value is not always NUL-terminated at value_len (in-place
+     * transformations that shorten it leave the old bytes behind), so
+     * work on a terminated copy.
+     */
+    ip = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    if (ip == NULL) return -1;
+
+    res = tree_contains_ip(msr->mp, rtree, ip, NULL, error_msg);
 
     if (res < 0) {
         msr_log(msr, 1, "%s", *error_msg);
@@ -185,7 +193,7 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
     }
     
     if (res > 0) {
-        *error_msg = apr_psprintf(msr->mp, "IPmatch: \"%s\" matched at %s.", var->value, var->name);
+        *error_msg = apr_psprintf(msr->mp, "IPmatch: \"%s\" matched at %s.", ip, var->name);
     }
 
     return res;
@@ -296,6 +304,7 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
     assert(var != NULL);
     assert(error_msg != NULL);
     TreeRoot *rtree = (TreeRoot *)rule->op_param_data;
+    const char *ip = NULL;
     int res = 0;
 
     *error_msg = NULL;
@@ -315,7 +324,11 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
             rtree->ipv4_tree->count, rtree->ipv6_tree->count);
     }
 
-    res = tree_contains_ip(msr->mp, rtree, var->value, msr,
+    /* Work on a copy terminated at value_len (see @ipMatch). */
+    ip = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    if (ip == NULL) return -1;
+
+    res = tree_contains_ip(msr->mp, rtree, ip, msr,
         error_msg);
 
     if (res < 0)
@@ -323,7 +336,7 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
 
     if (res > 0)
         *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: \"%s\" matched at " \
-        "%s.", var->value, var->name);
+        "%s.", ip, var->name);
 
     return res;
 }
@@ -3913,11 +3926,15 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     assert(error_msg != NULL);
     geo_rec rec;
     geo_db *geo = msr->txcfg->geo;
-    const char *geo_host = var->value;
+    const char *geo_host = NULL;
     msc_string *s = NULL;
     int rc;
 
     *error_msg = NULL;
+
+    /* Work on a copy terminated at value_len (see @ipMatch). */
+    geo_host = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    if (geo_host == NULL) return -1;
 
     if (geo == NULL) {
         msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.", log_escape(msr->mp, geo_host));

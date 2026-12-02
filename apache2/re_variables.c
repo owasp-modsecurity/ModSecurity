@@ -1067,13 +1067,17 @@ static int var_ip_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
 /* MATCHED_VAR */
 
+/* MATCHED_VAR and MATCHED_VAR_NAME are copied NUL-terminated as defence in
+ * depth. Operators must not rely on it: the input is value + value_len, and
+ * an operator that needs a C string makes its own terminated copy.
+ */
 static int var_matched_var_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
     assert(msr != NULL);
     assert(msr->matched_var != NULL);
     return var_simple_generate_ex(var, vartab, mptmp,
-                                  apr_pmemdup(mptmp,
+                                  apr_pstrmemdup(mptmp,
                                       msr->matched_var->value,
                                       msr->matched_var->value_len),
                                   msr->matched_var->value_len);
@@ -1087,7 +1091,7 @@ static int var_matched_var_name_generate(modsec_rec *msr, msre_var *var, msre_ru
     assert(msr != NULL);
     assert(msr->matched_var != NULL);
     return var_simple_generate_ex(var, vartab, mptmp,
-                                  apr_pmemdup(mptmp,
+                                  apr_pstrmemdup(mptmp,
                                       msr->matched_var->name,
                                       msr->matched_var->name_len),
                                   msr->matched_var->name_len);
@@ -2899,7 +2903,7 @@ static int var_matched_vars_generate(modsec_rec *msr, msre_var *var, msre_rule *
             rvar->metadata = NULL;
             rvar->param_regex = NULL;
 
-            rvar->value = apr_pstrndup(mptmp, str->value, str->value_len);
+            rvar->value = apr_pstrmemdup(mptmp, str->value, str->value_len);
             rvar->value_len = str->value_len;
             rvar->name = apr_psprintf(mptmp, "%s",
                     log_escape_nq(mptmp, str->name));
