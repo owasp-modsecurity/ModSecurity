@@ -437,3 +437,125 @@
 		. ("secret" x 1398101) . "\r\n--xyz--\r\n",
 	),
 },
+# A pattern with a macro is compiled for each request. Two requests through the
+# same rule at the same time (threads of the worker MPM that the regression
+# httpd loads) must each use their own pattern, also while the other request
+# ends. The first client gets a large body rewritten (it stays in the
+# substitution loop for a while) and, until its response arrives, small
+# requests with another value of the macro pass through the same rule.
+# The page must come back whole, with only its own pattern replaced.
+do {
+	# Sends $first_request and, until its response arrives (at most 60 s),
+	# $second_request again and again, each on a new connection and waiting
+	# for its response. Returns the first response ("" if the connection was
+	# closed without one).
+	sub rsub_race {
+		my ($first_request, $second_request) = @_;
+		require IO::Socket::INET;
+		require IO::Select;
+		my $server = "$ENV{SERVER_NAME}:$ENV{SERVER_PORT}";
+		my $deadline = time() + 60;
+		my $first = IO::Socket::INET->new($server) or die "connect: $!";
+		print $first $first_request;
+		my $replied = IO::Select->new($first);
+		until ($replied->can_read(0.002) or time() > $deadline) {
+			my $second = IO::Socket::INET->new($server) or die "connect: $!";
+			print $second $second_request;
+			my @ignored = <$second>;
+		}
+		my $response = "";
+		while ($replied->can_read(1) and time() <= $deadline) {
+			last unless sysread($first, $response, 65536, length($response));
+		}
+		return $response;
+	}
+	();
+},
+{
+	type => "misc",
+	comment => "rsub (pattern with a macro, concurrent requests, response body)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		# "null": the regression httpd has no mod_mime, so static files carry no Content-Type
+		SecResponseBodyMimeType text/plain null
+		SecResponseBodyLimit 4194304
+		SecStreamOutBodyInspection On
+		SecContentInjection On
+		SecRule STREAM_OUTPUT_BODY "\@rsub s/%{ARGS.w}/X/" "phase:4,pass,nolog,t:none,id:500360"
+	),
+	test => sub {
+		# 2 MB, 200000 matches
+		my $pairs = 200000;
+		open(my $page, ">", "$ENV{HTDOCS}/rsub-race.txt") or die $!;
+		print $page "aaaa bbbb " x $pairs;
+		close $page;
+		my $response = rsub_race(
+			"GET /rsub-race.txt?w=aaaa HTTP/1.0\r\n\r\n",
+			"GET /test.txt?w=bbbb HTTP/1.0\r\n\r\n");
+		unlink("$ENV{HTDOCS}/rsub-race.txt");
+
+		my ($status) = $response =~ m/^HTTP\/1\.\d (\d+)/;
+		(my $body = $response) =~ s/^.*?\r\n\r\n//s;
+		my $aaaa_left = () = $body =~ /aaaa/g;
+		my $bbbb_left = () = $body =~ /bbbb/g;
+		msg("first client: status " . ($status // "none") . ", " . length($body)
+			. " body bytes, $aaaa_left x aaaa left, $bbbb_left x bbbb left");
+		return (defined $status && $status == 200 && $aaaa_left == 0
+			&& $bbbb_left == $pairs && length($body) == 7 * $pairs) ? 0 : 1;
+	},
+},
+# The same on the request body. Rule 500362 rewrites it; rule 500363 rejects a
+# body in which aaaa is left or bbbb was replaced too ("X X").
+{
+	type => "misc",
+	comment => "rsub (pattern with a macro, concurrent requests, request body)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecRequestBodyNoFilesLimit 4194304
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{ARGS.w}/X/" "phase:2,pass,nolog,t:none,id:500362"
+		SecRule STREAM_INPUT_BODY "\@rx aaaa|X X" "phase:2,deny,status:403,nolog,t:none,id:500363"
+	),
+	test => sub {
+		my $body = "aaaa bbbb " x 200000;
+		my $response = rsub_race(
+			"POST /test.txt?w=aaaa HTTP/1.0\r\nContent-Type: text/plain\r\n"
+				. "Content-Length: " . length($body) . "\r\n\r\n" . $body,
+			"POST /test.txt?w=bbbb HTTP/1.0\r\nContent-Type: text/plain\r\n"
+				. "Content-Length: 4\r\n\r\nbbbb");
+		my ($status) = $response =~ m/^HTTP\/1\.\d (\d+)/;
+		msg("first client: status " . ($status // "none (connection closed)"));
+		return (defined $status && $status == 200) ? 0 : 1;
+	},
+},
+# A macro that expands to the empty string: no pattern, the rule fails and the
+# body is left unchanged (rule 500365 would answer 403 otherwise).
+# Parity test: passes without the fix too (covers the empty-pattern branch)
+{
+	type => "misc",
+	comment => "rsub (pattern with a macro that expands to nothing)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{REQUEST_HEADERS.X-Secret}/public/" "phase:2,pass,nolog,t:none,id:500364"
+		SecRule STREAM_INPUT_BODY "!\@streq a secret b" "phase:2,deny,status:403,id:500365"
+	),
+	match_log => {
+		debug => [ qr/Operator error: Internal Error: regex data is null\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a secret b",
+	),
+},

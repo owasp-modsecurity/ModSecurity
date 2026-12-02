@@ -559,6 +559,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         msr_log(msr, 1, "rsub: Memory allocation error");
         return -1;
     }
+    msc_regex_t *regex = NULL;
     char *offset = NULL;
     char *data = NULL, *pattern = NULL;
     char *data_out = NULL;
@@ -593,19 +594,21 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
                 if (msr->txcfg->debuglog_level >= 6) {
                     msr_log(msr, 6, "Escaping pattern [%s]",pattern);
                 }
-                rule->sub_regex = msre_op_rsub_compile(msr->mp, rule, pattern,
+                regex = msre_op_rsub_compile(msr->mp, rule, pattern,
                         &errptr, &erroffset);
             } else  {
-                rule->sub_regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
+                regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
                         &errptr, &erroffset);
             }
-        } else    {
-            rule->sub_regex = NULL;
         }
-
+        /* The regex compiled from the expanded pattern belongs to this
+         * request (msr->mp): it is not stored in the rule, which is shared
+         * by all requests and threads. */
+    } else {
+        regex = rule->sub_regex;
     }
 
-    if(rule->sub_regex == NULL)   {
+    if(regex == NULL)   {
         if (errptr != NULL) {
             /* As with @rx: the error is logged, the flag is set, and the
              * rule neither matches nor mismatches. The data is unchanged. */
@@ -642,7 +645,7 @@ nextround:
      * contain NUL bytes, and STREAM_INPUT_BODY is not always terminated),
      * and measuring it before every match would be quadratic. */
     for (offset = (char*)var->value;
-        (rc = msc_regexec_capture(rule->sub_regex, offset,
+        (rc = msc_regexec_capture(regex, offset,
             var->value_len - (unsigned int)(offset - var->value),
             ovector, 30, &my_error_msg)) >= 0; )
     {
