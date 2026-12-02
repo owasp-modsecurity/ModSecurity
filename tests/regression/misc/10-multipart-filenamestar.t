@@ -347,6 +347,19 @@
 		[
 			"Content-Type" => q(multipart/form-data; boundary=b),
 		],
+		# This case depends on the APR pool layout. It assumes the stock APR
+		# allocator (8 KiB nodes, no APR_POOL_DEBUG; verified with Debian sid's
+		# APR package) and the apr_psprintf() growth pattern seen there. The
+		# folded header value below is exactly 4096 bytes, the largest value the
+		# "Part header too long" check (strlen > MULTIPART_BUF_SIZE in
+		# msc_multipart.c) accepts. With another pool layout (APR_POOL_DEBUG
+		# gives each allocation its own malloc) the filename* copy is followed
+		# by unrelated heap bytes instead of the "N" bytes, so without the fix
+		# the case may pass, fail or crash; run it under ASan to catch the
+		# over-read there. If that check or MULTIPART_BUF_SIZE changes, the
+		# padding below has to follow: otherwise the part is rejected as "Part
+		# header too long" (REQBODY_ERROR), MULTIPART_FILENAME stays empty and
+		# the case fails.
 		"--b\r\n"
 		# apr_psprintf() of this folded header leaves 4047 bytes of it in the unused part of a pool node
 		. ("N" x 4060) . ": " . ("v" x 10) . "\r\n " . ("d" x 4085) . "\r\n"
