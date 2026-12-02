@@ -37,6 +37,7 @@
 	},
 	match_response => {
 		status => qr/^403$/,
+		-content => qr/LEAKED/,
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",

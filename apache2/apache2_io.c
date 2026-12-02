@@ -948,6 +948,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                 }
 
                 ap_remove_output_filter(f);
+                msr->of_status = OF_STATUS_COMPLETE;
                 return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
             }
 
@@ -955,12 +956,18 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
             rc = modsecurity_process_phase(msr, PHASE_RESPONSE_BODY);
             if (rc < 0) {
                 ap_remove_output_filter(f);
+                msr->of_status = OF_STATUS_COMPLETE;
                 return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
             }
             if (rc > 0) {
                 int status = perform_interception(msr);
                 if (status != DECLINED) { /* DECLINED means we allow-ed the request. */
+                    /* Mark the filter complete, so that hook_insert_error_filter()
+                     * does not add it again for the error document: that would
+                     * send the buffered (denied) response body to the client.
+                     */
                     ap_remove_output_filter(f);
+                    msr->of_status = OF_STATUS_COMPLETE;
                     return send_error_bucket(msr, f, status);
                 }
             }
