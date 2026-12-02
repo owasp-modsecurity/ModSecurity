@@ -21,14 +21,19 @@ using namespace modsecurity::utils::string;
 
 namespace modsecurity::actions::transformations {
 
+static inline bool inplace(std::string &value) {
+    const auto first_pos = value.find('\\');
+    if (first_pos == std::string::npos) {
+        return false;
+    }
 
-static inline int inplace(std::string &value) {
     auto d = reinterpret_cast<unsigned char*>(value.data());
     const unsigned char *input = d;
     const auto input_len = value.length();
 
     bool changed = false;
-    std::string::size_type i = 0;
+    std::string::size_type i = first_pos;
+    d += first_pos;
     while (i < input_len) {
         if (input[i] == '\\') {
             /* Character is an escape. */
@@ -122,8 +127,6 @@ static inline int inplace(std::string &value) {
             *d++ = input[i++];
         }
     }
-
-    *d = '\0';
 
     value.resize(d - input);
     return changed;
