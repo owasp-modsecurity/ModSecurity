@@ -154,3 +154,59 @@
 	  . sprintf("%x\r\n", 1000) . ("c" x 1000) . "\r\n"
 	  . "0\r\n\r\n",
 },
+
+# @rsub reads STREAM_INPUT_BODY as a C string, so the buffer must be
+# NUL-terminated in every build. 4088 bytes is the usable size of a 4096-byte
+# chunk of the 64-bit glibc allocator: without room for the NUL (old
+# --enable-large-stream-input builds allocated exactly the body), the byte after
+# the body is the size field of the next chunk, which is never 0, so @rsub reads
+# heap bytes into the rewritten stream and the second rule denies. Only
+# --enable-large-stream-input builds can fail here, and only with that allocator
+# (with another allocator or a 32-bit build the bug may go unnoticed here, ASan
+# reports it). Do not change the size. Each body starts with "foo", so @rsub
+# rewrites it, and the second rule checks the exact result.
+{
+	type => "misc",
+	comment => "STREAM_INPUT_BODY of 4088 bytes with Content-Length, through \@rsub",
+	conf => q(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "@rsub s/foo/bar/" "phase:2,pass,nolog,id:500302"
+		SecRule STREAM_INPUT_BODY "!@rx ^barA{4085}$" "phase:2,deny,status:403,id:500303"
+	),
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"foo" . ("A" x 4085),
+	),
+},
+{
+	type => "misc",
+	comment => "STREAM_INPUT_BODY from 1-byte chunks, through \@rsub",
+	conf => q(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "@rsub s/foo/bar/" "phase:2,pass,nolog,id:500304"
+		SecRule STREAM_INPUT_BODY "!@rx ^barA{2998}$" "phase:2,deny,status:403,id:500305"
+	),
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+		POST /test.txt HTTP/1.1
+		Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+		Content-Type: text/plain
+		Transfer-Encoding: chunked
+		Connection: close
+
+		),
+	) . encode_chunked("foo" . ("A" x 2998), 1),
+},
