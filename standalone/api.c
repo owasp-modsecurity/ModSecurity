@@ -554,27 +554,42 @@ int modsecProcessResponseHeaders(request_rec *r) {
     if (msr == NULL)
         return 0; /* modsecProcessResponse() reports it */
 
-    /* The status line is set as send_error_bucket() sets it for the
-     * output filter, so that the audit log shows the status sent. */
     rc = output_filter_process_headers(msr, r);
     if (rc < 0) {
-        msr->of_status = OF_STATUS_COMPLETE;
-        msr->resbody_status = RESBODY_STATUS_ERROR;
-        r->status_line = ap_get_status_line(HTTP_INTERNAL_SERVER_ERROR);
+        modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
         return HTTP_INTERNAL_SERVER_ERROR;
     }
 
     if (rc > 0) {
         int status = perform_interception(msr);
         if (status != DECLINED) { /* DECLINED means we allow-ed the request. */
-            msr->of_status = OF_STATUS_COMPLETE;
-            msr->resbody_status = RESBODY_STATUS_ERROR;
-            r->status_line = ap_get_status_line(status);
+            modsecResponseError(r, status);
             return status;
         }
     }
 
     return 0;
+}
+
+/*
+ * Records that the response is answered with 'status' instead of being
+ * sent: the output filter is done with it, and the status line is set as
+ * send_error_bucket() sets it for the output filter, so that the audit log
+ * shows the status sent. For a connector that answers with an error itself
+ * (the IIS module), and for modsecProcessResponseHeaders() and
+ * modsecProcessResponse().
+ */
+void modsecResponseError(request_rec *r, int status) {
+    /* the same transaction modsecProcessResponse() uses */
+    modsec_rec *msr = (r->output_filters != NULL)
+        ? (modsec_rec *)r->output_filters->ctx : NULL;
+
+    if (msr != NULL) {
+        msr->of_status = OF_STATUS_COMPLETE;
+        msr->resbody_status = RESBODY_STATUS_ERROR;
+    }
+
+    r->status_line = ap_get_status_line(status);
 }
 
 /*
@@ -593,6 +608,9 @@ int modsecProcessResponseHeaders(request_rec *r) {
  * OUTBOUND_DATA_ERROR) as it does for Apache. SecResponseBodyLimit and
  * ctl:responseBodyLimit cannot exceed RESPONSE_BODY_HARD_LIMIT (1 GiB), so
  * the result fits a 32-bit apr_size_t.
+ *
+ * Returns 0 as well when the filter cannot decide (an internal error, for
+ * example the MIME type structures): it then answers 500 itself.
  *
  * Returns 0 as well when there is no output filter (for example after
  * ctl:ruleEngine=Off in phase 1 or 2), since modsecProcessResponse() then
@@ -671,6 +689,7 @@ int modsecProcessResponse(request_rec *r)   {
                 char *tmp = (char *)apr_palloc(r->pool, readcnt);
                 if (tmp == NULL) {
                     msr_log(msr, 1, "Process response: Failed to allocate memory for the response body.");
+                    modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
                     return HTTP_INTERNAL_SERVER_ERROR;
                 }
                 memcpy(tmp, buf, readcnt);

@@ -131,6 +131,7 @@ void modsecSetDropAction(int (*func)(request_rec *r));
 int modsecIsResponseBodyAccessEnabled(request_rec *r);
 int modsecIsRequestBodyAccessEnabled(request_rec *r);
 int modsecProcessResponseHeaders(request_rec *r);
+void modsecResponseError(request_rec *r, int status);
 apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total);
 
 int modsecContextState(request_rec *r);

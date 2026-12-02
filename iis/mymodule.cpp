@@ -616,19 +616,13 @@ CMyHttpModule::OnSendResponse(
 
 	ulBodyLength = ulTotalLength;
 
-	// Run phase RESPONSE_HEADERS before buffering: its ctl actions can
-	// change whether the body is inspected and the response body limit.
-	//
-	status = modsecProcessResponseHeaders(r);
-
-	if(status != 0)
-		goto Intercept;
-
 	// When the response has no Content-Length, the module sets one below
-	// (SetContentLength). Give the output filter that length now, so that
-	// with SecResponseBodyLimitAction Reject it rejects a body over the
-	// limit before reading it, as it does on Apache for a response with a
-	// Content-Length. Not from RESPONSE_BODY_HARD_LIMIT on: the filter takes
+	// (SetContentLength). Give the engine that length now, before phase
+	// RESPONSE_HEADERS, so that its rules see the header the client gets,
+	// and so that with SecResponseBodyLimitAction Reject the output filter
+	// rejects a body over the limit before reading it, as it does on Apache
+	// for a response with a Content-Length. Not from RESPONSE_BODY_HARD_LIMIT
+	// on (the client still gets it, the engine does not): the filter takes
 	// such a Content-Length as invalid (output_filter_check()), so a body
 	// that large is read up to the limit, as on Apache without a
 	// Content-Length.
@@ -642,6 +636,14 @@ CMyHttpModule::OnSendResponse(
 		if (pszContentLength != NULL && ulBodyLength < RESPONSE_BODY_HARD_LIMIT)
 			apr_table_setn(r->headers_out, "Content-Length", pszContentLength);
 	}
+
+	// Run phase RESPONSE_HEADERS before buffering: its ctl actions can
+	// change whether the body is inspected and the response body limit.
+	//
+	status = modsecProcessResponseHeaders(r);
+
+	if(status != 0)
+		goto Intercept;
 
 	// Buffer only what will be inspected: nothing when the body is not read
 	// (see modsecResponseBodyBufferSize()), at most SecResponseBodyLimit + 1
@@ -661,7 +663,8 @@ CMyHttpModule::OnSendResponse(
 		// Do not let the response out uninspected.
 		//
 		WriteEventViewerLog("ModSecurity: Failed to allocate memory for the response body, rejecting the response.", EVENTLOG_ERROR_TYPE);
-		status = 500;
+		status = HTTP_INTERNAL_SERVER_ERROR;
+		modsecResponseError(r, status);
 		goto Intercept;
 	}
 
@@ -693,13 +696,13 @@ CMyHttpModule::OnSendResponse(
                     pFileByteRange = &pSourceDataChunk->FromFileHandle.ByteRange;
                     ulChunkLength = pFileByteRange->Length.QuadPart;
 
-                    if(ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength, ulLeft) != S_OK)
-                    {
-                        DWORD dwErr = GetLastError();
+                    // ReadFileChunk() returns the error itself: GetLastError()
+                    // no longer holds it once the function has released its
+                    // handles.
+                    hr = ReadFileChunk(pSourceDataChunk, rsc->m_pResponseBuffer + ulTotalLength, ulLeft);
 
-                        hr = HRESULT_FROM_WIN32(dwErr);
+                    if(hr != S_OK)
                         goto Finished;
-                    }
 
                     // ReadFileChunk() shortens the chunk when the file ends
                     // early (it was truncated after its size was taken). The
@@ -710,7 +713,8 @@ CMyHttpModule::OnSendResponse(
                     if(pFileByteRange->Length.QuadPart != ulChunkLength)
                     {
                         WriteEventViewerLog("ModSecurity: A file in the response ended before its expected length, rejecting the response.", EVENTLOG_ERROR_TYPE);
-                        status = 500;
+                        status = HTTP_INTERNAL_SERVER_ERROR;
+                        modsecResponseError(r, status);
                         goto Intercept;
                     }
 
@@ -731,14 +735,14 @@ SetContentLength:
 	//
     // If there's no content-length set, we need to set it to avoid chunked transfer mode
     // We can only do it if there is it's the only response to be sent.
-    // The length was given to the output filter above (pszContentLength).
+    // The length was given to the engine above (pszContentLength).
     //
 
 	if (pszContentLength != NULL)
     {
          hr = pHttpContext->GetResponse()->SetHeader(
                     HttpHeaderContentLength, 
-                    pszContentLength, 
+                    pszContentLength,
                     (USHORT)strlen(pszContentLength),
                     TRUE);
 
@@ -759,8 +763,11 @@ Intercept:
 	{
 		pHttpContext->GetResponse()->Clear();
 		// Clear() empties the body only: a Content-Length set by the handler
-		// or at SetContentLength would promise the original body.
+		// or at SetContentLength would promise the original body. Remove
+		// the copy the engine has as well, so that the audit log shows the
+		// headers sent.
 		pHttpContext->GetResponse()->DeleteHeader(HttpHeaderContentLength);
+		apr_table_unset(r->headers_out, "Content-Length");
 		pHttpContext->GetResponse()->SetStatus(status, "ModSecurity Action");
 		pHttpContext->SetRequestHandled();
 
