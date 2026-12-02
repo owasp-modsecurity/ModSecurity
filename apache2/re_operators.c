@@ -645,8 +645,8 @@ nextround:
     data_out=data;
     size=0;
     /* The subject is passed with its length: it is not a C string (it can
-     * contain NUL bytes, and STREAM_INPUT_BODY is not always terminated),
-     * and measuring it before every match would be quadratic. */
+     * contain NUL bytes), and measuring it before every match would be
+     * quadratic. */
     for (offset = (char*)var->value;
         (rc = msc_regexec_capture(regex, offset,
             var->value_len - (unsigned int)(offset - var->value),
