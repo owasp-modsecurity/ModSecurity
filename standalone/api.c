@@ -480,6 +480,7 @@ int modsecProcessRequestBody(request_rec *r) {
         free(msr->stream_input_data);
 
         msr->stream_input_data = NULL;
+        msr->stream_input_allocated_length = 0;
     }
 
     // leftover code possibly for future use

@@ -293,9 +293,7 @@ struct modsec_rec {
     unsigned int         resbody_contains_html;
 
     apr_size_t           stream_input_length;
-#ifdef MSC_LARGE_STREAM_INPUT
     apr_size_t           stream_input_allocated_length;
-#endif
 
     char                *stream_input_data;
     apr_size_t           stream_output_length;
@@ -740,7 +738,7 @@ apr_status_t DSOLOCAL modsecurity_request_body_store(modsec_rec *msr,
 
 apr_status_t DSOLOCAL modsecurity_request_body_end(modsec_rec *msr, char **error_msg);
 
-apr_status_t DSOLOCAL modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, int buflen, char **error_msg);
+apr_status_t DSOLOCAL modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, apr_size_t buflen, char **error_msg);
 
 apr_status_t DSOLOCAL modsecurity_request_body_retrieve_start(modsec_rec *msr, char **error_msg);
 

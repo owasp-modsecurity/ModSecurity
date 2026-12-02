@@ -438,55 +438,70 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
     return -1;
 }
 
-apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, int buflen, char **error_msg) {
+apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, apr_size_t buflen, char **error_msg) {
     assert(msr != NULL);
     assert(error_msg != NULL);
     assert(buffer != NULL || buflen == 0);
-#ifndef MSC_LARGE_STREAM_INPUT
-    char *stream_input_body = NULL;
-    char *data = NULL;
-    int first_pkt = 0;
-#else
     apr_size_t allocate_length = 0;
     char* allocated = NULL;
-#endif
 
 #ifndef MSC_LARGE_STREAM_INPUT
-    if(msr->stream_input_data == NULL)  {
-        msr->stream_input_data = (char *)calloc(sizeof(char), msr->stream_input_length + 1);
-        first_pkt = 1;
+    apr_size_t needed = 0;
+    apr_size_t limit = 0;
+
+    /* The buffer keeps room for a terminating NUL after the data. When it is
+     * full, it grows geometrically: the client chooses the number of buckets
+     * (one per HTTP chunk), so growing by buflen on each of them, and copying
+     * the data received so far each time, is quadratic in the body size.
+     * While the data fits in SecRequestBodyLimit, the buffer does not grow
+     * past the limit (plus the NUL). An over-limit body that is not rejected
+     * (SecRequestBodyLimitAction ProcessPartial, SecRuleEngine DetectionOnly)
+     * goes past it; from there on the buffer doubles again.
+     */
+    if (msr->txcfg->reqbody_limit > 0) {
+        limit = (apr_size_t)msr->txcfg->reqbody_limit + 1;
     }
-    else    {
 
-        data = (char *)malloc(msr->stream_input_length + 1 - buflen);
+    /* The caller has already added buflen to msr->stream_input_length. */
+    needed = msr->stream_input_length + 1;
+    if ((msr->stream_input_data == NULL)
+        || (needed > msr->stream_input_allocated_length))
+    {
+        if ((msr->stream_input_data != NULL)
+            && (msr->stream_input_allocated_length <= ((apr_size_t)-1) / 2))
+        {
+            allocate_length = msr->stream_input_allocated_length * 2;
+        }
+        if ((limit > 0) && (needed <= limit) && (allocate_length > limit)) {
+            allocate_length = limit;
+        }
+        if (allocate_length < needed) {
+            allocate_length = needed;
+        }
 
-        if(data == NULL)
+        allocated = (char *)realloc(msr->stream_input_data, allocate_length);
+        if (allocated == NULL) {
+            *error_msg = apr_psprintf(
+                msr->mp,
+                "Unable to %s memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
+                (msr->stream_input_data == NULL) ? "allocate" : "reallocate",
+                allocate_length);
+            free(msr->stream_input_data);
+            msr->stream_input_data = NULL;
+            msr->stream_input_length = 0;
+            msr->stream_input_allocated_length = 0;
             return -1;
-
-        memcpy(data, msr->stream_input_data, msr->stream_input_length - buflen);
-        data[msr->stream_input_length - buflen] = '\0';
-
-        stream_input_body = (char *)realloc(msr->stream_input_data, msr->stream_input_length + 1);
-
-        msr->stream_input_data = (char *)stream_input_body;
+        }
+        msr->stream_input_data = allocated;
+        msr->stream_input_allocated_length = allocate_length;
+        if (msr->txcfg->debuglog_level >= 9) {
+            msr_log(msr, 9, "Input filter: Stream buffer resized to %" APR_SIZE_T_FMT " bytes.",
+                    allocate_length);
+        }
     }
 
-    if (msr->stream_input_data == NULL) {
-        if (data) free(data);
-        *error_msg = apr_psprintf(msr->mp, "Unable to allocate memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
-                msr->stream_input_length + 1);
-        return -1;
-    }
-
-    if(first_pkt)   {
-        memcpy(msr->stream_input_data, buffer, msr->stream_input_length);
-    } else {
-        memcpy(msr->stream_input_data, data, msr->stream_input_length - buflen);
-        memcpy(msr->stream_input_data+(msr->stream_input_length - buflen), buffer, buflen);
-    }
+    memcpy(msr->stream_input_data + (msr->stream_input_length - buflen), buffer, buflen);
     msr->stream_input_data[msr->stream_input_length] = '\0';
-
-    if (data) free(data);
 #else
     if (msr->stream_input_data == NULL)  {
         // Is the request body length known beforehand? (requests that are not Transfer-Encoding: chunked)
