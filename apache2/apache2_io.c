@@ -965,6 +965,11 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                 }
             }
 
+            /* The partial body is sent as it is, never re-injected:
+             * do not leave a flag saying the stream replaces it.
+             */
+            msr->of_stream_changed = 0;
+
             /* Prepend content as necessary. */
             prepend_content_to_of_brigade(msr, f);
 
@@ -1004,8 +1009,11 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
 
     /* Process phase RESPONSE_BODY, but
      * only if it hasn't been processed already.
+     * A partial response has been flattened and gone through
+     * phase 4 (or skipped it after an interception) above,
+     * and has been sent since: do not flatten it again.
      */
-    if (msr->phase < PHASE_RESPONSE_BODY) {
+    if ((msr->phase < PHASE_RESPONSE_BODY)&&(!msr->of_partial)) {
 
         if (msr->txcfg->stream_outbody_inspection)  {
             if(msr->stream_output_data != NULL) {

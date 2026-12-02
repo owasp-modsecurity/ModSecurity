@@ -1,0 +1,143 @@
+### Tests for the hash engine (SecHashEngine and friends)
+
+# A response over the limit whose links were hashed and that is then
+# denied in phase 4: the output filter must not free the HTML tree twice.
+{
+	type => "config",
+	comment => "SecHashEngine (phase 4 deny of a partial response)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimit 100
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule RESPONSE_BODY "LEAKED" "phase:4,deny,id:500400"
+		<Files hash-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n"
+			. "<p>LEAKED</p>\n"
+			. "<a href=\"/absolute.php?id=1\">absolute</a>\n"
+			. "<a href=\"relative.php?id=2\">relative</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 4\)/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",
+	),
+},
+
+# The same response fetched through a proxy action: phase 4 is skipped after
+# the interception, no rule denies; the end of the response must not free the
+# HTML tree a second time.
+{
+	type => "config",
+	comment => "SecHashEngine (proxy action, partial response)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimit 100
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule REQUEST_URI "\@streq /hash-proxy.html" "phase:1,proxy:'http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html',id:500401"
+		<Files hash-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n"
+			. "<p>LEAKED</p>\n"
+			. "<a href=\"/absolute.php?id=1\">absolute</a>\n"
+			. "<a href=\"relative.php?id=2\">relative</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		error => [ qr/Access denied using proxy to \(phase 1\)/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
+	),
+},
+
+# A larger page fetched through a proxy action, with phase 5 rules on the
+# bodies: the partial branch has already flattened the body and sent it, so the
+# end of the response must not flatten the (now empty) brigade again. If it does,
+# RESPONSE_BODY becomes empty and STREAM_OUTPUT_BODY keeps the hashed length of
+# the inspected part over a new, uninitialised buffer of the limit's size (a
+# heap over-read; AddressSanitizer reports it, a normal build sees garbage).
+{
+	type => "config",
+	comment => "SecHashEngine (proxy action, partial response, phase 5 bodies)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimit 100
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule REQUEST_URI "\@streq /hash-proxy.html" "phase:1,proxy:'http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-many-links.html',id:500404"
+		SecRule RESPONSE_BODY "\@eq 100" "phase:5,t:none,t:length,chain,log,pass,id:500405,msg:'Phase 5 sees the inspected part'"
+			SecRule STREAM_OUTPUT_BODY "\@contains <title>links</title>" "t:none"
+		<Files hash-many-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-many-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n";
+		print $fh "<a href=\"/item.php?id=1\">item</a>\n" for (1 .. 2000);
+		print $fh "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		# the links of the proxied response were hashed
+		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
+		# and the body was not flattened a second time
+		-debug => [ qr/\[\/hash-proxy\.html\]\[4\] init_response_body_html_parser: skipping html_tree generation for zero length/, 1 ],
+		# in the front request (the backend request runs the rule too), RESPONSE_BODY
+		# is the inspected part (not empty) and STREAM_OUTPUT_BODY its hashed copy
+		error => [ qr/\[id "500405"\].*\[uri "\/hash-proxy\.html"\]/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
+	),
+},

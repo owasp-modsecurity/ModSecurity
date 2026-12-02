@@ -1110,6 +1110,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
 
     if(handler == NULL) {
         xmlFreeDoc(msr->crypto_html_tree);
+        msr->crypto_html_tree = NULL;
         return -1;
     }
 
@@ -1125,6 +1126,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if (msr->txcfg->debuglog_level >= 4)
             msr_log(msr, 4, "inject_hashed_response_body: Unable to allocate memory buffer.");
         xmlFreeDoc(msr->crypto_html_tree);
+        msr->crypto_html_tree = NULL;
         return -1;
     }
 
@@ -1139,6 +1141,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if(output_buf->buffer == NULL || xmlOutputBufferGetSize(output_buf) == 0)  {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr->of_stream_changed = 0;
             msr_log(msr, 4, "inject_hashed_response_body: NEW_BUFFER Output buffer is null.");
             return -1;
@@ -1155,6 +1158,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if (msr->stream_output_data == NULL) {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr_log(msr, 4, "inject_hashed_response_body: NEW BUFFER Stream Output is null.");
             return -1;
         }
@@ -1170,6 +1174,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if(output_buf->conv == NULL || xmlOutputBufferGetSize(output_buf) == 0)  {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr->of_stream_changed = 0;
             msr_log(msr, 4, "inject_hashed_response_body: Conv is null.");
             return -1;
@@ -1187,6 +1192,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
             msr_log(msr, 4, "inject_hashed_response_body: Stream Output data is NULL.");
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             return -1;
         }
 
@@ -1205,6 +1211,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if(output_buf->buffer == NULL || output_buf->buffer->use == 0)  {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr_log(msr, 4, "inject_hashed_response_body: Output buffer is null.");
             msr->of_stream_changed = 0;
             return -1;
@@ -1221,6 +1228,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if (msr->stream_output_data == NULL) {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr_log(msr, 4, "inject_hashed_response_body: Stream Output is null.");
             return -1;
         }
@@ -1237,6 +1245,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if(output_buf->conv == NULL || output_buf->conv->use == 0)  {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr->of_stream_changed = 0;
             msr_log(msr, 4, "inject_hashed_response_body: Stream Output is null.");
             return -1;
@@ -1253,6 +1262,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         if (msr->stream_output_data == NULL) {
             xmlOutputBufferClose(output_buf);
             xmlFreeDoc(msr->crypto_html_tree);
+            msr->crypto_html_tree = NULL;
             msr_log(msr, 4, "inject_hashed_response_body: Stream Output Data is null.");
             return -1;
         }
@@ -1278,6 +1288,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     apr_table_set(msr->r->headers_out, "Content-Length", content_value);
 
     xmlFreeDoc(msr->crypto_html_tree);
+    msr->crypto_html_tree = NULL;
 
     if (msr->txcfg->debuglog_level >= 4)
         msr_log(msr, 4, "inject_hashed_response_body: Stream buffer [%"APR_SIZE_T_FMT"]. Done",msr->stream_output_length);
