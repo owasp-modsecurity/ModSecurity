@@ -444,9 +444,8 @@ static int var_rule_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     assert(mptmp != NULL);
     msre_actionset *actionset = NULL;
 
-    /* Some callers expand macros without a rule: the mod_log_config
-     * handler (%{...}M in a LogFormat) and the second expansion of
-     * the redirect target in perform_interception(). The collection
+    /* Some callers expand macros without a rule, for example the
+     * mod_log_config handler (%{...}M in a LogFormat). The collection
      * is empty then.
      */
     if (rule == NULL) return 0;
