@@ -80,7 +80,7 @@ msre_var *generate_single_var(modsec_rec *msr, msre_var *var, apr_array_header_t
     }
 
     /* Copy the value so that we can transform it in place. */
-    rvar->value = apr_pstrndup(mptmp, rvar->value, rvar->value_len);
+    rvar->value = apr_pstrmemdup(mptmp, rvar->value, rvar->value_len);
 
     /* Transform rvar in a loop. */
     for (i = 0; i < tfn_arr->nelts; i++) {
@@ -142,7 +142,7 @@ apr_table_t *generate_multi_var(modsec_rec *msr, msre_var *var, apr_array_header
         rvar = (msre_var *)telts[j].val;
 
         /* Copy the value so that we can transform it in place. */
-        rvar->value = apr_pstrndup(mptmp, rvar->value, rvar->value_len);
+        rvar->value = apr_pstrmemdup(mptmp, rvar->value, rvar->value_len);
 
         /* Transform rvar in a loop. */
         for (i = 0; i < tfn_arr->nelts; i++) {
@@ -2435,8 +2435,8 @@ static apr_status_t msre_action_prepend_execute(modsec_rec *msr, apr_pool_t *mpt
     var->value_len = strlen(var->value);
     expand_macros(msr, var, rule, mptmp);
 
-    /* ENH: Verify we really have to dup the data here. */
-    msr->content_prepend = apr_pstrndup(msr->mp, var->value, var->value_len);
+    /* Copy with the full length: the expanded value can contain NUL bytes. */
+    msr->content_prepend = apr_pstrmemdup(msr->mp, var->value, var->value_len);
     msr->content_prepend_len = var->value_len;
 
     return 1;
@@ -2458,8 +2458,8 @@ static apr_status_t msre_action_append_execute(modsec_rec *msr, apr_pool_t *mptm
     var->value_len = strlen(var->value);
     expand_macros(msr, var, rule, mptmp);
 
-    /* ENH: Verify we really have to dup the data here. */
-    msr->content_append = apr_pstrndup(msr->mp, var->value, var->value_len);
+    /* Copy with the full length: the expanded value can contain NUL bytes. */
+    msr->content_append = apr_pstrmemdup(msr->mp, var->value, var->value_len);
     msr->content_append_len = var->value_len;
 
     return 1;

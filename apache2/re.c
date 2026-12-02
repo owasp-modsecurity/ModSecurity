@@ -2966,7 +2966,13 @@ static apr_status_t msre_rule_process_normal(msre_rule *rule, modsec_rec *msr) {
                     usecache = 0;
 
                     if (msr->txcfg->debuglog_level >= 9) {
-                        msr_log(msr, 9, "CACHE: %s transformations are not cacheable", var->name);
+                        /* MATCHED_VARS and MATCHED_VARS_NAMES entries carry the
+                         * name of the matched variable, so name both. */
+                        if (strncasecmp(var->name, var->metadata->name, strlen(var->metadata->name)) == 0) {
+                            msr_log(msr, 9, "CACHE: %s transformations are not cacheable", var->name);
+                        } else {
+                            msr_log(msr, 9, "CACHE: %s (%s) transformations are not cacheable", var->metadata->name, var->name);
+                        }
                     }
                 }
             }
