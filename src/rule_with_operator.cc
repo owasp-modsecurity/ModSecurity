@@ -158,15 +158,18 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
     variables::Variables addition;
     getVariablesExceptions(*trans, exclusion, &addition); // cppcheck-suppress ctunullpointer
 
+    // This rule's ctl:ruleRemoveTargetById entries, looked up once.
+    const auto removedById = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
+    const bool anyRemovedById = removedById.first != removedById.second;
+
     for (std::size_t i = 0; i < m_variables->size(); i++) {
         Variable *variable = m_variables->at(i);
         if (exclusion->contains(variable)) {
             continue;
         }
-        {
+        if (anyRemovedById) {
             const auto& str2 = *variable->m_fullName.get();
-            const auto range = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
-            const bool removed = std::any_of(range.first, range.second,
+            const bool removed = std::any_of(removedById.first, removedById.second,
                 [&str2](const auto &m) -> bool {
                     const auto& str1 = m.second;
                     return str1.size() == str2.size() &&
@@ -251,6 +254,19 @@ bool RuleWithOperator::evaluate(Transaction *trans,
 
     getFinalVars(&vars, &exclusion, trans);
 
+    // This rule's ctl:ruleRemoveTargetById entries, looked up once rather
+    // than for every variable value. Pointers to the targets, not
+    // iterators: an action run by a match below could add entries and
+    // rehash the map, which invalidates iterators but not pointers. Empty,
+    // and never allocated, for a rule without such entries.
+    std::vector<const std::string *> removedTargets;
+    {
+        const auto range = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
+        for (auto it = range.first; it != range.second; ++it) {
+            removedTargets.push_back(&it->second);
+        }
+    }
+
     for (auto &var : vars) {
         std::vector<const VariableValue *> e;
         if (!var) {
@@ -266,11 +282,11 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 v = nullptr;
                 continue;
             }
-            {
-                const auto range = trans->m_ruleRemoveTargetById.equal_range(m_ruleId);
-                const bool removedById = std::any_of(range.first, range.second,
-                    [&key](const auto &m) -> bool {
-                        return m.second == key;
+            if (!removedTargets.empty()) {
+                const bool removedById = std::any_of(removedTargets.begin(),
+                    removedTargets.end(),
+                    [&key](const std::string *target) -> bool {
+                        return *target == key;
                     });
                 if (removedById) {
                     delete v;
