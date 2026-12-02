@@ -339,39 +339,25 @@ int perform_interception(modsec_rec *msr) {
             break;
 
         case ACTION_REDIRECT :
-            if(strstr(actionset->intercept_uri,"%{") != NULL) {
-                msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
-
-                var->value = (char *)actionset->intercept_uri;
-                var->value_len = strlen(actionset->intercept_uri);
-                expand_macros(msr, var, NULL, msr->mp);
-
-                apr_table_setn(msr->r->headers_out, "Location", var->value);
-                if ((actionset->intercept_status == 301)||(actionset->intercept_status == 302)
-                        ||(actionset->intercept_status == 303)||(actionset->intercept_status == 307))
-                {
-                    status = actionset->intercept_status;
-                } else {
-                    status = HTTP_MOVED_TEMPORARILY;
-                }
-                message = apr_psprintf(msr->mp, "Access denied with redirection to %s using "
-                        "status %d%s.",
-                        log_escape_nq(msr->mp, var->value), status,
-                        phase_text);
+            /* The redirect action expanded the macros of the target
+             * when the rule matched. Do not expand it again: a "%{"
+             * still present now came from a value that the first
+             * expansion inserted (request data, or another variable
+             * such as TX, ENV or a collection), or is literal text that
+             * the rule author wrote.
+             */
+            apr_table_setn(msr->r->headers_out, "Location", actionset->intercept_uri);
+            if ((actionset->intercept_status == 301)||(actionset->intercept_status == 302)
+                    ||(actionset->intercept_status == 303)||(actionset->intercept_status == 307))
+            {
+                status = actionset->intercept_status;
             } else {
-                apr_table_setn(msr->r->headers_out, "Location", actionset->intercept_uri);
-                if ((actionset->intercept_status == 301)||(actionset->intercept_status == 302)
-                        ||(actionset->intercept_status == 303)||(actionset->intercept_status == 307))
-                {
-                    status = actionset->intercept_status;
-                } else {
-                    status = HTTP_MOVED_TEMPORARILY;
-                }
-                message = apr_psprintf(msr->mp, "Access denied with redirection to %s using "
-                        "status %d%s.",
-                        log_escape_nq(msr->mp, actionset->intercept_uri), status,
-                        phase_text);
+                status = HTTP_MOVED_TEMPORARILY;
             }
+            message = apr_psprintf(msr->mp, "Access denied with redirection to %s using "
+                    "status %d%s.",
+                    log_escape_nq(msr->mp, actionset->intercept_uri), status,
+                    phase_text);
             break;
 
         case ACTION_ALLOW :
