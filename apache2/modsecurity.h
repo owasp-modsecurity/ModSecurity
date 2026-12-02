@@ -483,8 +483,7 @@ struct modsec_rec {
 
     int                 msc_sdbm_delete_error;
 
-    /* phase RESPONSE_HEADERS has run (output_filter_process_headers()); at
-     * the end, so that the offsets of the other fields do not change */
+    /* phase RESPONSE_HEADERS has run (output_filter_process_headers()) */
     unsigned int         of_headers_processed;
 };
 
