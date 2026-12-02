@@ -28,6 +28,13 @@ typedef struct json_data json_data;
 
 #include "modsecurity.h"
 
+/* Size of the first piece of input handed to yajl; each following piece
+ * is twice as large as the one before. Only the last piece handed on
+ * (at the end of the body, or where reading the body stops early) can be
+ * smaller.
+ */
+#define JSON_FEED_SIZE 8192
+
 /* Structures */
 struct json_data {
     /* yajl configuration and parser state */
@@ -42,6 +49,12 @@ struct json_data {
     const unsigned char *current_key;
     long int current_depth;
     int depth_limit_exceeded;
+
+    /* input is gathered here before it goes to yajl, see json_process_chunk() */
+    char *pending;
+    apr_size_t pending_len;    /* bytes held */
+    apr_size_t pending_alloc;  /* size of the buffer */
+    apr_size_t pending_size;   /* size of the current piece */
 };
 
 /* Functions */
@@ -57,6 +70,8 @@ apr_status_t DSOLOCAL json_cleanup(modsec_rec *msr);
 
 int DSOLOCAL json_process_chunk(modsec_rec *msr, const char *buf,
 		unsigned int size, char **error_msg);
+
+int DSOLOCAL json_process_flush(modsec_rec *msr, char **error_msg);
 
 #endif
 #endif
