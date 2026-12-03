@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
@@ -1797,6 +1798,7 @@ const char kSanitizeMask[] = "**sanitized**";
  * Writes every occurrence of each mark's bytes in text as the mask, keeping
  * the mark's head and tail bytes in clear; overlapping or adjacent masked
  * spans become one mask. Returns text unchanged when nothing was found.
+ * Linear in text and mark size (KMP), also for overlapping occurrences.
  */
 std::string maskOccurrences(const std::string &text,
     const std::vector<Transaction::SanitizeMark> &marks) {
@@ -1804,8 +1806,9 @@ std::string maskOccurrences(const std::string &text,
     bool found = false;
 
     for (const auto &m : marks) {
-        const size_t len = m.m_bytes.size();
-        if (len == 0) {
+        const std::string &pat = m.m_bytes;
+        const size_t len = pat.size();
+        if (len == 0 || len > text.size()) {
             continue;
         }
         /* Keeping as many bytes as were matched would hide nothing: hide
@@ -1813,10 +1816,38 @@ std::string maskOccurrences(const std::string &text,
         const bool keep = m.m_keepHead + m.m_keepTail < len;
         const size_t from = keep ? m.m_keepHead : 0;
         const size_t to = keep ? len - m.m_keepTail : len;
-        for (size_t p = text.find(m.m_bytes); p != std::string::npos;
-            p = text.find(m.m_bytes, p + 1)) {
-            std::fill(hide.begin() + p + from, hide.begin() + p + to, true);
-            found = true;
+
+        std::vector<size_t> fail(len, 0);
+        for (size_t i = 1, k = 0; i < len; i++) {
+            while (k > 0 && pat[i] != pat[k]) {
+                k = fail[k - 1];
+            }
+            if (pat[i] == pat[k]) {
+                k++;
+            }
+            fail[i] = k;
+        }
+        /* Occurrences start in increasing order, so each byte is filled
+         * at most once per mark. */
+        size_t filled = 0;
+        for (size_t i = 0, k = 0; i < text.size(); i++) {
+            while (k > 0 && text[i] != pat[k]) {
+                k = fail[k - 1];
+            }
+            if (text[i] == pat[k]) {
+                k++;
+            }
+            if (k == len) {
+                const size_t p = i + 1 - len;
+                const size_t start = std::max(p + from, filled);
+                if (start < p + to) {
+                    std::fill(hide.begin() + start, hide.begin() + p + to,
+                        true);
+                    filled = p + to;
+                }
+                found = true;
+                k = fail[k - 1];
+            }
         }
     }
     if (!found) {
@@ -1836,15 +1867,28 @@ std::string maskOccurrences(const std::string &text,
 
 
 /**
- * Adds to secrets what a rule message can show of a whole marked value: the
- * value, its hex-escaped form, and the 100-byte prefix that
- * Operator::resolveMatchMessage keeps of a long value.
+ * The value as a JSON encoder writes it inside a string: control characters
+ * as \u00XX, or with short escapes (\n, \t, ...) as most encoders do,
+ * optionally with '/' escaped (PHP's json_encode default).
  */
-/** The value as a JSON encoder writes it inside a string. */
-std::string jsonEscaped(const std::string &value) {
+std::string jsonEscaped(const std::string &value, bool shortEscapes,
+    bool escapeSlash) {
     std::string out;
     for (const unsigned char c : value) {
-        if (c == '"' || c == '\\') {
+        const char *s = nullptr;
+        if (shortEscapes) {
+            switch (c) {
+                case '\b': s = "\\b"; break;
+                case '\f': s = "\\f"; break;
+                case '\n': s = "\\n"; break;
+                case '\r': s = "\\r"; break;
+                case '\t': s = "\\t"; break;
+                default: break;
+            }
+        }
+        if (s != nullptr) {
+            out += s;
+        } else if (c == '"' || c == '\\' || (escapeSlash && c == '/')) {
             out += '\\';
             out += c;
         } else if (c < 0x20) {
@@ -1859,16 +1903,26 @@ std::string jsonEscaped(const std::string &value) {
 }
 
 
+/**
+ * Adds to secrets what a rule message can show of a whole marked value: the
+ * value, its hex-escaped form, its JSON-escaped forms (a message can quote
+ * a JSON body, %{REQUEST_BODY}), and the 100-byte prefix that
+ * Operator::resolveMatchMessage keeps of a long value. Escapes no common
+ * encoder chooses (\u0032 for '2', non-ASCII as \uXXXX) are not covered.
+ */
 void addValueForms(std::vector<Transaction::SanitizeMark> *secrets,
     const std::string &value) {
     if (value.empty()) {
         return;
     }
-    /* Also as written in a JSON body that a message quotes
-     * (%{REQUEST_BODY}); escapes a JSON encoder would not choose are not
-     * covered. */
-    const std::string hex = utils::string::toHexIfNeeded(value);
-    for (const std::string &form : {value, hex, jsonEscaped(value)}) {
+    std::vector<std::string> forms{value,
+        utils::string::toHexIfNeeded(value),
+        jsonEscaped(value, false, false),
+        jsonEscaped(value, true, false),
+        jsonEscaped(value, true, true)};
+    std::sort(forms.begin(), forms.end());
+    forms.erase(std::unique(forms.begin(), forms.end()), forms.end());
+    for (const std::string &form : forms) {
         secrets->push_back({form, 0, 0});
         if (form.size() > 100) {
             secrets->push_back({form.substr(0, 100), 0, 0});
