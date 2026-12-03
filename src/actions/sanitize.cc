@@ -15,7 +15,6 @@
 
 #include "src/actions/sanitize.h"
 
-#include <algorithm>
 #include <cctype>
 #include <string>
 
@@ -99,20 +98,8 @@ bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
     /* MATCHED_VAR_NAME is "<COLLECTION>:<key>". */
     const std::string &name = t->m_variableMatchedVarName.m_value;
     const size_t colon = name.find(':');
-    const std::string collection = name.substr(0, colon);
-    Transaction::SanitizeMarks *marks = nullptr;
-    if (colon == std::string::npos) {
-        marks = nullptr;
-    } else if (collection == "ARGS" || collection == "ARGS_GET"
-        || collection == "ARGS_POST" || collection == "ARGS_NAMES") {
-        marks = &t->m_sanitizeArgs;
-    } else if (collection == "REQUEST_HEADERS"
-        || collection == "REQUEST_HEADERS_NAMES") {
-        marks = &t->m_sanitizeRequestHeaders;
-    } else if (collection == "RESPONSE_HEADERS"
-        || collection == "RESPONSE_HEADERS_NAMES") {
-        marks = &t->m_sanitizeResponseHeaders;
-    }
+    Transaction::SanitizeMarks *marks = colon == std::string::npos
+        ? nullptr : t->sanitizeMarksFor(name.substr(0, colon));
     if (marks == nullptr) {
         ms_dbg_a(t, 4, *m_name + ": nothing to mark for variable '"
             + name + "'");
@@ -127,16 +114,9 @@ bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
         mark.m_bytes = t->m_sanitizeMatchedBytes;
         mark.m_keepHead = m_keepHead;
         mark.m_keepTail = m_keepTail;
-    } else if (collection.find("_NAMES") == std::string::npos) {
-        /* MATCHED_VAR holds the value after the rule's transformations,
-         * which is what a msg or logdata macro of this rule shows. */
-        const std::string &value = t->m_variableMatchedVar.m_value;
-        auto &strings = t->m_sanitizeStrings;
-        if (std::find(strings.begin(), strings.end(), value)
-            == strings.end()) {
-            strings.push_back(value);
-        }
     }
+    /* The transformed value is kept by Transaction::recordSanitizedMatch(),
+     * which runs after the sanitize actions of each match. */
     addMark(marks, key, mark);
 
     return true;
