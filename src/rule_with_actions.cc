@@ -41,6 +41,7 @@
 #include "src/actions/severity.h"
 #include "src/actions/capture.h"
 #include "src/actions/multi_match.h"
+#include "src/actions/sanitize.h"
 #include "src/actions/set_var.h"
 #include "src/actions/block.h"
 #include "src/variables/variable.h"
@@ -51,6 +52,14 @@ namespace modsecurity {
 using operators::Operator;
 using actions::Action;
 using variables::Variable;
+
+namespace {
+
+bool isSanitize(const Action &a) {
+    return dynamic_cast<const actions::Sanitize *>(&a) != nullptr;
+}
+
+}  // namespace
 using actions::transformations::None;
 using actions::transformations::Transformation;
 
@@ -108,6 +117,8 @@ RuleWithActions::RuleWithActions(
                         m_msg = ma;
                     } else if (auto sva = dynamic_cast<actions::SetVar *>(a)) {
                         m_actionsSetVar.push_back(sva);
+                    } else if (dynamic_cast<actions::Sanitize *>(a)) {
+                        m_actionsSanitize.push_back(a);
                     } else if (auto ta = dynamic_cast<actions::Tag *>(a)) {
                         m_actionsTag.push_back(ta);
                     } else if (dynamic_cast<actions::Block *>(a)) {
@@ -166,6 +177,11 @@ RuleWithActions::~RuleWithActions() {
         m_actionsSetVar.pop_back();
         delete a;
     }
+    while (m_actionsSanitize.empty() == false) {
+        auto *a = m_actionsSanitize.back();
+        m_actionsSanitize.pop_back();
+        delete a;
+    }
     while (m_actionsTag.empty() == false) {
         auto *a = m_actionsTag.back();
         m_actionsTag.pop_back();
@@ -199,6 +215,32 @@ bool RuleWithActions::evaluate(Transaction *transaction,
 }
 
 
+/**
+ * Runs every sanitize* action of this rule: from SecDefaultAction, from the
+ * rule itself and from SecRuleUpdateActionById. Each match marks its own
+ * variable, before any log line of this match is written (multiMatch logs
+ * here).
+ */
+void RuleWithActions::executeSanitizeActions(Transaction *trans) {
+    for (const auto &a : trans->m_rules->m_defaultActions[getPhase()]) { // cppcheck-suppress ctunullpointer
+        if (isSanitize(*a)) {
+            a->evaluate(this, trans);
+        }
+    }
+    for (actions::Action *a : m_actionsSanitize) {
+        ms_dbg_a(trans, 4, "Running [independent] (non-disruptive) " \
+            "action: " + *a->m_name.get());
+        a->evaluate(this, trans);
+    }
+    for (const auto &[id, a] :
+        trans->m_rules->m_exceptions.m_action_pos_update_target_by_id) {
+        if (m_ruleId == id && isSanitize(*a)) {
+            a->evaluate(this, trans);
+        }
+    }
+}
+
+
 void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *trans,
     bool *containsBlock, RuleMessage &ruleMessage) {
 
@@ -208,6 +250,8 @@ void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *
 
         a->evaluate(this, trans);
     }
+
+    executeSanitizeActions(trans);
 
     for (auto &b :
         trans->m_rules->m_exceptions.m_action_pre_update_target_by_id) {
@@ -251,7 +295,7 @@ void RuleWithActions::executeActionsAfterFullMatch(Transaction *trans,
         if (a.get()->action_kind != actions::Action::Kind::RunTimeOnlyIfMatchKind) {
             continue;
         }
-        if (!a.get()->isDisruptive()) {
+        if (!a.get()->isDisruptive() && !isSanitize(*a)) {
             executeAction(trans, containsBlock, ruleMessage, a.get(), true);
         }
     }
@@ -268,6 +312,9 @@ void RuleWithActions::executeActionsAfterFullMatch(Transaction *trans,
             continue;
         }
         actions::Action *a = b.second.get();
+        if (isSanitize(*a)) {
+            continue;  // ran per match
+        }
         executeAction(trans, containsBlock, ruleMessage, a, false);
         disruptiveAlreadyExecuted = true;
     }

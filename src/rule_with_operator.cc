@@ -292,9 +292,27 @@ bool RuleWithOperator::evaluate(Transaction *trans,
             for (const auto &valueTemp : values) {
                 const auto &valueAfterTrans = valueTemp.first;
 
+                const size_t referenceSize = ruleMessage.m_reference.size();
                 const bool ret = executeOperatorAt(trans, key, valueAfterTrans, ruleMessage);
 
                 if (ret == true) {
+                    /* For sanitizeMatchedBytes: an operator logs what it
+                     * matched as "o<offset>,<length>", the whole match
+                     * first. A range past the end of the value (@within
+                     * and @validateUrlEncoding log other offsets) is not
+                     * used: the whole value is masked instead.
+                     * ponytail: parses the reference text; give operators a
+                     * structured match range if more callers need it. */
+                    size_t off;
+                    size_t len;
+                    trans->m_sanitizeMatchedBytes.clear();
+                    if (sscanf(ruleMessage.m_reference.c_str() + referenceSize,
+                            "o%zu,%zu", &off, &len) == 2
+                        && off <= valueAfterTrans.size()
+                        && len <= valueAfterTrans.size() - off) {
+                        trans->m_sanitizeMatchedBytes =
+                            valueAfterTrans.substr(off, len);
+                    }
                     ruleMessage.m_match = m_operator->resolveMatchMessage(trans,
                         key, value);
                     for (const auto &i : v->getOrigin()) {
@@ -307,6 +325,7 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     updateMatchedVars(trans, key, valueAfterTrans);
                     executeActionsIndependentOfChainedRuleResult(trans,
                         &containsBlock, ruleMessage);
+                    trans->recordSanitizedMatch();
 
                     performLogging(trans, ruleMessage, false);
 
