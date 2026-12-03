@@ -24,7 +24,7 @@
 #include <string.h>
 
 #include <cstdio>
-#include <ctime>
+#include <string_view>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -1566,10 +1566,10 @@ std::string Transaction::toOldAuditLogFormat(int parts,
 
 std::string Transaction::toJSON(int parts) {
 #ifdef WITH_YAJL
-    const unsigned char *buf;
-    size_t len;
     yajl_gen g;
     std::string log;
+    /* typical log will have at least 1 kB */
+    log.reserve(1024);
     std::string ts = utils::string::ascTime(&m_timeStamp);
     std::string uniqueId = UniqueId::uniqueId();
 
@@ -1577,57 +1577,87 @@ std::string Transaction::toJSON(int parts) {
     if (g == NULL) {
       return "";
     }
+
+    const auto addString = [g](std::string_view value) {
+        yajl_gen_string(
+            g,
+            reinterpret_cast<const unsigned char *>(value.data()),
+            value.size());
+    };
+
+    const auto addPair = [&addString](
+        std::string_view key,
+        std::string_view value) {
+        addString(key);
+        addString(value);
+    };
+
+    const auto addInteger = [&addString, g](
+        std::string_view key,
+        long long value) {
+        addString(key);
+        yajl_gen_integer(g, value);
+    };
+
     yajl_gen_config(g, yajl_gen_beautify, 0);
+    /* append data directly to std::string */
+    yajl_gen_config(
+        g,
+        yajl_gen_print_callback,
+        +[](void *ctx, const char *str, size_t len) {
+            auto *out = static_cast<std::string *>(ctx);
+            out->append(str, len);
+        },
+        &log
+    );
 
     /* main */
     yajl_gen_map_open(g);
 
-    /* trasaction */
-    yajl_gen_string(g, reinterpret_cast<const unsigned char*>("transaction"),
-        strlen("transaction"));
+    /* transaction */
+    addString("transaction");
 
     yajl_gen_map_open(g);
     /* Part: A (header mandatory) */
-    LOGFY_ADD("client_ip", m_clientIpAddress);
-    LOGFY_ADD("time_stamp", ts);
-    LOGFY_ADD("server_id", uniqueId);
-    LOGFY_ADD_NUM("client_port", m_clientPort);
-    LOGFY_ADD("host_ip", m_serverIpAddress);
-    LOGFY_ADD_NUM("host_port", m_serverPort);
-    LOGFY_ADD("unique_id", m_id);
+    addPair("client_ip", m_clientIpAddress);
+    addPair("time_stamp", ts);
+    addPair("server_id", uniqueId);
+    addInteger("client_port", m_clientPort);
+    addPair("host_ip", m_serverIpAddress);
+    addInteger("host_port", m_serverPort);
+    addPair("unique_id", m_id);
 
-    yajl_gen_string(g, reinterpret_cast<const unsigned char*>("is_interrupted"),
-        strlen("is_interrupted"));
+    addString("is_interrupted");
     yajl_gen_bool(g, m_isInterrupted);
 
     /* request */
-    yajl_gen_string(g, reinterpret_cast<const unsigned char*>("request"),
-        strlen("request"));
+    addString("request");
     yajl_gen_map_open(g);
 
-    LOGFY_ADD("method",
+    addPair("method",
         utils::string::dash_if_empty(
             m_variableRequestMethod.evaluate()));
 
-    LOGFY_ADD("http_version", m_httpVersion);
-    LOGFY_ADD("hostname", m_requestHostName);
-    LOGFY_ADD("uri", this->m_uri);
+    addPair("http_version", m_httpVersion);
+    addPair("hostname", m_requestHostName);
+    addPair("uri", this->m_uri);
 
     if (parts & audit_log::AuditLog::CAuditLogPart) {
         // FIXME: check for the binary content size.
-        LOGFY_ADD("body", utils::string::toHexIfNeeded(this->m_requestBody.str()));
+        addPair("body", utils::string::toHexIfNeeded(this->m_requestBody.str()));
     }
 
     /* request headers */
     if (parts & audit_log::AuditLog::BAuditLogPart) {
         std::vector<const VariableValue *> l;
-        yajl_gen_string(g, reinterpret_cast<const unsigned char*>("headers"),
-            strlen("headers"));
+        addString("headers");
         yajl_gen_map_open(g);
 
         m_variableRequestHeaders.resolve(&l);
-        for (auto &h : l) {
-            LOGFY_ADD(utils::string::toHexIfNeeded(h->getKey().c_str()).c_str(), utils::string::toHexIfNeeded(h->getValue()));
+        for (const auto *h : l) {
+            addPair(
+                utils::string::toHexIfNeeded(h->getKey()),
+                utils::string::toHexIfNeeded(h->getValue()));
             delete h;
         }
 
@@ -1639,25 +1669,23 @@ std::string Transaction::toJSON(int parts) {
     yajl_gen_map_close(g);
 
     /* response */
-    yajl_gen_string(g, reinterpret_cast<const unsigned char*>("response"),
-        strlen("response"));
+    addString("response");
     yajl_gen_map_open(g);
 
     if (parts & audit_log::AuditLog::EAuditLogPart) {
-        LOGFY_ADD("body", this->m_responseBody.str());
+        addPair("body", this->m_responseBody.str());
     }
-    LOGFY_ADD_NUM("http_code", m_httpCodeReturned);
+    addInteger("http_code", m_httpCodeReturned);
 
     /* response headers */
     if (parts & audit_log::AuditLog::FAuditLogPart) {
         std::vector<const VariableValue *> l;
-        yajl_gen_string(g, reinterpret_cast<const unsigned char*>("headers"),
-            strlen("headers"));
+        addString("headers");
         yajl_gen_map_open(g);
 
         m_variableResponseHeaders.resolve(&l);
-        for (auto &h : l) {
-            LOGFY_ADD(h->getKey().c_str(), h->getValue());
+        for (const auto *h : l) {
+            addPair(h->getKey(), h->getValue());
             delete h;
         }
 
@@ -1669,31 +1697,26 @@ std::string Transaction::toJSON(int parts) {
 
     /* producer */
     if (parts & audit_log::AuditLog::HAuditLogPart) {
-        yajl_gen_string(g, reinterpret_cast<const unsigned char*>("producer"),
-            strlen("producer"));
+        addString("producer");
         yajl_gen_map_open(g);
 
         /* producer > libmodsecurity */
-        LOGFY_ADD("modsecurity", m_ms->whoAmI());
+        addPair("modsecurity", m_ms->whoAmI());
 
         /* producer > connector */
-        LOGFY_ADD("connector", m_ms->getConnectorInformation());
+        addPair("connector", m_ms->getConnectorInformation());
 
         /* producer > engine state */
-        LOGFY_ADD("secrules_engine",
+        addPair("secrules_engine",
             RulesSet::ruleEngineStateString(
             (RulesSetProperties::RuleEngine) getRuleEngineState()));
 
         /* producer > components */
-        yajl_gen_string(g,
-            reinterpret_cast<const unsigned char*>("components"),
-            strlen("components"));
+        addString("components");
 
         yajl_gen_array_open(g);
         for (const auto &a : m_rules->m_components) {
-            yajl_gen_string(g,
-                reinterpret_cast<const unsigned char*>
-                    (a.data()), a.length());
+            addString(a);
         }
         yajl_gen_array_close(g);
 
@@ -1701,40 +1724,32 @@ std::string Transaction::toJSON(int parts) {
         yajl_gen_map_close(g);
 
         /* messages */
-        yajl_gen_string(g,
-            reinterpret_cast<const unsigned char*>("messages"),
-            strlen("messages"));
+        addString("messages");
         yajl_gen_array_open(g);
-        for (auto a : m_rulesMessages) {
+        for (const auto &a : m_rulesMessages) {
             yajl_gen_map_open(g);
-            LOGFY_ADD("message", a.m_message);
-            yajl_gen_string(g,
-                reinterpret_cast<const unsigned char*>("details"),
-                strlen("details"));
+            addPair("message", a.m_message);
+            addString("details");
             yajl_gen_map_open(g);
-            LOGFY_ADD("match", a.m_match);
-            LOGFY_ADD("reference", a.m_reference);
-            LOGFY_ADD("ruleId", std::to_string(a.m_rule.m_ruleId));
-            LOGFY_ADD("file", a.m_rule.getFileName());
-            LOGFY_ADD("lineNumber", std::to_string(a.m_rule.getLineNumber()));
-            LOGFY_ADD("data", utils::string::toHexIfNeeded(a.m_data));
-            LOGFY_ADD("severity", std::to_string(a.m_severity));
-            LOGFY_ADD("ver", a.m_rule.m_ver);
-            LOGFY_ADD("rev", a.m_rule.m_rev);
+            addPair("match", a.m_match);
+            addPair("reference", a.m_reference);
+            addPair("ruleId", std::to_string(a.m_rule.m_ruleId));
+            addPair("file", a.m_rule.getFileName());
+            addPair("lineNumber", std::to_string(a.m_rule.getLineNumber()));
+            addPair("data", utils::string::toHexIfNeeded(a.m_data));
+            addPair("severity", std::to_string(a.m_severity));
+            addPair("ver", a.m_rule.m_ver);
+            addPair("rev", a.m_rule.m_rev);
 
-            yajl_gen_string(g,
-                reinterpret_cast<const unsigned char*>("tags"),
-                strlen("tags"));
+            addString("tags");
             yajl_gen_array_open(g);
-            for (auto b : a.m_tags) {
-                yajl_gen_string(g,
-                    reinterpret_cast<const unsigned char*>(b.data()),
-                    b.length());
+            for (const auto &b : a.m_tags) {
+                addString(b);
             }
             yajl_gen_array_close(g);
 
-            LOGFY_ADD("maturity", std::to_string(a.m_rule.m_maturity));
-            LOGFY_ADD("accuracy", std::to_string(a.m_rule.m_accuracy));
+            addPair("maturity", std::to_string(a.m_rule.m_maturity));
+            addPair("accuracy", std::to_string(a.m_rule.m_accuracy));
             yajl_gen_map_close(g);
             yajl_gen_map_close(g);
         }
@@ -1748,10 +1763,7 @@ std::string Transaction::toJSON(int parts) {
     /* end: main */
     yajl_gen_map_close(g);
 
-    yajl_gen_get_buf(g, &buf, &len);
-
-    log.assign(reinterpret_cast<const char*>(buf), len);
-    log.append("\n");
+    log.push_back('\n');
 
     yajl_gen_free(g);
 
