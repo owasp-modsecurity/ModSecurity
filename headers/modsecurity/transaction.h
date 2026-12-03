@@ -672,7 +672,8 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
         size_t m_keepTail = 0;
     };
     /** Marks keyed by the lower-cased argument or header name. */
-    using SanitizeMarks = std::multimap<std::string, SanitizeMark>;
+    using SanitizeMarks = std::multimap<std::string, SanitizeMark,
+        std::less<>>;
     SanitizeMarks m_sanitizeArgs;
     SanitizeMarks m_sanitizeRequestHeaders;
     SanitizeMarks m_sanitizeResponseHeaders;

@@ -1395,5 +1395,54 @@
       "SecRule ARGS:json.pw \"@rx .\" \"id:6365,phase:2,pass,nolog,sanitizeArg:json.pw\"",
       "SecRule REQUEST_BODY \"@rx .\" \"id:6366,phase:2,pass,log,msg:'body %{REQUEST_BODY}'\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeMatchedBytes masks the hex-escaped matched bytes in the match message",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?pw=s%0Aecre%0At",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*ecre)[\\s\\S]*Value: `s\\*\\*sanitized\\*\\*t'"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_29.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule ARGS:pw \"@rx (?s)^.+$\" \"id:6367,phase:1,pass,log,sanitizeMatchedBytes:1/1\""
+    ]
   }
 ]
