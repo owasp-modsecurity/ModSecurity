@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 #include <deque>
+#include <algorithm>
+#include <cctype>
 
 #include "modsecurity/rules_set.h"
 #include "modsecurity/transaction.h"
@@ -670,13 +672,15 @@ class Variables : public std::vector<Variable *> {
             [v](const Variable *m) {
                 const auto *r = dynamic_cast<const VariableRegex *>(m);
                 if (r) {
+                    // m_collectionName is already upper case (see the
+                    // Variable constructor), as in belongsToCollection().
                     const auto &c = v->getCollection();
-                    auto eq = [](unsigned char a, unsigned char b) {
-                        return std::tolower(a) == std::tolower(b);
-                    };
                     if (r->m_collectionName.size() != c.size()
                         || !std::equal(c.begin(), c.end(),
-                            r->m_collectionName.begin(), eq)) {
+                            r->m_collectionName.begin(),
+                            [](unsigned char a, unsigned char b) {
+                                return std::toupper(a) == b;
+                            })) {
                         return false;
                     }
                     return !r->m_r.searchAll(v->getKey()).empty();

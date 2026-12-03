@@ -2,7 +2,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (1/12) - ById, cookie exclusion does not exclude ARGS:_ga",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (1/14) - ById, cookie exclusion does not exclude ARGS:_ga",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -47,7 +47,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (2/12) - ById, cookie exclusion still excludes the cookie",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (2/14) - ById, cookie exclusion still excludes the cookie",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -93,7 +93,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (3/12) - ByTag, cookie exclusion does not exclude ARGS:_ga",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (3/14) - ByTag, cookie exclusion does not exclude ARGS:_ga",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -138,7 +138,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (4/12) - ByTag, cookie exclusion still excludes the cookie",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (4/14) - ByTag, cookie exclusion still excludes the cookie",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -184,7 +184,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (5/12) - ByMsg, cookie exclusion does not exclude ARGS:_ga",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (5/14) - ByMsg, cookie exclusion does not exclude ARGS:_ga",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -229,7 +229,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (6/12) - ByMsg, cookie exclusion still excludes the cookie",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (6/14) - ByMsg, cookie exclusion still excludes the cookie",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -275,7 +275,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (7/12) - ById, ARGS exclusion does not exclude the User-Agent header",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (7/14) - ById, ARGS exclusion does not exclude the User-Agent header",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -320,7 +320,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (8/12) - ById, ARGS exclusion still excludes ARGS",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (8/14) - ById, ARGS exclusion still excludes ARGS",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -365,7 +365,97 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (9/12) - ById, collection name in the exclusion is case-insensitive",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (9/14) - ById, ARGS exclusion does not exclude ARGS_GET",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?_ga=value",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS_GET \"@contains value\" \"id:2,phase:2,t:none,tag:'t2',msg:'m2',deny,status:403\"",
+      "SecRuleUpdateTargetById 2 \"!ARGS:'/^_ga/'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (10/14) - ById, ARGS_GET exclusion does not exclude ARGS",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?_ga=value",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains value\" \"id:2,phase:2,t:none,tag:'t2',msg:'m2',deny,status:403\"",
+      "SecRuleUpdateTargetById 2 \"!ARGS_GET:'/^_ga/'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (11/14) - ById, collection name in the exclusion is case-insensitive",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -411,7 +501,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (10/12) - control, literal cookie exclusion does not exclude ARGS:_ga",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (12/14) - control, literal cookie exclusion does not exclude ARGS:_ga",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -456,7 +546,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (11/12) - control, inline negated regex does not exclude ARGS:_ga",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (13/14) - control, inline negated regex does not exclude ARGS:_ga",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -500,7 +590,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (12/12) - control, the exclusion does not affect another rule",
+    "title": "SecRuleUpdateTargetBy* regex exclusion scoped to its collection (14/14) - control, the exclusion does not affect another rule",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -514,9 +604,10 @@
         "Host": "localhost",
         "User-Agent": "curl/7.38.0",
         "Accept": "*/*",
-        "Content-Length": "0"
+        "Content-Length": "0",
+        "Cookie": "_ga=value"
       },
-      "uri": "/?_ga=value",
+      "uri": "/",
       "method": "GET",
       "body": [
         ""
