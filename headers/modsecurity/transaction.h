@@ -25,6 +25,7 @@
 #include <iostream>
 #include <list>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -677,16 +678,18 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
     SanitizeMarks m_sanitizeArgs;
     SanitizeMarks m_sanitizeRequestHeaders;
     SanitizeMarks m_sanitizeResponseHeaders;
-    /** Further text to mask in rule messages (transformed MATCHED_VAR). */
-    std::vector<std::string> m_sanitizeStrings;
+    /** Matched values after transformation, by MATCHED_VAR_NAME: a rule
+     * message may show them. They are masked if the variable is marked by
+     * the time a log is written. */
+    std::set<std::pair<std::string, std::string>> m_sanitizeObservations;
     /** The bytes the operator matched in the last matched value. */
     std::string m_sanitizeMatchedBytes;
 
     /** The marks for a collection (ARGS*, REQUEST_HEADERS*,
      * RESPONSE_HEADERS*), or nullptr. */
     SanitizeMarks *sanitizeMarksFor(const std::string &collection);
-    /** After a match: keeps the transformed MATCHED_VAR of a marked
-     * variable, which a message of this or a later rule can show. */
+    /** After a match: keeps the transformed MATCHED_VAR of a variable a
+     * mark can cover (an argument, a header, the request body). */
     void recordSanitizedMatch();
 
  private:
