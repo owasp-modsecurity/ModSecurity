@@ -229,6 +229,13 @@ void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *
             "action: " + *a->m_name.get());
         a->evaluate(this, trans);
     }
+    for (auto &b :
+        trans->m_rules->m_exceptions.m_action_pos_update_target_by_id) {
+        if (m_ruleId == b.first
+            && dynamic_cast<actions::Sanitize *>(b.second.get())) {
+            b.second->evaluate(this, trans);
+        }
+    }
 
     for (auto &b :
         trans->m_rules->m_exceptions.m_action_pre_update_target_by_id) {
@@ -290,6 +297,9 @@ void RuleWithActions::executeActionsAfterFullMatch(Transaction *trans,
             continue;
         }
         actions::Action *a = b.second.get();
+        if (dynamic_cast<actions::Sanitize *>(a)) {
+            continue;  // ran per match
+        }
         executeAction(trans, containsBlock, ruleMessage, a, false);
         disruptiveAlreadyExecuted = true;
     }
