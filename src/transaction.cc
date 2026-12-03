@@ -589,8 +589,26 @@ int Transaction::addRequestHeader(const std::string& key,
     }
 
     if (keyl == "host") {
-        std::vector<std::string> host = utils::string::split(value, ':');
-        m_variableServerName.set(host[0], m_variableOffset);
+        std::string_view host(value);
+        int hostOffset = 0;
+
+        if (!host.empty() && host.front() == '[') {
+            // Remove port and brackets from IPv6 host header in [2001:db8::1]:8080 format
+            const auto closingBracket = host.find(']');
+            if (closingBracket != std::string_view::npos) {
+                host = host.substr(1, closingBracket - 1);
+                hostOffset = 1;
+            }
+        } else {
+            const auto portSeparator = host.find(':');
+            if (portSeparator != std::string_view::npos) {
+                host = host.substr(0, portSeparator);
+            }
+        }
+
+        m_variableServerName.set(
+            std::string(host),
+            m_variableOffset + hostOffset);
     }
     m_variableOffset = m_variableOffset + value.size() + 1;
 
