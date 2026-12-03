@@ -682,6 +682,13 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
     /** The bytes the operator matched in the last matched value. */
     std::string m_sanitizeMatchedBytes;
 
+    /** The marks for a collection (ARGS*, REQUEST_HEADERS*,
+     * RESPONSE_HEADERS*), or nullptr. */
+    SanitizeMarks *sanitizeMarksFor(const std::string &collection);
+    /** After a match: keeps the transformed MATCHED_VAR of a marked
+     * variable, which a message of this or a later rule can show. */
+    void recordSanitizedMatch();
+
  private:
 
     Transaction(ModSecurity *ms, RulesSet *rules, const char *id,

@@ -328,6 +328,7 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     updateMatchedVars(trans, key, valueAfterTrans);
                     executeActionsIndependentOfChainedRuleResult(trans,
                         &containsBlock, ruleMessage);
+                    trans->recordSanitizedMatch();
 
                     performLogging(trans, ruleMessage, false);
 
