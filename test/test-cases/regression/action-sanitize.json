@@ -1547,5 +1547,109 @@
       "SecRule ARGS:pw \"@rx .\" \"id:6371,phase:1,pass,log,t:lowercase,sanitizeArg:pw,msg:'secret %{MATCHED_VAR}'\"",
       "SecRule ARGS:pw \"@rx .\" \"id:6372,phase:1,pass,log,t:uppercase,msg:'again %{MATCHED_VAR}'\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a transformed JSON body with a marked argument is masked in messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "25"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"pw\":\"HUNTER\\u0032PASS\"}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*(?i:hunter))[\\s\\S]*body \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_32.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule REQUEST_HEADERS:Content-Type \"@contains json\" \"id:6373,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule ARGS:json.pw \"@rx .\" \"id:6374,phase:2,pass,nolog,sanitizeArg:json.pw\"",
+      "SecRule REQUEST_BODY \"@rx .\" \"id:6375,phase:2,pass,log,t:lowercase,msg:'body %{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a value transformed before a later rule marks it is masked in the audit log",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?pw=Hunter2Pass",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "early hunter2pass",
+      "audit_log": "^(?![\\s\\S]*(?i:hunter2pass))[\\s\\S]*early \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_33.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule ARGS:pw \"@rx .\" \"id:6376,phase:1,pass,log,t:lowercase,msg:'early %{MATCHED_VAR}'\"",
+      "SecRule ARGS:pw \"@rx .\" \"id:6377,phase:2,pass,nolog,sanitizeArg:pw\""
+    ]
   }
 ]

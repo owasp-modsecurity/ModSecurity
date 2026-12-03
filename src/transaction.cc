@@ -1795,6 +1795,50 @@ namespace {
 
 const char kSanitizeMask[] = "**sanitized**";
 
+
+/** The marks for a collection, or nullptr; T is Transaction, maybe const. */
+template <typename T>
+auto marksFor(T &t, const std::string &collection)
+    -> decltype(&t.m_sanitizeArgs) {
+    if (collection == "ARGS" || collection == "ARGS_GET"
+        || collection == "ARGS_POST" || collection == "ARGS_NAMES") {
+        return &t.m_sanitizeArgs;
+    }
+    if (collection == "REQUEST_HEADERS"
+        || collection == "REQUEST_HEADERS_NAMES") {
+        return &t.m_sanitizeRequestHeaders;
+    }
+    if (collection == "RESPONSE_HEADERS"
+        || collection == "RESPONSE_HEADERS_NAMES") {
+        return &t.m_sanitizeResponseHeaders;
+    }
+    return nullptr;
+}
+
+
+/**
+ * Whether a matched value (recordSanitizedMatch) is to be masked: its
+ * variable is marked and no byte mark masks it in place, or it is the
+ * request body and that is masked whole.
+ */
+bool observationMasked(const Transaction &t, const std::string &name,
+    const std::string &value, bool bodyMasked) {
+    const size_t colon = name.find(':');
+    if (colon == std::string::npos) {
+        return bodyMasked && name == "REQUEST_BODY";
+    }
+    const auto *marks = marksFor(t, name.substr(0, colon));
+    if (marks == nullptr) {
+        return false;
+    }
+    const auto [first, last] = marks->equal_range(
+        utils::string::tolower(name.substr(colon + 1)));
+    return std::any_of(first, last, [&value](const auto &m) {
+        return m.second.m_bytes.empty()
+            || value.find(m.second.m_bytes) == std::string::npos;
+    });
+}
+
 /**
  * Calls found(p) for each start p of pat (not empty) in text, overlapping
  * occurrences included, in increasing order. KMP: linear in text and pat.
@@ -2022,8 +2066,17 @@ std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
     if (!hasSanitizeMarks()) {
         return secrets;
     }
-    for (const auto &s : m_sanitizeStrings) {
-        addValueForms(&secrets, s);
+    /* A body masked whole is too large for every escaped form: as is. */
+    const bool bodyMasked = sanitizedRequestBody() == kSanitizeMask;
+    for (const auto &[name, value] : m_sanitizeObservations) {
+        if (!observationMasked(*this, name, value, bodyMasked)) {
+            continue;
+        }
+        if (name == "REQUEST_BODY") {
+            secrets.push_back({value, 0, 0});
+        } else {
+            addValueForms(&secrets, value);
+        }
     }
     addSecrets(&secrets, m_sanitizeArgs, m_variableArgs);
     addSecrets(&secrets, m_sanitizeRequestHeaders, m_variableRequestHeaders);
@@ -2046,7 +2099,7 @@ std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
      * the audit log: a message quoting it (%{REQUEST_BODY}) or a match
      * message on it (its first 100 bytes, hex-escaped) shows the value in
      * whatever escaping the client chose. */
-    if (sanitizedRequestBody() == kSanitizeMask) {
+    if (bodyMasked) {
         const std::string body = m_requestBody.str();
         secrets.push_back({body, 0, 0});
         secrets.push_back({utils::string::toHexIfNeeded(
@@ -2058,47 +2111,20 @@ std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
 
 Transaction::SanitizeMarks *Transaction::sanitizeMarksFor(
     const std::string &collection) {
-    if (collection == "ARGS" || collection == "ARGS_GET"
-        || collection == "ARGS_POST" || collection == "ARGS_NAMES") {
-        return &m_sanitizeArgs;
-    }
-    if (collection == "REQUEST_HEADERS"
-        || collection == "REQUEST_HEADERS_NAMES") {
-        return &m_sanitizeRequestHeaders;
-    }
-    if (collection == "RESPONSE_HEADERS"
-        || collection == "RESPONSE_HEADERS_NAMES") {
-        return &m_sanitizeResponseHeaders;
-    }
-    return nullptr;
+    return marksFor(*this, collection);
 }
 
 
 void Transaction::recordSanitizedMatch() {
-    /* MATCHED_VAR_NAME is "<COLLECTION>:<key>"; a _NAMES match holds the
-     * name, not the marked value. */
+    /* ponytail: keeps every such matched value, marked or not, since a
+     * later rule can still mark it; bound it if rules matching large
+     * transformed bodies make this costly. */
     const std::string &name = m_variableMatchedVarName.m_value;
-    const size_t colon = name.find(':');
-    if (colon == std::string::npos) {
-        return;
-    }
-    const std::string collection = name.substr(0, colon);
-    const SanitizeMarks *marks = sanitizeMarksFor(collection);
-    if (marks == nullptr || collection.find("_NAMES") != std::string::npos) {
-        return;
-    }
-    /* Byte marks found in the transformed value already mask it in
-     * place; otherwise the whole value is to be masked. */
-    const std::string &value = m_variableMatchedVar.m_value;
-    const auto [first, last] = marks->equal_range(
-        utils::string::tolower(name.substr(colon + 1)));
-    const bool whole = std::any_of(first, last, [&value](const auto &m) {
-        return m.second.m_bytes.empty()
-            || value.find(m.second.m_bytes) == std::string::npos;
-    });
-    if (whole && std::find(m_sanitizeStrings.begin(),
-        m_sanitizeStrings.end(), value) == m_sanitizeStrings.end()) {
-        m_sanitizeStrings.push_back(value);
+    const std::string collection = name.substr(0, name.find(':'));
+    if (collection == "REQUEST_BODY"
+        || (marksFor(*this, collection) != nullptr
+            && collection.find("_NAMES") == std::string::npos)) {
+        m_sanitizeObservations.emplace(name, m_variableMatchedVar.m_value);
     }
 }
 
