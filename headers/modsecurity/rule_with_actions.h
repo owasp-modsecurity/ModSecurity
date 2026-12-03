@@ -109,6 +109,8 @@ class RuleWithActions : public Rule {
     RuleWithActions *m_chainedRuleParent;
 
  private:
+    void executeSanitizeActions(Transaction *trans);
+
     inline void executeTransformation(
         const actions::transformations::Transformation &a,
         std::string &value,

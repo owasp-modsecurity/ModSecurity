@@ -66,8 +66,8 @@ namespace {
 /* The action runs on every match: add each mark once. */
 void addMark(Transaction::SanitizeMarks *marks, const std::string &name,
     const Transaction::SanitizeMark &mark) {
-    const auto range = marks->equal_range(name);
-    for (auto it = range.first; it != range.second; ++it) {
+    const auto [first, last] = marks->equal_range(name);
+    for (auto it = first; it != last; ++it) {
         if (it->second.m_bytes == mark.m_bytes
             && it->second.m_keepHead == mark.m_keepHead
             && it->second.m_keepTail == mark.m_keepTail) {

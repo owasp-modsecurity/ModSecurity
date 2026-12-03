@@ -30,6 +30,7 @@
 #include <iomanip>
 #include <iostream>
 #include <set>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -1795,10 +1796,41 @@ namespace {
 const char kSanitizeMask[] = "**sanitized**";
 
 /**
+ * Calls found(p) for each start p of pat (not empty) in text, overlapping
+ * occurrences included, in increasing order. KMP: linear in text and pat.
+ */
+template <typename Found>
+void forEachOccurrence(const std::string &text, const std::string &pat,
+    Found found) {
+    std::vector<size_t> fail(pat.size(), 0);
+    for (size_t i = 1, k = 0; i < pat.size(); i++) {
+        while (k > 0 && pat[i] != pat[k]) {
+            k = fail[k - 1];
+        }
+        if (pat[i] == pat[k]) {
+            k++;
+        }
+        fail[i] = k;
+    }
+    for (size_t i = 0, k = 0; i < text.size(); i++) {
+        while (k > 0 && text[i] != pat[k]) {
+            k = fail[k - 1];
+        }
+        if (text[i] == pat[k]) {
+            k++;
+        }
+        if (k == pat.size()) {
+            found(i + 1 - k);
+            k = fail[k - 1];
+        }
+    }
+}
+
+
+/**
  * Writes every occurrence of each mark's bytes in text as the mask, keeping
  * the mark's head and tail bytes in clear; overlapping or adjacent masked
  * spans become one mask. Returns text unchanged when nothing was found.
- * Linear in text and mark size (KMP), also for overlapping occurrences.
  */
 std::string maskOccurrences(const std::string &text,
     const std::vector<Transaction::SanitizeMark> &marks) {
@@ -1806,8 +1838,7 @@ std::string maskOccurrences(const std::string &text,
     bool found = false;
 
     for (const auto &m : marks) {
-        const std::string &pat = m.m_bytes;
-        const size_t len = pat.size();
+        const size_t len = m.m_bytes.size();
         if (len == 0 || len > text.size()) {
             continue;
         }
@@ -1816,39 +1847,17 @@ std::string maskOccurrences(const std::string &text,
         const bool keep = m.m_keepHead + m.m_keepTail < len;
         const size_t from = keep ? m.m_keepHead : 0;
         const size_t to = keep ? len - m.m_keepTail : len;
-
-        std::vector<size_t> fail(len, 0);
-        for (size_t i = 1, k = 0; i < len; i++) {
-            while (k > 0 && pat[i] != pat[k]) {
-                k = fail[k - 1];
-            }
-            if (pat[i] == pat[k]) {
-                k++;
-            }
-            fail[i] = k;
-        }
-        /* Occurrences start in increasing order, so each byte is filled
-         * at most once per mark. */
+        /* Occurrences come in increasing order, so each byte is filled at
+         * most once per mark. */
         size_t filled = 0;
-        for (size_t i = 0, k = 0; i < text.size(); i++) {
-            while (k > 0 && text[i] != pat[k]) {
-                k = fail[k - 1];
+        forEachOccurrence(text, m.m_bytes, [&](size_t p) {
+            found = true;
+            const size_t start = std::max(p + from, filled);
+            if (start < p + to) {
+                std::fill(hide.begin() + start, hide.begin() + p + to, true);
+                filled = p + to;
             }
-            if (text[i] == pat[k]) {
-                k++;
-            }
-            if (k == len) {
-                const size_t p = i + 1 - len;
-                const size_t start = std::max(p + from, filled);
-                if (start < p + to) {
-                    std::fill(hide.begin() + start, hide.begin() + p + to,
-                        true);
-                    filled = p + to;
-                }
-                found = true;
-                k = fail[k - 1];
-            }
-        }
+        });
     }
     if (!found) {
         return text;
@@ -1873,6 +1882,7 @@ std::string maskOccurrences(const std::string &text,
  */
 std::string jsonEscaped(const std::string &value, bool shortEscapes,
     bool escapeSlash) {
+    static const std::string_view kHex = "0123456789abcdef";
     std::string out;
     for (const unsigned char c : value) {
         const char *s = nullptr;
@@ -1892,9 +1902,9 @@ std::string jsonEscaped(const std::string &value, bool shortEscapes,
             out += '\\';
             out += c;
         } else if (c < 0x20) {
-            char buf[8];
-            snprintf(buf, sizeof(buf), "\\u%04x", c);
-            out += buf;
+            out += "\\u00";
+            out += kHex[c >> 4];
+            out += kHex[c & 0xf];
         } else {
             out += c;
         }
@@ -1904,22 +1914,29 @@ std::string jsonEscaped(const std::string &value, bool shortEscapes,
 
 
 /**
- * Adds to secrets what a rule message can show of a whole marked value: the
- * value, its hex-escaped form, its JSON-escaped forms (a message can quote
- * a JSON body, %{REQUEST_BODY}), and the 100-byte prefix that
- * Operator::resolveMatchMessage keeps of a long value. Escapes no common
- * encoder chooses (\u0032 for '2', non-ASCII as \uXXXX) are not covered.
+ * The forms in which a rule message can show a text: as is, hex-escaped
+ * (Operator::resolveMatchMessage) and JSON-escaped (a message can quote a
+ * JSON body, %{REQUEST_BODY}). Each escapes byte by byte, so the form of a
+ * part of a text is a part of the text's form. Escapes no common encoder
+ * chooses (2 for '2', non-ASCII as \uXXXX) are not covered.
+ */
+std::vector<std::string> escapedForms(const std::string &text) {
+    return {text, utils::string::toHexIfNeeded(text),
+        jsonEscaped(text, false, false), jsonEscaped(text, true, false),
+        jsonEscaped(text, true, true)};
+}
+
+
+/**
+ * Adds to secrets each form of a whole marked value, and the 100-byte
+ * prefix that Operator::resolveMatchMessage keeps of a long one.
  */
 void addValueForms(std::vector<Transaction::SanitizeMark> *secrets,
     const std::string &value) {
     if (value.empty()) {
         return;
     }
-    std::vector<std::string> forms{value,
-        utils::string::toHexIfNeeded(value),
-        jsonEscaped(value, false, false),
-        jsonEscaped(value, true, false),
-        jsonEscaped(value, true, true)};
+    std::vector<std::string> forms = escapedForms(value);
     std::sort(forms.begin(), forms.end());
     forms.erase(std::unique(forms.begin(), forms.end()), forms.end());
     for (const std::string &form : forms) {
@@ -1931,24 +1948,45 @@ void addValueForms(std::vector<Transaction::SanitizeMark> *secrets,
 }
 
 
+/**
+ * Adds to secrets each form of a byte mark, its kept head and tail escaped
+ * the same way.
+ */
+void addMarkForms(std::vector<Transaction::SanitizeMark> *secrets,
+    const Transaction::SanitizeMark &mark) {
+    const std::string &b = mark.m_bytes;
+    const bool keep = mark.m_keepHead + mark.m_keepTail < b.size();
+    const auto bytes = escapedForms(b);
+    const auto head = escapedForms(keep ? b.substr(0, mark.m_keepHead) : "");
+    const auto tail = escapedForms(
+        keep ? b.substr(b.size() - mark.m_keepTail) : "");
+    for (size_t i = 0; i < bytes.size(); i++) {
+        if (i == 0 || bytes[i] != b) {
+            secrets->push_back({bytes[i], head[i].size(), tail[i].size()});
+        }
+    }
+}
+
+
 void addSecrets(std::vector<Transaction::SanitizeMark> *secrets,
     const Transaction::SanitizeMarks &marks,
     const AnchoredSetVariable &values) {
     for (const auto &[name, mark] : marks) {
-        const auto range = values.equal_range(name);
-        for (auto it = range.first; it != range.second; ++it) {
+        const auto [first, last] = values.equal_range(name);
+        for (auto it = first; it != last; ++it) {
             const std::string &value = it->second->getValue();
             /* A message shows the value before transformation, and only
-             * its first 100 bytes: when the matched bytes (taken after the
-             * transformation) are not in it, or the value is truncated,
-             * hide it all. */
-            if (mark.m_bytes.empty() || value.size() > 100
+             * the first 100 bytes of its hex-escaped form: when the matched
+             * bytes (taken after the transformation) are not in it, or the
+             * value is truncated, hide it all. */
+            if (mark.m_bytes.empty()
+                || utils::string::toHexIfNeeded(value).size() > 100
                 || value.find(mark.m_bytes) == std::string::npos) {
                 addValueForms(secrets, value);
             }
         }
         if (!mark.m_bytes.empty()) {
-            secrets->push_back(mark);
+            addMarkForms(secrets, mark);
         }
     }
 }
@@ -1994,8 +2032,7 @@ std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
     /* Rules matching REQUEST_URI, QUERY_STRING or REQUEST_BODY show an
      * argument still URL-encoded. */
     std::vector<std::string> encoded;
-    const size_t q = m_uri.find('?');
-    if (q != std::string::npos) {
+    if (const size_t q = m_uri.find('?'); q != std::string::npos) {
         sanitizeArgsText(m_uri.substr(q + 1), &encoded);
     }
     if (m_requestBodyType == WWWFormUrlEncoded) {
@@ -2018,13 +2055,14 @@ RuleMessage Transaction::sanitized(const RuleMessage &rm) const {
 
 std::string Transaction::sanitizeValue(const SanitizeMarks &marks,
     const std::string &name, const std::string &value) const {
-    const auto range = marks.equal_range(utils::string::tolower(name));
-    if (range.first == range.second) {
+    const auto [first, last] = marks.equal_range(
+        utils::string::tolower(name));
+    if (first == last) {
         return value;
     }
 
     std::vector<SanitizeMark> bytes;
-    for (auto it = range.first; it != range.second; ++it) {
+    for (auto it = first; it != last; ++it) {
         /* The matched bytes come from the transformed value: when those of
          * any mark are not in this one, mask all of it. */
         if (it->second.m_bytes.empty()
@@ -2061,8 +2099,7 @@ std::string Transaction::sanitizeArgsText(const std::string &text,
             end = text.size();
         }
         std::string pair = text.substr(start, end - start);
-        const size_t eq = pair.find('=');
-        if (eq != std::string::npos) {
+        if (const size_t eq = pair.find('='); eq != std::string::npos) {
             int invalid_count;
             std::string name = pair.substr(0, eq);
             const std::string raw = pair.substr(eq + 1);
@@ -2115,9 +2152,8 @@ std::string Transaction::sanitizedRequestBody() const {
      * (ADR-0033 allows this). Locate the value if that proves too coarse.
      * A marked argument with more values in ARGS than in ARGS_GET came
      * from the body. */
-    for (const auto &mark : m_sanitizeArgs) {
-        if (m_variableArgs.count(mark.first)
-            > m_variableArgsGet.count(mark.first)) {
+    for ([[maybe_unused]] const auto &[name, mark] : m_sanitizeArgs) {
+        if (m_variableArgs.count(name) > m_variableArgsGet.count(name)) {
             return kSanitizeMask;
         }
     }
