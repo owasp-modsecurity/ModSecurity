@@ -1143,7 +1143,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "sanitize: a JSON-escaped value quoted from the body is masked in messages",
+    "title": "sanitize: a JSON body quoted in a message is masked whole, like in the audit log",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -1177,7 +1177,7 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "^(?![\\s\\S]*hunt\\\\\\\\\"er)[\\s\\S]*body \\{\"pw\":\"\\*\\*sanitized\\*\\*\"\\}"
+      "error_log": "^(?![\\s\\S]*hunt\\\\\\\\\"er)[\\s\\S]*body \\*\\*sanitized\\*\\*"
     },
     "rules": [
       "SecRuleEngine On",
@@ -1346,7 +1346,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "sanitize: a value quoted from a JSON body with short escapes is masked in messages",
+    "title": "sanitize: a JSON body with short escapes quoted in a message is masked whole",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -1380,7 +1380,7 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "^(?![\\s\\S]*nter)[\\s\\S]*body \\{\"pw\":\"\\*\\*sanitized\\*\\*\"\\}"
+      "error_log": "^(?![\\s\\S]*nter)[\\s\\S]*body \\*\\*sanitized\\*\\*"
     },
     "rules": [
       "SecRuleEngine On",
@@ -1443,6 +1443,109 @@
       "SecAuditLogStorageDir /tmp/test",
       "SecAuditLogFileMode 0666",
       "SecRule ARGS:pw \"@rx (?s)^.+$\" \"id:6367,phase:1,pass,log,sanitizeMatchedBytes:1/1\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a JSON body that escapes every character of the value is masked whole in messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "33"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"pw\":\"\\u0068\\u0075\\u006e\\u0074\"}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*u0068)[\\s\\S]*body \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_30.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule REQUEST_HEADERS:Content-Type \"@contains json\" \"id:6368,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule ARGS:json.pw \"@rx .\" \"id:6369,phase:2,pass,nolog,sanitizeArg:json.pw\"",
+      "SecRule REQUEST_BODY \"@rx .\" \"id:6370,phase:2,pass,log,msg:'body %{REQUEST_BODY}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a value transformed by the marking rule or a later rule is masked in messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?pw=Hunter2Pass",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*(?i:hunter2pass))[\\s\\S]*secret \\*\\*sanitized\\*\\*[\\s\\S]*again \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_31.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule ARGS:pw \"@rx .\" \"id:6371,phase:1,pass,log,t:lowercase,sanitizeArg:pw,msg:'secret %{MATCHED_VAR}'\"",
+      "SecRule ARGS:pw \"@rx .\" \"id:6372,phase:1,pass,log,t:uppercase,msg:'again %{MATCHED_VAR}'\""
     ]
   }
 ]

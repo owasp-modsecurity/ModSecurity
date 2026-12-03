@@ -2041,7 +2041,65 @@ std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
     for (const auto &e : encoded) {
         addValueForms(&secrets, e);
     }
+
+    /* A body whose marked argument can't be located is masked whole, as in
+     * the audit log: a message quoting it (%{REQUEST_BODY}) or a match
+     * message on it (its first 100 bytes, hex-escaped) shows the value in
+     * whatever escaping the client chose. */
+    if (sanitizedRequestBody() == kSanitizeMask) {
+        const std::string body = m_requestBody.str();
+        secrets.push_back({body, 0, 0});
+        secrets.push_back({utils::string::toHexIfNeeded(
+            body.substr(0, 100)).substr(0, 100), 0, 0});
+    }
     return secrets;
+}
+
+
+Transaction::SanitizeMarks *Transaction::sanitizeMarksFor(
+    const std::string &collection) {
+    if (collection == "ARGS" || collection == "ARGS_GET"
+        || collection == "ARGS_POST" || collection == "ARGS_NAMES") {
+        return &m_sanitizeArgs;
+    }
+    if (collection == "REQUEST_HEADERS"
+        || collection == "REQUEST_HEADERS_NAMES") {
+        return &m_sanitizeRequestHeaders;
+    }
+    if (collection == "RESPONSE_HEADERS"
+        || collection == "RESPONSE_HEADERS_NAMES") {
+        return &m_sanitizeResponseHeaders;
+    }
+    return nullptr;
+}
+
+
+void Transaction::recordSanitizedMatch() {
+    /* MATCHED_VAR_NAME is "<COLLECTION>:<key>"; a _NAMES match holds the
+     * name, not the marked value. */
+    const std::string &name = m_variableMatchedVarName.m_value;
+    const size_t colon = name.find(':');
+    if (colon == std::string::npos) {
+        return;
+    }
+    const std::string collection = name.substr(0, colon);
+    const SanitizeMarks *marks = sanitizeMarksFor(collection);
+    if (marks == nullptr || collection.find("_NAMES") != std::string::npos) {
+        return;
+    }
+    /* Byte marks found in the transformed value already mask it in
+     * place; otherwise the whole value is to be masked. */
+    const std::string &value = m_variableMatchedVar.m_value;
+    const auto [first, last] = marks->equal_range(
+        utils::string::tolower(name.substr(colon + 1)));
+    const bool whole = std::any_of(first, last, [&value](const auto &m) {
+        return m.second.m_bytes.empty()
+            || value.find(m.second.m_bytes) == std::string::npos;
+    });
+    if (whole && std::find(m_sanitizeStrings.begin(),
+        m_sanitizeStrings.end(), value) == m_sanitizeStrings.end()) {
+        m_sanitizeStrings.push_back(value);
+    }
 }
 
 
