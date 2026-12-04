@@ -384,6 +384,14 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
         msr->stream_output_length = 0;
     }
 
+    /* The transaction pool is going away, but msr itself is allocated
+     * from r->pool and can still be found (e.g. by hook_error_log) while
+     * the cleanups of r->pool run. Code that can run at that point must
+     * check msr->mp before using it. This cleanup is registered first,
+     * so it runs last: keep this the last statement.
+     */
+    msr->mp = NULL;
+
     return APR_SUCCESS;
 }
 
