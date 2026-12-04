@@ -1,5 +1,13 @@
 ### Tests for the hash engine (SecHashEngine and friends)
 
+# Some cases below write pages into htdocs in prerun. They are removed when the
+# harness exits, whatever the outcome: an END block inside do { ...; () },
+# which adds no element to the list of tests.
+do {
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html)); }
+	();
+},
+
 # A response over the limit whose links were hashed and that is then
 # denied in phase 4: the output filter must not free the HTML tree twice.
 {

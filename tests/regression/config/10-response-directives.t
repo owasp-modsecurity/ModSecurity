@@ -1,5 +1,13 @@
 ### Tests for directives altering how a response is handled
 
+# Some cases below write pages into htdocs in prerun. They are removed when the
+# harness exits, whatever the outcome: an END block inside do { ...; () },
+# which adds no element to the list of tests.
+do {
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(24k.txt)); }
+	();
+},
+
 # SecResponseBodyMimeTypesClear
 {
 	type => "config",
