@@ -175,10 +175,46 @@
 	input => "/app/config/parameters.yml",
 	ret => 1,
 },
+### Control: without the a1 and p1 phrases this matched before the fix too
 {
 	type => "op",
 	name => "pm",
 	param => "/app/config/parameters.php /config/parameters.yml",
 	input => "/app/config/parameters.yml",
+	ret => 1,
+},
+
+### Bytes >= 0x80 reached through a repaired fail link
+{
+	type => "op",
+	name => "pm",
+	param => "\xe1\xe1\xe2x \xe2",
+	input => "\xe1\xe1\xe2",
+	ret => 1,
+},
+
+### Input in another case than the listed phrases
+{
+	type => "op",
+	name => "pm",
+	param => "aabx b",
+	input => "AAB",
+	ret => 1,
+},
+
+### Phrase found only through the o_match inherited from the fail node
+### (these pass without the fix too; they fail if o_match is not inherited)
+{
+	type => "op",
+	name => "pm",
+	param => "abcd bcx c",
+	input => "abcy",
+	ret => 1,
+},
+{
+	type => "op",
+	name => "pm",
+	param => "abcde bcdx cdy d",
+	input => "abcdz",
 	ret => 1,
 },

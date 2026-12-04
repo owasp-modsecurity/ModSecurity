@@ -179,3 +179,21 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=abcdz",
 	),
 },
+
+{
+	type => "rule",
+	comment => "pm matched phrase: TX:0 holds the listed spelling, not the input's",
+	conf => qq(
+		SecRuleEngine On
+		SecRule ARGS:x "\@pm aabx b" "id:500610,phase:2,deny,status:403,capture,logdata:'tx0=%{TX.0}'"
+	),
+	match_log => {
+		error => [ qr/Matched phrase "b" at ARGS:x\..*\[data "tx0=b"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=AAB",
+	),
+},

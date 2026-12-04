@@ -52,6 +52,7 @@
 	input => "Mozilla/5.0 (compatible; ant-html)",
 	ret => 1,
 },
+### Controls: these also pass without the fix
 {
 	type => "op",
 	name => "pmFromFile",
