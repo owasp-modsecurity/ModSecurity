@@ -8,8 +8,9 @@ do {
 	();
 },
 
-# A response over the limit whose links were hashed and that is then
-# denied in phase 4: the output filter must not free the HTML tree twice.
+# A response over the limit, with the hash engine on, that is then denied in
+# phase 4: the HTML tree must not be freed twice (the hash engine used to run
+# on the partial body; it no longer does, the case stays as a regression test).
 {
 	type => "config",
 	comment => "SecHashEngine (phase 4 deny of a partial response)",
@@ -102,6 +103,9 @@ do {
 # RESPONSE_BODY becomes empty and STREAM_OUTPUT_BODY keeps the hashed length of
 # the inspected part over a new, uninitialised buffer of the limit's size (a
 # heap over-read; AddressSanitizer reports it, a normal build sees garbage).
+# The hash engine is not run on the partial body (it is sent unchanged, so the
+# hashed copy and the Content-Length it would set are of no use): no html tree
+# is built for the front request at all, at the partial branch or at the end.
 {
 	type => "config",
 	comment => "SecHashEngine (proxy action, partial response, phase 5 bodies)",
@@ -134,12 +138,10 @@ do {
 		return 0;
 	},
 	match_log => {
-		# the links of the proxied response were hashed
-		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
-		# and the body was not flattened a second time
-		-debug => [ qr/\[\/hash-proxy\.html\]\[4\] init_response_body_html_parser: skipping html_tree generation for zero length/, 1 ],
+		# the hash engine does not run on the partial body, which is sent as it is
+		-debug => [ qr/\[\/hash-proxy\.html\]\[4\] (?:Hash completed in|init_response_body_html_parser)/, 1 ],
 		# in the front request (the backend request runs the rule too), RESPONSE_BODY
-		# is the inspected part (not empty) and STREAM_OUTPUT_BODY its hashed copy
+		# is the inspected part (not empty) and STREAM_OUTPUT_BODY a plain copy of it
 		error => [ qr/\[id "500405"\].*\[uri "\/hash-proxy\.html"\]/, 1 ],
 		-error => [ qr/exit signal|double free/, 1 ],
 	},
@@ -152,8 +154,9 @@ do {
 },
 
 # A larger page fetched through a proxy action arrives in several brigades:
-# the Content-Length the hash engine computes for the inspected part must not
-# be sent with the unchanged, complete body.
+# the unchanged, complete body is sent with its own Content-Length, not with
+# one for a hashed copy of the inspected part (the hash engine is not run on a
+# partial body).
 {
 	type => "config",
 	comment => "SecHashEngine (proxy action, partial response, Content-Length)",
@@ -184,8 +187,8 @@ do {
 		return 0;
 	},
 	match_log => {
-		# the links of the proxied response were hashed
-		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
+		# the hash engine does not run on the partial body
+		-debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
 		error => [ qr/Access denied using proxy to \(phase 1\)/, 1 ],
 		-error => [ qr/exit signal|double free/, 1 ],
 	},
@@ -200,8 +203,8 @@ do {
 
 # The same page fetched through a proxy action with content to prepend: the
 # prepend removes Content-Length, the response arrives in several brigades,
-# and the hashed length of the inspected part must not be sent with the
-# complete body.
+# and no Content-Length for a hashed copy of the inspected part is sent with
+# the complete body.
 {
 	type => "config",
 	comment => "SecHashEngine (proxy action, partial response without Content-Length)",
@@ -232,8 +235,8 @@ do {
 		return 0;
 	},
 	match_log => {
-		# the links of the proxied response were hashed
-		debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
+		# the hash engine does not run on the partial body
+		-debug => [ qr/\[\/hash-proxy\.html\]\[4\] Hash completed in/, 1 ],
 		error => [ qr/Access denied using proxy to \(phase 1\)/, 1 ],
 		-error => [ qr/exit signal|double free/, 1 ],
 	},
@@ -243,5 +246,45 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-proxy.html",
+	),
+},
+
+# A response under the limit is buffered whole: the hash engine runs on it and
+# the hashed body is sent (the partial cases above must not take this path).
+{
+	type => "config",
+	comment => "SecHashEngine (response under the limit is hashed)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecResponseBodyLimitAction ProcessPartial
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n"
+			. "<a href=\"/absolute.php?id=1\">absolute</a>\n"
+			. "<a href=\"relative.php?id=2\">relative</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="[^"]*absolute\.php\?id=1[^"]*crypt=[^"]+".*href="[^"]*relative\.php\?id=2[^"]*crypt=[^"]+"/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",
 	),
 },

@@ -617,9 +617,12 @@ static void prepend_content_to_of_brigade(modsec_rec *msr, ap_filter_t *f) {
 }
 
 /**
- *
+ * Flattens the response body read so far into resbody_data and, with
+ * SecStreamOutBodyInspection, into stream_output_data. A partial body (over
+ * SecResponseBodyLimit with ProcessPartial) is sent as it is, so the hash
+ * engine is not run on it: STREAM_OUTPUT_BODY gets a plain copy.
  */
-static int flatten_response_body(modsec_rec *msr) {
+static int flatten_response_body(modsec_rec *msr, int partial) {
     apr_status_t rc;
 
     msr->resbody_status = RESBODY_STATUS_READ_BRIGADE;
@@ -646,7 +649,8 @@ static int flatten_response_body(modsec_rec *msr) {
     msr->resbody_data[msr->resbody_length] = '\0';
     msr->resbody_status = RESBODY_STATUS_READ;
 
-    if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_DISABLED)  {
+    if (msr->txcfg->stream_outbody_inspection
+            && (msr->txcfg->hash_is_enabled == HASH_DISABLED || partial))  {
 
         msr->stream_output_length = msr->resbody_length;
 
@@ -932,7 +936,6 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
      */
     if ((msr->of_skipping == 0)&&(msr->of_partial == 0)) {
         apr_bucket_brigade *bb_unread = NULL;
-        const char *content_length = NULL;
 
         /* Over the limit: keep only what we have read; the unread
          * rest is not inspected and goes out with the partial body.
@@ -955,15 +958,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                 msr->stream_output_data = (char *)malloc(msr->resbody_length+1);
             }
 
-            /* The hash engine sets Content-Length for the rewritten
-             * body, but a partial body is sent as it is: keep the
-             * header the response had.
-             */
-            if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED) {
-                content_length = apr_table_get(r->headers_out, "Content-Length");
-            }
-
-            if (flatten_response_body(msr) < 0) {
+            if (flatten_response_body(msr, 1) < 0) {
                 if (msr->txcfg->stream_outbody_inspection)  {
                     if(msr->stream_output_data != NULL) {
                         free(msr->stream_output_data);
@@ -975,14 +970,6 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                 msr->of_status = OF_STATUS_COMPLETE;
                 apr_brigade_cleanup(bb_unread);
                 return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
-            }
-
-            if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED) {
-                if (content_length != NULL) {
-                    apr_table_set(r->headers_out, "Content-Length", content_length);
-                } else {
-                    apr_table_unset(r->headers_out, "Content-Length");
-                }
             }
 
             /* Process phase RESPONSE_BODY */
@@ -1071,7 +1058,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
             msr->stream_output_data = (char *)malloc(msr->resbody_length+1);
         }
 
-        if (flatten_response_body(msr) < 0) {
+        if (flatten_response_body(msr, 0) < 0) {
             if (msr->txcfg->stream_outbody_inspection)  {
                 if(msr->stream_output_data != NULL) {
                     free(msr->stream_output_data);
