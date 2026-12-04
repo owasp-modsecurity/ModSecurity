@@ -114,6 +114,7 @@ TESTS+=test/test-cases/regression/sec_component_signature.json
 TESTS+=test/test-cases/regression/secmarker.json
 TESTS+=test/test-cases/regression/secruleengine.json
 TESTS+=test/test-cases/regression/transformation-none.json
+TESTS+=test/test-cases/regression/transformation-normalise-path.json
 TESTS+=test/test-cases/regression/transformations.json
 TESTS+=test/test-cases/regression/variable-ARGS_COMBINED_SIZE.json
 TESTS+=test/test-cases/regression/variable-ARGS_GET.json
