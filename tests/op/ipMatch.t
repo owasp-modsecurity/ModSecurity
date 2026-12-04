@@ -25391,3 +25391,32 @@
    input => "a:b:c:d:e:f:0::",
    ret => 1,
 },
+# a value that is not an IP address is not in the list (it was an error)
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "unknown",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "10.10.10.10, 9.9.9.9",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "::1",
+   input => "::zz",
+   ret => 0,
+},

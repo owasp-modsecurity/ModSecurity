@@ -157,9 +157,8 @@ static int msre_op_ipmatch_param_init(msre_rule *rule, char **error_msg) {
 * \param var Pointer to variable structure
 * \param error_msg Pointer to error msg
 *
-* \retval -1 On Failure
 * \retval 1 On Match
-* \retval 0 On No Match
+* \retval 0 On No Match (also for a value that is not an IP address)
 */
 static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *var, char **error_msg) {
     assert(msr != NULL);
@@ -177,13 +176,33 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
 
     rtree = rule->ip_op;
 
+    /* A value that is not an IP address is not in the list: it is a non-match,
+     * not an operator error. An error would abandon the rule, so its later
+     * targets would not be checked and a negated rule would not fire, for any
+     * value a client can put into a target (X-Forwarded-For: unknown).
+     *
+     * A value with a NUL byte is never an address either, but a backend that
+     * reads it as a C string sees the address before the NUL. So the rule
+     * fires whatever the list holds: a deny-list (@ipMatch) still denies
+     * "10.0.0.1%00x", and an allow-list (!@ipMatch) does not let it through.
+     */
+    if (memchr(var->value, '\0', var->value_len) != NULL) {
+        msr_log(msr, 1, "IPmatch: bad IP specification at %s (NUL byte), not an address.",
+            var->name);
+        if (rule->op_negated) return 0;
+        *error_msg = apr_psprintf(msr->mp, "IPmatch: value with a NUL byte at %s, not an address.",
+            var->name);
+        return 1;
+    }
+
     res = tree_contains_ip(msr->mp, rtree, var->value, NULL, error_msg);
 
     if (res < 0) {
         msr_log(msr, 1, "%s", *error_msg);
         *error_msg = NULL;
+        return 0;
     }
-    
+
     if (res > 0) {
         *error_msg = apr_psprintf(msr->mp, "IPmatch: \"%s\" matched at %s.", var->value, var->name);
     }
@@ -285,9 +304,8 @@ static int msre_op_ipmatchFromFile_param_init(msre_rule *rule, char **error_msg)
 * \param var Pointer to variable structure
 * \param error_msg Pointer to error msg
 *
-* \retval -1 On Failure
 * \retval 1 On Match
-* \retval 0 On No Match
+* \retval 0 On No Match (also for a value that is not an IP address)
 */
 static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
     msre_var *var, char **error_msg) {
@@ -315,11 +333,25 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
             rtree->ipv4_tree->count, rtree->ipv6_tree->count);
     }
 
+    /* As in @ipMatch: a value with a NUL byte fires the rule, a value that
+     * is not an address is a non-match; both are logged at level 1. */
+    if (memchr(var->value, '\0', var->value_len) != NULL) {
+        msr_log(msr, 1, "IPmatchFromFile: bad IP specification at %s (NUL byte), not an address.",
+            var->name);
+        if (rule->op_negated) return 0;
+        *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: value with a NUL byte at %s, not an address.",
+            var->name);
+        return 1;
+    }
+
     res = tree_contains_ip(msr->mp, rtree, var->value, msr,
         error_msg);
 
-    if (res < 0)
-        msr_log(msr, 9, "%s", *error_msg);
+    if (res < 0) {
+        msr_log(msr, 1, "%s", *error_msg);
+        *error_msg = NULL;
+        return 0;
+    }
 
     if (res > 0)
         *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: \"%s\" matched at " \
