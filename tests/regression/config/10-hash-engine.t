@@ -288,3 +288,48 @@ do {
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",
 	),
 },
+
+# The hash engine on, but no SecHashMethod* for the page: the links are parsed
+# and none is hashed. The HTML tree used to be left allocated (one per such
+# response, until the process ended); it is now freed when the transaction
+# ends. The harness cannot see the leak, but the case runs the new free and
+# would catch it freeing the tree twice.
+{
+	type => "config",
+	comment => "SecHashEngine (no hash method for the page)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		<Files hash-links.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-links.html") or return 1;
+		print $fh "<html><head><title>links</title></head><body>\n"
+			. "<a href=\"/absolute.php?id=1\">absolute</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		# the tree is built, no link is hashed
+		debug => [ qr/Successfully html parser generated\./, 1 ],
+		-debug => [ qr/Hash completed/, 1 ],
+		-error => [ qr/exit signal|double free/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<a href="\/absolute\.php\?id=1">absolute<\/a>/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",
+	),
+},
