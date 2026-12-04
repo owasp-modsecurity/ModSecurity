@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html)); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html)); }
 	();
 },
 
@@ -331,5 +331,147 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-links.html",
+	),
+},
+
+# The rewritten page is serialised through a libxml2 output buffer with an
+# encoder; it must be flushed and taken whole. Without that, libxml2 2.9 sent
+# only the unconverted end of a page over about 4 KB (an attacker could choose
+# where it started), and newer libxml2 (2.15.4 checked) sent it without its end.
+# A page well over 4 KB: the start (title, first link) and the end (last
+# link, </html>) are both there and both links are hashed.
+{
+	type => "config",
+	comment => "SecHashEngine (large page sent whole)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-large.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-large.html") or return 1;
+		print $fh "<html><head><title>large</title></head><body>\n";
+		print $fh "<a href=\"/page.php?id=$_\">link $_</a>\n" for (0 .. 299);
+		print $fh "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<title>large<\/title>.*href="[^"]*page\.php\?id=0&[^"]*crypt=[^"]+".*href="[^"]*page\.php\?id=299&[^"]*crypt=[^"]+">link 299<\/a>.*<\/html>\s*$/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-large.html",
+	),
+},
+
+# A page in ISO-8859-1 (declared in a meta tag): the output keeps the
+# encoding (one byte 0xE9, not UTF-8) and is sent whole.
+{
+	type => "config",
+	comment => "SecHashEngine (ISO-8859-1 page sent whole)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-latin1.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-latin1.html") or return 1;
+		print $fh "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=ISO-8859-1\">"
+			. "<title>latin1</title></head><body>\n"
+			. "<p>caf\xE9</p>\n"
+			. "<a href=\"/absolute.php?id=1\">absolute</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<title>latin1<\/title>.*caf\xE9<.*href="[^"]*absolute\.php\?id=1[^"]*crypt=[^"]+".*<\/html>\s*$/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-latin1.html",
+	),
+},
+
+# Phase 4 rules on STREAM_OUTPUT_BODY see the whole rewritten page (content
+# injection off: the client gets the original page). They used to see only
+# the end of it with libxml2 2.9, and miss its end with newer libxml2.
+{
+	type => "config",
+	comment => "SecHashEngine (STREAM_OUTPUT_BODY rule, text at the start of a large page)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule STREAM_OUTPUT_BODY "\@contains error in your SQL syntax" "id:500406,phase:4,deny,status:403"
+		<Files hash-err-start.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-err-start.html") or return 1;
+		print $fh "<html><head><title>err</title></head><body>\n" . "<p>error in your SQL syntax</p>\n" . "<a href=\"/page.php?id=1\">link</a>\n"
+			. join("", map { "<p>Paragraph $_ of a page that is long enough</p>\n" } (1 .. 120))
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-err-start.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (STREAM_OUTPUT_BODY rule, text at the end of a large page)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecRule STREAM_OUTPUT_BODY "\@contains error in your SQL syntax" "id:500407,phase:4,deny,status:403"
+		<Files hash-err-end.html>
+			ForceType text/html
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">", "$ENV{HTDOCS}/hash-err-end.html") or return 1;
+		print $fh "<html><head><title>err</title></head><body>\n" . "<a href=\"/page.php?id=1\">link</a>\n"
+			. join("", map { "<p>Paragraph $_ of a page that is long enough</p>\n" } (1 .. 120)) . "<p>error in your SQL syntax</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-err-end.html",
 	),
 },

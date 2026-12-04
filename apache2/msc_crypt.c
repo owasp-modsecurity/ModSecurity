@@ -1126,12 +1126,23 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     }
 
     htmlDocContentDumpFormatOutput(output_buf, msr->crypto_html_tree, NULL, 0);
-    // Not necessary in 2.9.4+
-    //xmlOutputBufferFlush(output_buf);
+
+    /* With an encoder, libxml2 converts the output from "buffer" into "conv"
+     * in chunks and keeps the last, unconverted part in "buffer". Flush to
+     * convert the rest, then take the whole document from "conv" (from
+     * "buffer" when there is no encoder). A failed flush leaves only part of
+     * the document: send the original response instead. */
+    if (xmlOutputBufferFlush(output_buf) < 0 || output_buf->error != 0) {
+        msr_log(msr, 4, "inject_hashed_response_body: Unable to serialise the html tree.");
+        goto cleanup;
+    }
 
 #ifdef  LIBXML2_NEW_BUFFER
 
-    if (output_buf->conv == NULL || (output_buf->conv && xmlOutputBufferGetSize(output_buf) == 0)) {
+    /* xmlOutputBufferGetSize()/GetContent() cannot be used to read "conv":
+     * libxml2 2.9 returns "buffer" there (empty after the flush), newer
+     * versions return "conv". */
+    if (output_buf->encoder == NULL) {
 
         if(output_buf->buffer == NULL || xmlOutputBufferGetSize(output_buf) == 0)  {
             msr->of_stream_changed = 0;
@@ -1160,7 +1171,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
 
     } else {
 
-        if(output_buf->conv == NULL || xmlOutputBufferGetSize(output_buf) == 0)  {
+        if(output_buf->conv == NULL || xmlBufUse(output_buf->conv) == 0)  {
             msr->of_stream_changed = 0;
             msr_log(msr, 4, "inject_hashed_response_body: Conv is null.");
             goto cleanup;
@@ -1171,7 +1182,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
             msr->stream_output_data =  NULL;
         }
 
-        msr->stream_output_length = xmlOutputBufferGetSize(output_buf);
+        msr->stream_output_length = xmlBufUse(output_buf->conv);
         msr->stream_output_data = (char *)malloc(msr->stream_output_length+1);
 
         if (msr->stream_output_data == NULL) {
@@ -1179,11 +1190,11 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
             goto cleanup;
         }
 
-        memcpy(msr->stream_output_data, xmlOutputBufferGetContent(output_buf), msr->stream_output_length);
+        memcpy(msr->stream_output_data, xmlBufContent(output_buf->conv), msr->stream_output_length);
         msr->stream_output_data[msr->stream_output_length] = '\0';
 
         if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4, "inject_hashed_response_body: Copying XML tree from CONV to stream buffer [%zu] bytes.", xmlOutputBufferGetSize(output_buf));
+            msr_log(msr, 4, "inject_hashed_response_body: Copying XML tree from CONV to stream buffer [%zu] bytes.", msr->stream_output_length);
 
     }
 
