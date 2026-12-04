@@ -240,6 +240,455 @@ char *hmac(modsec_rec *msr, const char *key, int key_len,
 }
 
 
+/* The hash engine rewrites a page only in an encoding where what libxml2
+ * writes means the same to a browser as the original page: UTF-8 (lossless),
+ * ISO-8859-1/windows-1252 (one byte per character, nothing in the ASCII
+ * range changes) or, for a body that is plain ASCII, ASCII with character
+ * references for everything else (read the same way in any charset a
+ * browser can apply to an ASCII page). Any other page is sent unchanged:
+ * re-encoding through libxml2 and iconv changes bytes in the ASCII range
+ * for charsets such as Shift_JIS, GBK or Big5 (a trail byte 0x5C, or the
+ * yen sign written as 0x5C), which can end a script string. */
+#define HTML_CS_NONE    0
+#define HTML_CS_UTF8    1
+#define HTML_CS_LATIN1  2
+#define HTML_CS_UTF16   3
+#define HTML_CS_OTHER   4
+
+/* WHATWG Encoding labels of UTF-8, UTF-16 and windows-1252. */
+static const char *const html_labels_utf8[] = {
+    "unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "utf-8", "utf8",
+    "x-unicode20utf8", NULL
+};
+static const char *const html_labels_utf16[] = {
+    "csunicode", "iso-10646-ucs-2", "ucs-2", "unicode", "unicodefeff",
+    "utf-16", "utf-16le", "unicodefffe", "utf-16be", NULL
+};
+static const char *const html_labels_latin1[] = {
+    "ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819",
+    "iso-8859-1", "iso-ir-100", "iso8859-1", "iso88591", "iso_8859-1",
+    "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252", "x-cp1252",
+    NULL
+};
+
+static int html_label_in(const char *label, const char *const *list) {
+    int i;
+
+    for (i = 0; list[i] != NULL; i++) {
+        if (strcasecmp(label, list[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+/**
+ * \brief Classify a charset label
+ *
+ * \param label Label, without surrounding spaces or quotes
+ *
+ * \retval HTML_CS_UTF8, HTML_CS_UTF16, HTML_CS_LATIN1 or HTML_CS_OTHER
+ */
+static int html_label_class(const char *label) {
+    if (html_label_in(label, html_labels_utf8)) return HTML_CS_UTF8;
+    if (html_label_in(label, html_labels_utf16)) return HTML_CS_UTF16;
+    if (html_label_in(label, html_labels_latin1)) return HTML_CS_LATIN1;
+    return HTML_CS_OTHER;
+}
+
+static int html_is_space(int c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+}
+
+/**
+ * \brief Extract the charset from a Content-Type value, as a browser does
+ *        (WHATWG HTML, "extracting a character encoding from a meta element")
+ *
+ * \param mp Memory pool
+ * \param s Content-Type value
+ *
+ * \retval The label, NULL if there is none
+ */
+static char *html_extract_charset(apr_pool_t *mp, const char *s) {
+    const char *p = s;
+    const char *start;
+
+    for (;;) {
+        p = m_strcasestr(p, "charset");
+        if (p == NULL) return NULL;
+        p += 7;
+        while (html_is_space((unsigned char)*p)) p++;
+        if (*p != '=') continue;
+        p++;
+        while (html_is_space((unsigned char)*p)) p++;
+        if (*p == '"' || *p == '\'') {
+            char q = *p++;
+            const char *end = strchr(p, q);
+
+            if (end == NULL) return NULL;
+            return apr_pstrndup(mp, p, end - p);
+        }
+        if (*p == '\0') return NULL;
+        start = p;
+        while (*p != '\0' && !html_is_space((unsigned char)*p) && *p != ';') p++;
+        return apr_pstrndup(mp, start, p - start);
+    }
+}
+
+static char *html_trim(apr_pool_t *mp, const char *s) {
+    const char *end;
+
+    while (html_is_space((unsigned char)*s)) s++;
+    end = s + strlen(s);
+    while (end > s && html_is_space((unsigned char)end[-1])) end--;
+    return apr_pstrndup(mp, s, end - s);
+}
+
+/**
+ * \brief Find the charset the page declares in its meta elements
+ *
+ * Conservative: if two declarations differ, or the browser's prescan of
+ * the first 1024 bytes (see html_prescan_agrees()) does not find exactly
+ * that label, the result is ambiguous.
+ *
+ * \param msr ModSecurity transaction resource
+ * \param node Node to search from, in document order
+ * \param label Set to the declared label
+ *
+ * \retval 1 Found, 0 none, -1 ambiguous
+ */
+static int html_declared_charset_walk(modsec_rec *msr, xmlNodePtr node, char **label) {
+    int rc;
+
+    for (; node != NULL; node = node->next) {
+        if (node->type != XML_ELEMENT_NODE) continue;
+        if (node->name != NULL && xmlStrcasecmp(node->name, BAD_CAST "meta") == 0) {
+            xmlChar *value = xmlGetProp(node, BAD_CAST "charset");
+            char *found = NULL;
+
+            if (value != NULL) {
+                found = html_trim(msr->mp, (const char *)value);
+                xmlFree(value);
+            } else {
+                xmlChar *equiv = xmlGetProp(node, BAD_CAST "http-equiv");
+
+                if (equiv != NULL) {
+                    if (strcasecmp((const char *)equiv, "content-type") == 0) {
+                        xmlChar *content = xmlGetProp(node, BAD_CAST "content");
+
+                        if (content != NULL) {
+                            found = html_extract_charset(msr->mp, (const char *)content);
+                            if (found != NULL) found = html_trim(msr->mp, found);
+                            xmlFree(content);
+                        }
+                    }
+                    xmlFree(equiv);
+                }
+            }
+            if (found != NULL) {
+                if (*found == '\0') return -1;
+                if (*label == NULL) {
+                    *label = found;
+                } else if (strcasecmp(*label, found) != 0) {
+                    return -1;
+                }
+            }
+        }
+        if (node->children != NULL) {
+            rc = html_declared_charset_walk(msr, node->children, label);
+            if (rc < 0) return rc;
+        }
+    }
+    return *label != NULL ? 1 : 0;
+}
+
+static int html_prescan_space(unsigned char c) {
+    return c == 0x09 || c == 0x0A || c == 0x0C || c == 0x0D || c == 0x20;
+}
+
+static int html_prescan_alpha(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/**
+ * \brief Read one attribute of a tag, as the WHATWG prescan does
+ *
+ * \retval 1 An attribute (name and value lowercased into the pool)
+ * \retval 0 End of the tag
+ * \retval -1 End of the data
+ */
+static int html_prescan_attr(apr_pool_t *mp, const unsigned char *b, apr_size_t n,
+        apr_size_t *pos, char **name, char **value) {
+    apr_size_t i = *pos;
+    apr_size_t ns, nl = 0, vs = 0, vl = 0;
+    unsigned char quote = 0;
+
+    while (i < n && (html_prescan_space(b[i]) || b[i] == '/')) i++;
+    if (i >= n) return -1;
+    if (b[i] == '>') { *pos = i + 1; return 0; }
+
+    ns = i;
+    for (;;) {
+        if (i >= n) return -1;
+        if (b[i] == '=' && nl > 0) { i++; goto value; }
+        if (html_prescan_space(b[i])) break;
+        if (b[i] == '/' || b[i] == '>') goto done;
+        i++; nl++;
+    }
+    while (i < n && html_prescan_space(b[i])) i++;
+    if (i >= n) return -1;
+    if (b[i] != '=') goto done;
+    i++;
+value:
+    while (i < n && html_prescan_space(b[i])) i++;
+    if (i >= n) return -1;
+    if (b[i] == '"' || b[i] == '\'') {
+        quote = b[i++];
+        vs = i;
+        while (i < n && b[i] != quote) i++;
+        if (i >= n) return -1;
+        vl = i - vs;
+        i++;
+        goto done;
+    }
+    if (b[i] == '>') goto done;
+    vs = i;
+    while (i < n && !html_prescan_space(b[i]) && b[i] != '>') i++;
+    if (i >= n) return -1;
+    vl = i - vs;
+done:
+    *pos = i;
+    {
+        char *p;
+        *name = apr_pstrndup(mp, (const char *)b + ns, nl);
+        *value = apr_pstrndup(mp, (const char *)b + vs, vl);
+        for (p = *name; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 0x20;
+        for (p = *value; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 0x20;
+    }
+    return 1;
+}
+
+/**
+ * \brief Check that a browser's prescan finds the charset label
+ *
+ * Runs the WHATWG "prescan a byte stream to determine its encoding" over
+ * the first 1024 bytes: comments are skipped, other tags' attributes are
+ * read, and a "<meta" counts wherever it is (also in a script).
+ *
+ * \param mp Memory pool
+ * \param data Page
+ * \param len Page length
+ * \param expect The label the page is parsed with
+ *
+ * \retval 1 At least one meta declaration there, and all name the label
+ * \retval 0 Otherwise
+ */
+static int html_prescan_agrees(apr_pool_t *mp, const char *data, apr_size_t len,
+        const char *expect) {
+    const unsigned char *b = (const unsigned char *)data;
+    apr_size_t n = len < 1024 ? len : 1024;
+    apr_size_t pos = 0;
+    int found = 0;
+
+    while (pos < n) {
+        if (n - pos >= 4 && memcmp(b + pos, "<!--", 4) == 0) {
+            apr_size_t i = pos + 2;
+            while (i + 2 < n && memcmp(b + i, "-->", 3) != 0) i++;
+            if (i + 2 >= n) break;
+            pos = i + 3;
+        } else if (n - pos >= 6 && strncasecmp((const char *)b + pos, "<meta", 5) == 0
+                && (html_prescan_space(b[pos + 5]) || b[pos + 5] == '/')) {
+            char *name, *value, *charset = NULL;
+            int got_pragma = 0, need_pragma = -1, seen_he = 0, seen_ct = 0, seen_cs = 0, rc;
+
+            pos += 6;
+            while ((rc = html_prescan_attr(mp, b, n, &pos, &name, &value)) == 1) {
+                if (strcmp(name, "http-equiv") == 0) {
+                    if (seen_he++) continue;
+                    if (strcmp(value, "content-type") == 0) got_pragma = 1;
+                } else if (strcmp(name, "content") == 0) {
+                    if (seen_ct++) continue;
+                    if (charset == NULL) {
+                        char *c = html_extract_charset(mp, value);
+                        if (c != NULL) { charset = c; need_pragma = 1; }
+                    }
+                } else if (strcmp(name, "charset") == 0) {
+                    if (seen_cs++) continue;
+                    charset = value;
+                    need_pragma = 0;
+                }
+            }
+            if (rc < 0) break;
+            if (need_pragma == -1 || (need_pragma == 1 && !got_pragma) || charset == NULL) continue;
+            found = 1;
+            if (strcasecmp(html_trim(mp, charset), expect) != 0) return 0;
+        } else if (b[pos] == '<' && n - pos >= 2 && (html_prescan_alpha(b[pos + 1])
+                || (b[pos + 1] == '/' && n - pos >= 3 && html_prescan_alpha(b[pos + 2])))) {
+            char *name, *value;
+            int rc;
+
+            pos++;
+            while (pos < n && !html_prescan_space(b[pos]) && b[pos] != '>') pos++;
+            if (pos >= n) break;
+            if (b[pos] == '>') { pos++; continue; }
+            while ((rc = html_prescan_attr(mp, b, n, &pos, &name, &value)) == 1);
+            if (rc < 0) break;
+        } else if (b[pos] == '<' && n - pos >= 2 && (b[pos + 1] == '!' || b[pos + 1] == '/'
+                || b[pos + 1] == '?')) {
+            while (pos < n && b[pos] != '>') pos++;
+            if (pos >= n) break;
+            pos++;
+        } else {
+            pos++;
+        }
+    }
+    return found;
+}
+
+static int html_declared_charset(modsec_rec *msr, xmlDocPtr doc, char **label) {
+    int rc;
+
+    *label = NULL;
+    rc = html_declared_charset_walk(msr, xmlDocGetRootElement(doc), label);
+    if (rc != 1) return rc;
+
+    /* A browser finds the declaration with the prescan of the first 1024
+     * bytes: it must find this label there, and no other. */
+    if (!html_prescan_agrees(msr->mp, msr->resbody_data, msr->resbody_length, *label)) return -1;
+    return 1;
+}
+
+/* 1 if the body is plain ASCII without ESC (ISO-2022 escapes) and NUL
+ * (a UTF-16 page without a byte order mark). */
+static int html_body_ascii(modsec_rec *msr) {
+    apr_size_t i;
+
+    for (i = 0; i < msr->resbody_length; i++) {
+        unsigned char c = (unsigned char)msr->resbody_data[i];
+        if (c >= 0x80 || c == 0x1B || c == 0x00) return 0;
+    }
+    return 1;
+}
+
+/* 1 if the body is valid UTF-8 (no overlong forms, surrogates or values
+ * above U+10FFFF). */
+static int html_body_utf8(modsec_rec *msr) {
+    const unsigned char *p = (const unsigned char *)msr->resbody_data;
+    apr_size_t i = 0, n = msr->resbody_length;
+
+    while (i < n) {
+        unsigned char c = p[i];
+        apr_size_t len, k;
+        unsigned long cp;
+
+        if (c < 0x80) { i++; continue; }
+        else if (c >= 0xC2 && c <= 0xDF) { len = 2; cp = c & 0x1F; }
+        else if (c >= 0xE0 && c <= 0xEF) { len = 3; cp = c & 0x0F; }
+        else if (c >= 0xF0 && c <= 0xF4) { len = 4; cp = c & 0x07; }
+        else return 0;
+        if (n - i < len) return 0;
+        for (k = 1; k < len; k++) {
+            if ((p[i + k] & 0xC0) != 0x80) return 0;
+            cp = (cp << 6) | (p[i + k] & 0x3F);
+        }
+        if ((len == 3 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)))
+                || (len == 4 && (cp < 0x10000 || cp > 0x10FFFF))) return 0;
+        i += len;
+    }
+    return 1;
+}
+
+/**
+ * \brief Choose how the page is read and written back
+ *
+ * \param msr ModSecurity transaction resource
+ * \param parse_as Set to the encoding to parse the body with
+ *
+ * \retval The encoding to write the page in, NULL if the page must be sent
+ *         unchanged
+ */
+static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, const char **declared) {
+    const unsigned char *b = (const unsigned char *)msr->resbody_data;
+    apr_size_t n = msr->resbody_length;
+    const char *p;
+    const char *ctype;
+    char *label = NULL;
+    int cls = HTML_CS_NONE;
+    int header = 0;
+    int ascii = html_body_ascii(msr);
+
+    *parse_as = "ISO-8859-1";
+    *declared = NULL;
+
+    /* NUL: a UTF-16 page without a byte order mark (a browser recognises
+     * it by its XML declaration), or no HTML page a browser reads as ours. */
+    if (memchr(msr->resbody_data, 0, n) != NULL) {
+        if (msr->txcfg->debuglog_level >= 4)
+            msr_log(msr, 4, "html_page_encoding: NUL byte, the response is not rewritten.");
+        return NULL;
+    }
+
+    /* A byte order mark decides the encoding for a browser. */
+    if ((n >= 2 && ((b[0] == 0xFE && b[1] == 0xFF) || (b[0] == 0xFF && b[1] == 0xFE)))
+            || (n >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)) {
+        if (msr->txcfg->debuglog_level >= 4)
+            msr_log(msr, 4, "html_page_encoding: Byte order mark, the response is not rewritten.");
+        return NULL;
+    }
+
+    /* The Content-Type the client gets: Apache adds AddDefaultCharset when
+     * it sends the headers. */
+#if !(defined(VERSION_IIS)) && !(defined(VERSION_STANDALONE)) && !(defined(VERSION_NGINX))
+    ctype = ap_make_content_type(msr->r, msr->r->content_type);
+#else
+    ctype = msr->r->content_type;
+#endif
+    if (ctype == NULL) ctype = "";
+
+    p = m_strcasestr(ctype, "charset");
+    if (p != NULL) {
+        /* Charset in the header: a browser uses it, not the page's. */
+        label = html_extract_charset(msr->mp, ctype);
+        if (label != NULL) label = html_trim(msr->mp, label);
+        cls = (label != NULL && *label != '\0') ? html_label_class(label) : HTML_CS_OTHER;
+        header = 1;
+    }
+
+    /* A plain ASCII body reads the same in any charset a browser can apply
+     * to it (except UTF-16, which only a header can select): write it as
+     * ASCII, with character references for everything else, whatever it
+     * declares. */
+    if (ascii && cls != HTML_CS_UTF16) return "ASCII";
+
+    if (!header) {
+        xmlDocPtr doc = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
+                "ISO-8859-1", HTML_PARSE_RECOVER | HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
+        int rc = 0;
+
+        if (doc != NULL) {
+            rc = html_declared_charset(msr, doc, &label);
+            xmlFreeDoc(doc);
+        }
+        if (rc == 1) {
+            cls = html_label_class(label);
+            /* A meta element cannot declare UTF-16: browsers use UTF-8. */
+            if (cls == HTML_CS_UTF16) cls = HTML_CS_UTF8;
+        } else if (rc < 0) {
+            cls = HTML_CS_OTHER;
+        }
+    }
+
+    if (!header && label != NULL) *declared = label;
+    if (cls == HTML_CS_UTF8 && html_body_utf8(msr)) {
+        *parse_as = "UTF-8";
+        return "UTF-8";
+    }
+    if (cls == HTML_CS_LATIN1) return "ISO-8859-1";
+
+    if (msr->txcfg->debuglog_level >= 4)
+        msr_log(msr, 4, "html_page_encoding: Charset [%s] cannot be kept, "
+                "the response is not rewritten.", label ? log_escape(msr->mp, label) : "none");
+    return NULL;
+}
+
 /**
  * \brief Init html response body parser
  *
@@ -249,9 +698,9 @@ char *hmac(modsec_rec *msr, const char *key, int key_len,
  * \retval -1 on fail
  */
 int init_response_body_html_parser(modsec_rec *msr)   {
-    char *charset = NULL;
-    char *final_charset = NULL;
-    char sep;
+    const char *parse_as = NULL;
+    const char *encoding = NULL;
+    const char *declared = NULL;
 
     if(msr == NULL) return -1;
 
@@ -263,6 +712,8 @@ int init_response_body_html_parser(modsec_rec *msr)   {
         xmlFreeDoc(msr->crypto_html_tree);
         msr->crypto_html_tree = NULL;
     }
+    msr->crypto_html_encoding = NULL;
+    msr->crypto_html_declared = NULL;
 
     if((strncmp("text/html",msr->r->content_type,  9) != 0)){
         if (msr->txcfg->debuglog_level >= 4)
@@ -282,41 +733,33 @@ int init_response_body_html_parser(modsec_rec *msr)   {
         return 0;
     }
 
-    if((msr->r->content_encoding == NULL)||(apr_strnatcasecmp(msr->r->content_encoding,"(null)")==0)){
-        charset=m_strcasestr(msr->r->content_type,"charset=");
-        if(charset == NULL){
-            if (msr->txcfg->debuglog_level >= 4)
-                msr_log(msr, 4, "init_response_body_html_parser: assuming ISO-8859-1.");
-            msr->crypto_html_tree = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
-                    "ISO-8859-1", HTML_PARSE_RECOVER | HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
-            htmlSetMetaEncoding ((htmlDocPtr) msr->crypto_html_tree, (const xmlChar *) "ISO-8859-1");
-        }
-        else{
-            charset+=8;
-            final_charset=strchr(charset,' ');
-            if(final_charset == NULL) final_charset = strchr(charset,';');
-            if(final_charset != NULL) {
-                sep = *final_charset;
-                *final_charset = '\0';
-            }
-
-            if (msr->txcfg->debuglog_level >= 4)
-                msr_log(msr, 4,
-                        "init_response_body_html_parser: Charset[%s]",charset);
-            msr->crypto_html_tree = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
-                    charset, HTML_PARSE_RECOVER| HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
-            htmlSetMetaEncoding ((htmlDocPtr) msr->crypto_html_tree, (const xmlChar *)charset);
-            if(final_charset != NULL) *final_charset=sep;
-        }
-
-    }
-    else{
+    if ((msr->r->content_encoding != NULL)
+            && (apr_strnatcasecmp(msr->r->content_encoding, "(null)") != 0)) {
+        /* The body is encoded (compressed): it was parsed with the
+         * Content-Encoding value as a charset. */
         if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4,"init_response_body_html_parser: Enconding[%s].",msr->r->content_encoding);
-        msr->crypto_html_tree = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
-                msr->r->content_encoding, HTML_PARSE_RECOVER | HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
-        htmlSetMetaEncoding ((htmlDocPtr) msr->crypto_html_tree, (const xmlChar *)msr->r->content_encoding);
+            msr_log(msr, 4, "init_response_body_html_parser: Content-Encoding [%s], "
+                    "the response is not rewritten.", log_escape(msr->mp, msr->r->content_encoding));
+        return -1;
     }
+
+    encoding = html_page_encoding(msr, &parse_as, &declared);
+    if (encoding == NULL) return -1;
+
+    if (msr->txcfg->debuglog_level >= 4)
+        msr_log(msr, 4, "init_response_body_html_parser: Parsing as [%s], writing as [%s].",
+                parse_as, encoding);
+
+    /* The page keeps its own declaration: it used to be replaced with
+     * ISO-8859-1, so a browser read a Shift_JIS, GBK or Big5 page as
+     * ISO-8859-1. */
+    msr->crypto_html_tree = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
+            parse_as, HTML_PARSE_RECOVER | HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
+    if (msr->crypto_html_tree != NULL) {
+        msr->crypto_html_encoding = encoding;
+        msr->crypto_html_declared = declared;
+    }
+
     if(msr->crypto_html_tree == NULL){
         if (msr->txcfg->debuglog_level >= 4)
             msr_log(msr, 4,
@@ -1055,8 +1498,6 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     assert(msr != NULL);
     xmlOutputBufferPtr output_buf = NULL;
     xmlCharEncodingHandlerPtr  handler = NULL;
-    char *p = NULL;
-    const char *ctype = NULL;
     const char *encoding = NULL;
     char *new_ct = NULL, *content_value = NULL;
     int ret = -1;
@@ -1071,43 +1512,15 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         return -1;
     }
 
-    if(msr->r->content_type != NULL)
-        ctype = msr->r->content_type;
-
-    encoding = (const char *) htmlGetMetaEncoding(msr->crypto_html_tree);
-
-    if (ctype && encoding == NULL) {
-        if (ctype && (p = m_strcasestr(ctype, "charset=") , p != NULL)) {
-            p += 8 ;
-            encoding = apr_pstrndup(msr->mp, p, strcspn(p, " ;"));
-            handler = xmlFindCharEncodingHandler(encoding);
-        }
-    } else  {
-        if(encoding != NULL)    {
-            handler = xmlFindCharEncodingHandler(encoding);
-        }
-    }
+    /* Write the page back in the encoding it was parsed in
+     * (init_response_body_html_parser()), so that it means the same to
+     * a browser. */
+    encoding = msr->crypto_html_encoding;
+    if (encoding == NULL) goto cleanup;
+    handler = xmlFindCharEncodingHandler(encoding);
 
     if (msr->txcfg->debuglog_level >= 4)
-        msr_log(msr, 4, "inject_hashed_response_body: Detected encoding type [%s].",
-                encoding ? encoding : "(none)");
-
-    if (handler == NULL) {
-        handler = xmlFindCharEncodingHandler("UTF-8");
-        encoding = apr_pstrdup(msr->mp, "UTF-8");
-    }
-    if (handler == NULL) {
-        handler = xmlFindCharEncodingHandler("ISO-8859-1");
-        encoding = apr_pstrdup(msr->mp, "ISO-8859-1");
-    }
-    if (handler == NULL) {
-        handler = xmlFindCharEncodingHandler("HTML");
-        encoding = apr_pstrdup(msr->mp, "HTML");
-    }
-    if (handler == NULL) {
-        handler = xmlFindCharEncodingHandler("ascii");
-        encoding = apr_pstrdup(msr->mp, "ascii");
-    }
+        msr_log(msr, 4, "inject_hashed_response_body: Detected encoding type [%s].", encoding);
 
     if(handler == NULL) goto cleanup;
 
@@ -1259,6 +1672,28 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     }
 
 #endif
+
+    /* ESC can come from a character reference (&#27;). It switches an
+     * ISO-2022 decoder in the browser (ESC ( J makes 0x5C a yen sign), so a
+     * page with ESC in it is not sent rewritten. flatten_response_body()
+     * copies the original body into stream_output_data: give it back its
+     * original size. */
+    /* A charset declared in the page must still be where a browser looks
+     * for it: the rewrite (a DOCTYPE added, for example) can move it out of
+     * the first 1024 bytes. */
+    if (msr->stream_output_data != NULL && msr->stream_output_length > 0
+            && (memchr(msr->stream_output_data, 0x1B, msr->stream_output_length) != NULL
+            || (msr->crypto_html_declared != NULL
+                && !html_prescan_agrees(msr->mp, msr->stream_output_data, msr->stream_output_length,
+                        msr->crypto_html_declared)))) {
+        if (msr->txcfg->debuglog_level >= 4)
+            msr_log(msr, 4, "inject_hashed_response_body: The rewritten page contains ESC, or "
+                    "a browser would not find its charset, the response is not rewritten.");
+        free(msr->stream_output_data);
+        msr->stream_output_length = 0;
+        msr->stream_output_data = (char *)malloc(msr->resbody_length + 1);
+        goto cleanup;
+    }
 
     content_value = (char*)apr_psprintf(msr->mp, "%"APR_SIZE_T_FMT, msr->stream_output_length);
     apr_table_unset(msr->r->headers_out,"Content-Length");

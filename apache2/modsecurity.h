@@ -475,6 +475,8 @@ struct modsec_rec {
     void                *reqbody_processor_ctx;
 
     htmlDocPtr          crypto_html_tree;
+    const char         *crypto_html_encoding;
+    const char         *crypto_html_declared;
 #if defined(WITH_LUA)
     #ifdef CACHE_LUA
     lua_State           *L;

@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html)); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html)); }
 	();
 },
 
@@ -473,5 +473,1173 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-err-end.html",
+	),
+},
+
+
+# The page keeps its encoding and its declaration. It is rewritten only in
+# an encoding where libxml2's output means the same to a browser: UTF-8
+# (declared, valid), ISO-8859-1/windows-1252 (declared), or ASCII with
+# character references for a plain ASCII body. Any other page (Shift_JIS,
+# GBK, Big5..., no declaration, unknown charset) is sent unchanged, without
+# hashes: re-encoding it could change bytes in the ASCII range (a Shift_JIS
+# trail byte 0x5C, a yen sign written as 0x5C) and end a script string.
+{
+	type => "config",
+	comment => "SecHashEngine (Shift_JIS page with non-ASCII bytes: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-sjis.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-sjis.html") or return 1;
+		print $fh "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var query = \"\x95\x5c\\\"-alert`1`//\"; document.title = query;</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/charset=Shift_JIS.*href="\/page\.php\?id=1".*var query = "\x95\x5c\x5c\x22-alert/s,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-sjis.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset=Shift_JIS in the header, ASCII page: backslashes stay)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-sjis-hdr.html>
+			ForceType "text/html; charset=Shift_JIS"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-sjis-hdr.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var q = \"a\\\" in{},location=name//\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*var q = "a\x5c\x22 in/s,
+		-content => qr/\xc2\xa5|\xa5/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-sjis-hdr.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-8 page declared in a meta element keeps its bytes and charset)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-utf8.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-utf8.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>Menu du caf\xc3\xa9 &eacute; &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<meta charset="utf-8">.*crypt=.*Menu du caf\xc3\xa9 \xc3\xa9 \xc2\xa5/s,
+		-content => qr/charset="?ISO-8859-1/i,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-utf8.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (windows-1252 page keeps bytes 0x80-0xFF)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-1252.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-1252.html") or return 1;
+		print $fh "<html><head><meta charset=\"windows-1252\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>" . join("", map { chr } (0x80 .. 0xff)) . "</p>\n"
+			. "<script>var s = \"" . join("", map { chr } (0x80 .. 0xff)) . "\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<meta charset="windows-1252">.*crypt=.*<p>\x80\x81[\x80-\xff]{124}\xfe\xff<\/p>\s*<script>var s = "\x80\x81[\x80-\xff]{124}\xfe\xff";/s,
+		-content => qr/charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-1252.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (character references on an ASCII Shift_JIS page stay references)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-sjis-ref.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-sjis-ref.html") or return 1;
+		print $fh "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<button onclick=\"go('&#233;\\&#39;-alert(1)//')\">b</button><button onclick=\"go('&#165;\\&#39;-alert(1)//')\">c</button><p>&nbsp;&copy;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/charset=Shift_JIS.*crypt=.*go\('&#233;\x5c.*go\('&#165;\x5c/s,
+		-content => qr/[\x80-\xff]|go\('\x5c\x5c|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-sjis-ref.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (no charset anywhere, ASCII page: rewritten without a declaration)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-ascii.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-ascii.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf&#233; &nbsp;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*caf&#233;/s,
+		-content => qr/charset=|[\x80-\xff]/i,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-ascii.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (no charset anywhere, non-ASCII page: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-iso.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-iso.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*caf\xe9/s,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-iso.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (quoted charset in http-equiv: Shift_JIS page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-sjis-q.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-sjis-q.html") or return 1;
+		print $fh "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset = 'Shift_JIS'\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var q = \"\x95\x5c\\\"-x//\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*var q = "\x95\x5c\x5c\x22/s,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-sjis-q.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (two different declarations: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-two.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-two.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-two.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (declaration with a character reference: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-ref-decl.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-ref-decl.html") or return 1;
+		print $fh "<html><head><meta charset=\"&#117;tf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-ref-decl.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (label browsers do not know (cp932): page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-cp932.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-cp932.html") or return 1;
+		print $fh "<html><head><meta charset=\"cp932\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>\x95\x5c</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cp932.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (meta charset utf-8 with invalid UTF-8: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bad-utf8.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bad-utf8.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var q = \"\xe3\\\"-x//\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bad-utf8.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (unknown charset in the header, non-ASCII page: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-nocs.html>
+			ForceType "text/html; charset=x-no-such-charset"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-nocs.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-nocs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset=x-sjis in the header, non-ASCII page: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-xsjis.html>
+			ForceType "text/html; charset=x-sjis"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-xsjis.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var q = \"\x95\x5c\\\" in{}//\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/var q = "\x95\x5c\x5c\x22 in/s,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-xsjis.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (Content-Encoding set: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<IfModule !mime_module>
+			LoadModule mime_module $ENV{MODULES_DIR}/mod_mime.so
+			TypesConfig /dev/null
+		</IfModule>
+		AddEncoding x-test .hxe
+		<Files hash-ce.hxe>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-ce.hxe") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-ce.hxe",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (byte order mark: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bom.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bom.html") or return 1;
+		print $fh "\xef\xbb\xbf" . "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^\xef\xbb\xbf.*href="\/page\.php\?id=1"/s,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bom.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (meta charset utf-16 is read as UTF-8)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-u16.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-u16.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-16\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &eacute;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<meta charset="utf-16">.*crypt=.*caf\xc3\xa9 \xc3\xa9/s,
+		-content => qr/charset="?ISO-8859-1/i,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-u16.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (&#27; on an ASCII ISO-2022-JP page: no ESC byte is sent)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-esc.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-esc.html") or return 1;
+		print $fh "<html><head><meta charset=\"ISO-2022-JP\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<button onclick=\"go('&#27;(J\\&#39;-alert(1)//')\">b</button>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1/,
+		-content => qr/\x1b/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-esc.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (AddDefaultCharset Shift_JIS decides over a meta utf-8: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		AddDefaultCharset Shift_JIS
+		<Files hash-adc.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-adc.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<script>var q = \"\xc3\x81\\\"-x//\";</script>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-adc.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset=utf-16 in the header, ASCII page: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-u16h.html>
+			ForceType "text/html; charset=utf-16"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-u16h.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-u16h.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-16 byte order mark: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bom16.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bom16.html") or return 1;
+		print $fh "\xfe\xff<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^\xfe\xff/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bom16.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset=utf-8 in the header, valid UTF-8 page: rewritten)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-u8h.html>
+			ForceType "text/html; charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-u8h.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*caf\xc3\xa9 \xc2\xa5/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-u8h.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset=ISO-8859-1 in the header: bytes unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-l1h.html>
+			ForceType "text/html; charset=ISO-8859-1"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-l1h.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*caf\xe9</s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-l1h.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (overlong UTF-8 on a utf-8 page: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-overlong.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-overlong.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>\xc0\xaf</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-overlong.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (declaration after the first 1024 bytes: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-late.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-late.html") or return 1;
+		print $fh "<html><head><!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx --><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-late.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (other charset in a script within 1024 bytes: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-prescan.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-prescan.html") or return 1;
+		print $fh "<html><head><script>var t = '<meta charset=Shift_JIS>';</script><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-prescan.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (NUL byte in the first 1024 bytes: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-nul.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-nul.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>\x00caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-nul.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (empty meta charset: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-empty.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-empty.html") or return 1;
+		print $fh "<html><head><meta charset=\"\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-empty.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (ASCII page with a meta utf-8: written as ASCII)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-ascii-u8.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-ascii-u8.html") or return 1;
+		print $fh "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf&#233;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/<meta charset="utf-8">.*crypt=.*caf&#233;/s,
+		-content => qr/[\x80-\xff]/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-ascii-u8.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-16LE byte order mark: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bomle.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bomle.html") or return 1;
+		print $fh "\xff\xfe<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^\xff\xfe/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bomle.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-16 page without a byte order mark: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-u16nobom.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-u16nobom.html") or return 1;
+		print $fh join("\x00", split(//, "<?xml version=\"1.0\" encoding=\"UTF-16LE\"?>")) . "\x00"
+			. "<html><body><a href=\"/page.php?id=1\">l</a></body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^<\x00\?\x00x\x00m\x00l.*href="\/page\.php\?id=1"/s,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-u16nobom.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (http-equiv value with a space is ignored by browsers: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-he-space.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-he-space.html") or return 1;
+		print $fh "<html><head><meta http-equiv=\" content-type\" content=\"text/html; charset=utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-he-space.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset only in a link element within 1024 bytes: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-link-cs.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-link-cs.html") or return 1;
+		print $fh "<html><head><link rel=\"x\" charset=\"utf-8\"><!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx --><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-link-cs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (rewrite would move the meta past 1024 bytes: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-push.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-push.html") or return 1;
+		print $fh "<html><head><!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx --><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=|charset="?ISO-8859-1/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-push.html",
 	),
 },
