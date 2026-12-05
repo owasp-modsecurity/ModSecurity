@@ -1366,12 +1366,12 @@ static int var_files_tmp_contents_generate(modsec_rec *msr, msre_var *var,
                  */
                 file = fopen(parts[i]->tmp_file_name, "rb");
                 if (file == NULL) {
-                    if (msr->txcfg->debuglog_level >= 3) {
-                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s not created, "
-                            "failed to open temporary file %s.",
-                            log_escape_nq(mptmp, parts[i]->name),
-                            log_escape(mptmp, parts[i]->tmp_file_name));
-                    }
+                    /* Level 3 goes to the error log whatever the debug log
+                     * level: the rules do not see this upload. */
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s not created, "
+                        "failed to open temporary file %s.",
+                        log_escape_nq(mptmp, parts[i]->name),
+                        log_escape(mptmp, parts[i]->tmp_file_name));
                     continue;
                 }
 
@@ -1380,10 +1380,8 @@ static int var_files_tmp_contents_generate(modsec_rec *msr, msre_var *var,
                  */
                 full_content = (char *)apr_palloc(mptmp, (sizeof(char)*parts[i]->length) + 1);
                 if (full_content == NULL) {
-                    if (msr->txcfg->debuglog_level >= 3) {
-                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT will not be created, not " \
-                            "enough memory available.");
-                    }
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT will not be created, not " \
+                        "enough memory available.");
                     fclose(file);
                     goto files_tmp_content_not_enough_mem;
                 }
@@ -1394,13 +1392,13 @@ static int var_files_tmp_contents_generate(modsec_rec *msr, msre_var *var,
                 total_length = fread(full_content, 1, parts[i]->length, file);
                 full_content[total_length] = '\0';
                 if (ferror(file)) {
-                    /* A real I/O error: the rules see less than was uploaded. */
-                    if (msr->txcfg->debuglog_level >= 3) {
-                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s: read error after %"
-                            APR_SIZE_T_FMT " of %u bytes from temporary file %s.",
-                            log_escape_nq(mptmp, parts[i]->name), total_length,
-                            parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
-                    }
+                    /* A real I/O error: the rules see less than was uploaded.
+                     * Level 3 goes to the error log whatever the debug log
+                     * level. */
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s: read error after %"
+                        APR_SIZE_T_FMT " of %u bytes from temporary file %s.",
+                        log_escape_nq(mptmp, parts[i]->name), total_length,
+                        parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
                 }
                 else if (total_length < parts[i]->length) {
                     /* The file holds less than the part length, e.g. when the

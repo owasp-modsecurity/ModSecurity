@@ -148,3 +148,35 @@
 		. qq(\r\n--0000--\r\n),
 	),
 },
+# A temporary file the server cannot read back (SecUploadFileMode 0200 makes it
+# write-only): the variable is not created, and the failure must reach the
+# error log with the debug log off. Needs a test server that does not run as
+# root (root reads the file anyway, and the rule then denies).
+{
+	type => "target",
+	comment => "FILES_TMP_CONTENT (temporary file not readable, logged without debug log)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecTmpDir "$ENV{TEMP_DIR}"
+		SecTmpSaveUploadedFiles On
+		SecUploadFileMode 0200
+		SecDebugLogLevel 0
+		SecRule FILES_TMP_CONTENT "\@contains x" "id:500408,phase:2,deny,status:403,t:none"
+	),
+	match_log => {
+		error => [ qr/Variable FILES_TMP_CONTENT:upload not created, failed to open temporary file/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "multipart/form-data; boundary=0000",
+		],
+		qq(--0000\r\nContent-Disposition: form-data; name="upload"; filename="a.txt"\r\n\r\n)
+		. "xxxx"
+		. qq(\r\n--0000--\r\n),
+	),
+},
