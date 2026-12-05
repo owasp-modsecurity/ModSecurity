@@ -18,6 +18,7 @@
 #include <string.h>
 #include <string>
 
+#include "modsecurity/transaction.h"
 #include "src/utils/msc_tree.h"
 #include "src/operators/operator.h"
 
@@ -38,6 +39,19 @@ bool IpMatch::init(const std::string &file, std::string *error) {
 
 
 bool IpMatch::evaluate(Transaction *transaction, const std::string &input) {
+    /* A value with a NUL byte is not an IP address, but comparing only
+     * the part before the NUL let "10.0.0.1\0x" through a !@ipMatch
+     * allow-list. Such a value makes the rule fire whatever the list
+     * holds, negated or not. The negation is applied by
+     * Operator::evaluateInternal() after this call, so a negated operator
+     * returns false here. @ipMatchFromFile and @ipMatchF inherit this. */
+    if (input.find('\0') != std::string::npos) {
+        ms_dbg_a(transaction, 1, m_op + ": value with a NUL byte is not "
+            "an address; the rule matches whether or not the operator "
+            "is negated");
+        return !m_negation;
+    }
+
     return m_tree.contains(input);
 }
 
