@@ -219,7 +219,25 @@ int perform_interception(modsec_rec *msr) {
     }
 
     /* Determine how to respond and prepare the log message. */
-    switch(actionset->intercept_action) {
+    /* The redirect and proxy actions store their target, expanded for this
+     * transaction, in msr->intercept_uri when they execute (the shared
+     * actionset does not keep it). Defensive only:
+     * msre_perform_disruptive_actions() runs the intercepting action, which
+     * sets it, before it records the interception, so this is reached only
+     * if that action failed (allocation failure). Fail closed.
+     */
+    if (((actionset->intercept_action == ACTION_REDIRECT)
+            || (actionset->intercept_action == ACTION_PROXY))
+        && (msr->intercept_uri == NULL))
+    {
+        log_level = 1;
+        status = HTTP_INTERNAL_SERVER_ERROR;
+        message = apr_psprintf(msr->mp, "Access denied with code 500%s "
+                "(Internal Error: no target for the %s action).",
+                phase_text,
+                (actionset->intercept_action == ACTION_REDIRECT) ? "redirect" : "proxy");
+    }
+    else switch(actionset->intercept_action) {
         case ACTION_DENY :
             if (actionset->intercept_status != 0) {
                 status = actionset->intercept_status;
@@ -235,22 +253,7 @@ int perform_interception(modsec_rec *msr) {
             break;
 
         case ACTION_PROXY :
-            /* The proxy action stored the target, expanded for this
-             * transaction, in msr->intercept_uri when it executed (the
-             * shared actionset does not keep it). Defensive only:
-             * msre_perform_disruptive_actions() runs the intercepting
-             * action, which sets it, before it records the interception,
-             * so this is reached only if that action failed (allocation
-             * failure). Fail closed.
-             */
-            if (msr->intercept_uri == NULL) {
-                log_level = 1;
-                status = HTTP_INTERNAL_SERVER_ERROR;
-                message = apr_psprintf(msr->mp, "Access denied with code 500%s "
-                        "(Internal Error: no target for the proxy action).",
-                        phase_text);
-                break;
-            }
+            /* The target is in msr->intercept_uri (checked above). */
 #if !(defined(VERSION_IIS)) && !(defined(VERSION_STANDALONE))
             if (msr->phase < 3) {
                 if (ap_find_linked_module("mod_proxy.c") == NULL) {
@@ -355,22 +358,7 @@ int perform_interception(modsec_rec *msr) {
             break;
 
         case ACTION_REDIRECT :
-            /* The redirect action stored the target, expanded for this
-             * transaction, in msr->intercept_uri when it executed (the
-             * shared actionset does not keep it). Defensive only:
-             * msre_perform_disruptive_actions() runs the intercepting
-             * action, which sets it, before it records the interception,
-             * so this is reached only if that action failed (allocation
-             * failure). Fail closed.
-             */
-            if (msr->intercept_uri == NULL) {
-                log_level = 1;
-                status = HTTP_INTERNAL_SERVER_ERROR;
-                message = apr_psprintf(msr->mp, "Access denied with code 500%s "
-                        "(Internal Error: no target for the redirect action).",
-                        phase_text);
-                break;
-            }
+            /* The target is in msr->intercept_uri (checked above). */
             /* The redirect action expanded the macros of the target
              * when the rule matched. Do not expand it again: a "%{"
              * still present now came from a value that the first
