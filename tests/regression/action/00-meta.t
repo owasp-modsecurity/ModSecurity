@@ -43,6 +43,53 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
 	),
 },
+# The tag is expanded once and compared with every ctl:ruleRemoveByTag
+# exception (it used to be expanded again for each of them).
+{
+	type => "action",
+	comment => "RULE macro in tag (two ctl:ruleRemoveByTag exceptions)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecAction "phase:1,pass,nolog,id:500406,ctl:ruleRemoveByTag=^no-such-tag\$,ctl:ruleRemoveByTag=^tag-of-500407\$"
+		SecRule ARGS "\@contains attack" "phase:2,deny,status:403,log,id:500407,tag:'tag-of-%{RULE.id}'"
+	),
+	match_log => {
+		debug => [ qr/Resolved macro %\{RULE\.id\} to: 500407\n.*Checking removal of rule tag="tag-of-500407" against: \^no-such-tag\$\n.*Checking removal of rule tag="tag-of-500407" against: \^tag-of-500407\$\n.*Not processing rule id="500407": removed by ctl action/s, 1 ],
+		-debug => [ qr/Resolved macro %\{RULE\.id\}.*Resolved macro %\{RULE\.id\}/s, 1 ],
+		-error => [ qr/exit signal|Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
+	),
+},
+# The expanded tag is compared by its length: a NUL byte from the request no
+# longer cuts it short (the tag "a\0b" used to be compared as "a").
+{
+	type => "action",
+	comment => "macro in tag with a NUL byte (ctl:ruleRemoveByTag)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecAction "phase:1,pass,nolog,id:500417,ctl:ruleRemoveByTag=^a\$"
+		SecRule ARGS:x "\@contains a" "phase:2,deny,status:403,log,id:500418,tag:'%{ARGS.x}'"
+	),
+	match_log => {
+		debug => [ qr/Checking removal of rule tag="a\\x00b" against: \^a\$/, 1 ],
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=a%00b",
+	),
+},
 {
 	type => "action",
 	comment => "bare ENV macro in msg",

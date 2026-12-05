@@ -1654,32 +1654,36 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
             for (act = 0; act < tag_tarr->nelts; act++) {
                 msre_action *action = (msre_action *)tag_telts[act].val;
 
-                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0)  {
+                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0
+                    && (action->param != NULL) && (msr->removed_rules_tag->nelts > 0))
+                {
+                    /* Expand variables in the tag argument, once for all the
+                     * ctl:ruleRemoveByTag exceptions: the result does not
+                     * depend on the exception, and a macro can be costly
+                     * (%{XML:...} runs an XPath query).
+                     */
+                    msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+
+                    var->value = (char *)action->param;
+                    var->value_len = strlen(action->param);
+                    expand_macros(msr, var, rule, msr->mp);
 
                     for(j = 0; j < msr->removed_rules_tag->nelts; j++) {
                         re = ((rule_exception **)msr->removed_rules_tag->elts)[j];
 
+                        if (msr->txcfg->debuglog_level >= 9) {
+                            msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s",
+                                log_escape_nq_ex(msr->mp, var->value, var->value_len), re->param);
+                        }
 
-                        if (action->param != NULL)   {
-                            /* Expand variables in the tag argument. */
-                            msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
-
-                            var->value = (char *)action->param;
-                            var->value_len = strlen(action->param);
-                            expand_macros(msr, var, rule, msr->mp);
-
-                            if (msr->txcfg->debuglog_level >= 9) {
-                                msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s", var->value, re->param);
-                            }
-
-                            rc = msc_regexec(re->param_data,
-                                    var->value, strlen(var->value),
-                                    &my_error_msg);
-                            if (rc >= 0)    {
-                                do_process = 0;
-                                break;
-                            }
-
+                        /* The expanded tag can contain NUL bytes from the
+                         * request: match its whole length. */
+                        rc = msc_regexec(re->param_data,
+                                var->value, var->value_len,
+                                &my_error_msg);
+                        if (rc >= 0)    {
+                            do_process = 0;
+                            break;
                         }
                     }
                 }
