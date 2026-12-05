@@ -564,6 +564,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     char *data = NULL, *pattern = NULL;
     char *data_out = NULL;
     char *my_error_msg = NULL;
+    const char *nul = NULL;
     const char *errptr = NULL;
     int erroffset = 0;
     unsigned int size = 0;
@@ -600,7 +601,13 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
                 regex = msre_op_rsub_compile(msr->mp, rule, pattern,
                         &errptr, &erroffset);
             }
-        } else if(strlen(re_pattern->value) > 0)   {
+        } else if((nul = memchr(re_pattern->value, '\0', re_pattern->value_len)) != NULL)   {
+            /* The pattern is compiled as a C string: a NUL byte from the
+             * expanded data would cut it short. It is refused like a
+             * pattern that does not compile. */
+            errptr = "the expanded pattern contains a NUL byte";
+            erroffset = (int)(nul - re_pattern->value);
+        } else if(re_pattern->value_len > 0)   {
             regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
                     &errptr, &erroffset);
         }

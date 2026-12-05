@@ -748,3 +748,63 @@ do {
 		"a=\x00secret&b=1",
 	),
 },
+# Without the d flag a pattern with a macro is compiled as a C string: a NUL
+# byte in the expanded data used to cut it short ("se" here, so the body became
+# "a=x\0cret"). It is refused like a pattern that does not compile:
+# MSC_PCRE_ERROR is set and the body is unchanged.
+{
+	type => "misc",
+	comment => "rsub (pattern with a macro with a NUL byte, no d flag)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500387,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/" "id:500388,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "!\@rx ^a=se\\x00cret\$" "id:500389,phase:2,deny,status:500"
+		SecRule TX:MSC_PCRE_ERROR "!\@streq 0" "id:500390,phase:2,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/Error compiling pattern \(offset 2\): the expanded pattern contains a NUL byte/, 1 ],
+		-error => [ qr/Rule processing failed/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=se%00cret",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=se\x00cret",
+	),
+},
+# The same with the NUL byte first: the pattern used to be empty, and the rule
+# failed ("regex data is null"); now it is refused like the case above.
+{
+	type => "misc",
+	comment => "rsub (pattern with a macro that starts with a NUL byte, no d flag)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule ARGS_GET:cut "\@rx ." "id:500402,phase:1,pass,nolog,setvar:tx.cut=%{MATCHED_VAR}"
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{tx.cut}/x/" "id:500403,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "!\@rx ^a=\\x00secret\$" "id:500404,phase:2,deny,status:500"
+		SecRule TX:MSC_PCRE_ERROR "!\@streq 0" "id:500405,phase:2,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/Error compiling pattern \(offset 0\): the expanded pattern contains a NUL byte/, 1 ],
+		-error => [ qr/Rule processing failed/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?cut=%00secret",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a=\x00secret",
+	),
+},
