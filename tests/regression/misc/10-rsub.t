@@ -808,3 +808,30 @@ do {
 		"a=\x00secret",
 	),
 },
+# Replacements longer than their match: the output buffer grows several times
+# (1.2 MB from 200 KB) and the rewrite goes on where it was.
+# Parity test: passes without the fix too (the fix removes the restarts from
+# the beginning, not a wrong result)
+{
+	type => "misc",
+	comment => "rsub (output much longer than the input)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecRequestBodyNoFilesLimit 1048576
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/(a)/<\\\\\\\\1\\\\\\\\1\\\\\\\\1\\\\\\\\1>/" "phase:2,pass,nolog,t:none,id:500399"
+		SecRule STREAM_INPUT_BODY "!\@eq 1200000" "phase:2,deny,status:500,t:length,id:500400"
+		SecRule STREAM_INPUT_BODY "\@rx (?:^|>)(?!<aaaa>|\$)" "phase:2,deny,status:403,t:none,id:500401"
+	),
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"a" x 200000,
+	),
+},

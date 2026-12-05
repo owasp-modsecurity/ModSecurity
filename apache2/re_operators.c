@@ -371,8 +371,34 @@ static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
 #endif
 
 /* Extra room in the first output buffer of @rsub, for replacements longer
- * than their match (the buffer is doubled when it is not enough) */
+ * than their match (the buffer grows when it is not enough) */
 #define RSUB_OUTPUT_HEADROOM (10 * 1024)
+
+/* Makes room for need more bytes (and a terminating NUL) in the @rsub output
+ * buffer *buf, which holds size bytes in *maxsize: the buffer is at least
+ * doubled and what it holds is copied over, so that the rewrite goes on
+ * where it is. Returns 0 when the size does not fit in an unsigned int or
+ * the allocation fails. */
+static int msre_op_rsub_reserve(apr_pool_t *mp, char **buf,
+        unsigned int *maxsize, unsigned int size, unsigned int need)
+{
+    unsigned int want, grown;
+    char *bigger;
+
+    if (need <= *maxsize - size) return 1;
+    if (need > UINT_MAX - 1 - size) return 0;
+    want = size + need;
+    grown = (*maxsize > (UINT_MAX - 1) / 2) ? UINT_MAX - 1 : *maxsize * 2;
+    if (grown < want) grown = want;
+
+    bigger = apr_palloc(mp, grown + 1);
+    if (bigger == NULL) return 0;
+    memcpy(bigger, *buf, size);
+    *buf = bigger;
+    *maxsize = grown;
+
+    return 1;
+}
 
 /* Compiles an @rsub pattern with the options above, the i flag of the rule
  * and the configured PCRE limits (as for @rx) */
@@ -562,14 +588,14 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     msc_regex_t *regex = NULL;
     char *offset = NULL;
     char *data = NULL, *pattern = NULL;
-    char *data_out = NULL;
     char *my_error_msg = NULL;
     const char *nul = NULL;
     const char *errptr = NULL;
     int erroffset = 0;
     unsigned int size = 0;
     unsigned int maxsize=0;
-    int output_body = 0, input_body = 0, sl;
+    unsigned int sl;
+    int output_body = 0, input_body = 0;
     int ovector[33];
     int rc;
 
@@ -638,22 +664,22 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     if(strstr(rule->sub_str,"%{") != NULL)
         expand_macros(msr, str, rule, msr->mp);
 
-    maxsize=var->value_len+RSUB_OUTPUT_HEADROOM+1;
-
-nextround:
-
-    data = apr_pcalloc(msr->mp, maxsize+1);
-
+    if (var->value_len > UINT_MAX - 1 - RSUB_OUTPUT_HEADROOM) {
+        *error_msg = "Internal Error: cannot allocate memory";
+        return -1;
+    }
+    maxsize = var->value_len + RSUB_OUTPUT_HEADROOM;
+    data = apr_palloc(msr->mp, maxsize + 1);
     if(data == NULL) {
         *error_msg = "Internal Error: cannot allocate memory";
         return -1;
     }
-
-    data_out=data;
     size=0;
+
     /* The subject is passed with its length: it is not a C string (it can
      * contain NUL bytes), and measuring it before every match would be
-     * quadratic. */
+     * quadratic. The output buffer grows in place
+     * (msre_op_rsub_reserve()), so the rewrite is a single pass. */
     for (offset = (char*)var->value;
         (rc = msc_regexec_capture(regex, offset,
             var->value_len - (unsigned int)(offset - var->value),
@@ -671,13 +697,12 @@ nextround:
             s = ovector[1];
             p_len = 0;
         }
-        if (size+s>maxsize) {
-            maxsize*=2;
-            goto nextround;
+        if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, (unsigned int)s)) {
+            *error_msg = "Internal Error: cannot allocate memory";
+            return -1;
         }
-        memcpy(data_out,offset,s);
-        data_out+=s;
-        size+=s;
+        memcpy(data + size, offset, s);
+        size += s;
 
         //Copy of regex match with replacing data \1..\9
         for(i=0;i<str->value_len;)  {
@@ -696,26 +721,23 @@ nextround:
                     capture_len = 0;
                 }
 
-                if (size+capture_len>maxsize)
-                {
-                    maxsize*=2;
-                    goto nextround;
+                if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size,
+                        (unsigned int)capture_len)) {
+                    *error_msg = "Internal Error: cannot allocate memory";
+                    return -1;
                 }
                 if (capture_len > 0) {
-                    memcpy(data_out,offset+ovector[2*capture],capture_len);
+                    memcpy(data + size, offset + ovector[2*capture], capture_len);
                 }
-                data_out+= capture_len;
-                size+=capture_len;
+                size += capture_len;
                 i+=2;
             } else {
 
-                if (size+1>maxsize) {
-                    maxsize*=2;
-                    goto nextround;
+                if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
+                    *error_msg = "Internal Error: cannot allocate memory";
+                    return -1;
                 }
-                *data_out=*(str->value+i);
-                data_out++;
-                size++;
+                data[size++] = str->value[i];
                 i++;
             }
         }
@@ -730,13 +752,11 @@ nextround:
          * Perl's s///g result. */
         if (p_len == 0) {
             if ((unsigned int)(offset - var->value) >= var->value_len) break;
-            if (size+1>maxsize) {
-                maxsize*=2;
-                goto nextround;
+            if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
+                *error_msg = "Internal Error: cannot allocate memory";
+                return -1;
             }
-            *data_out=*offset;
-            data_out++;
-            size++;
+            data[size++] = *offset;
             offset++;
         }
     }
@@ -748,14 +768,13 @@ nextround:
 
     //Copy of data after the last regex match
     sl = var->value_len - (unsigned int)(offset - var->value);
-    if (size+sl>maxsize) {
-        maxsize*=2;
-        goto nextround;
+    if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, sl)) {
+        *error_msg = "Internal Error: cannot allocate memory";
+        return -1;
     }
-    memcpy(data_out,offset,sl);
-    data_out+=sl;
-    size+=sl;
-    *data_out=0;
+    memcpy(data + size, offset, sl);
+    size += sl;
+    data[size] = '\0';
 
     if ((rc < -1) && (msr->txcfg->debuglog_level >= 4)) {
         msr_log(msr, 4, "rsub: rewrite stopped at byte %u of %u (match error %d), "
