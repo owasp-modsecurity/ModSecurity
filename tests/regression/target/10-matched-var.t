@@ -323,7 +323,9 @@
 ### value by its length (operators, transformations, macros, logging, and now
 ### the copy in @ipMatch) read past the copy.
 
-# deterministic: the bytes after the NUL are part of the value
+# Deterministic: the bytes after the NUL are part of the value. (An @ipMatch
+# case with an 8 MB value after the NUL crashed the child only in 2 of 3 runs;
+# it was dropped, this case fails without the fix every time.)
 {
 	type => "target",
 	comment => "MATCHED_VARS (embedded NUL byte, length kept)",
@@ -345,36 +347,5 @@
 			"Content-Type" => "application/x-www-form-urlencoded",
 		],
 		"x=a%00b",
-	),
-},
-# @ipMatch copies MATCHED_VARS by its length: with a large value after the
-# NUL, a short copy of the value crashed the child process. The crash
-# depends on the memory layout (2 of 3 runs in ours); the case above fails
-# without the fix every time.
-{
-	type => "target",
-	comment => "MATCHED_VARS (\@ipMatch, embedded NUL byte, large value)",
-	conf => qq(
-		SecRuleEngine On
-		SecRequestBodyAccess On
-		SecRequestBodyLimit 20000000
-		SecRequestBodyNoFilesLimit 20000000
-		SecRule ARGS:x "\@rx ^1" "id:1,phase:2,t:none,pass,nolog,chain"
-			SecRule MATCHED_VARS "\@ipMatch 10.0.0.0/8" "t:none"
-		SecRule ARGS:x "\@rx ^1" "id:2,phase:2,t:none,pass,log,msg:'after'"
-	),
-	match_log => {
-		error => [ qr/msg "after"/, 1 ],
-		-error => [ qr/exit signal/, 1 ],
-	},
-	match_response => {
-		status => qr/^200$/,
-	},
-	request => new HTTP::Request(
-		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
-		[
-			"Content-Type" => "application/x-www-form-urlencoded",
-		],
-		"x=1%00" . ("A" x 8000000),
 	),
 },
