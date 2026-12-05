@@ -355,11 +355,10 @@
 		SecRule ARGS_GET:attack "\@streq yes" "id:500092,phase:2,deny,status:403"
 	),
 	match_log => {
-		# read back from the temporary file 8192 bytes at a time; the empty
-		# last element is the zero-length read at end of file, which the disk
-		# path returns as one more chunk (in-memory storage does not). It also
-		# shows that the body really went to disk
-		audit => [ qr/"body":\["D{8192}","D{808}\\u0000E",""\]/, 1 ],
+		# read back from the temporary file 8192 bytes at a time, which also
+		# shows that the body really went to disk; the zero-length read at
+		# the end of the file is not logged (as with in-memory storage)
+		audit => [ qr/"body":\["D{8192}","D{808}\\u0000E"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,

@@ -1004,8 +1004,14 @@ void sec_audit_logger_json(modsec_rec *msr) {
                          * not necessarily NUL-terminated (a full request
                          * body chunk fills its whole buffer) and may
                          * contain NUL bytes, so pass its length explicitly.
+                         * The disk storage returns one more, empty chunk
+                         * (rc 0) at the end of the file. It is always the
+                         * last one and carries no data: skip it, so that
+                         * memory and disk storage log the same array.
                          */
-                        yajl_gen_string(g, (const unsigned char *)chunk->data, chunk->length);
+                        if (chunk->length > 0) {
+                            yajl_gen_string(g, (const unsigned char *)chunk->data, chunk->length);
+                        }
                         chunk_offset += chunk->length;
                     }
 
