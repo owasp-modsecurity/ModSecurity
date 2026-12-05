@@ -438,6 +438,34 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
     return -1;
 }
 
+/* The next size of the STREAM_INPUT_BODY buffer when it is full (see
+ * modsecurity_request_body_to_stream()): doubled while the data fits in the
+ * limit, but not past the limit; grown by half once the data is over it. An
+ * over-limit body that is read to its end (SecRuleEngine DetectionOnly from a
+ * parent context with SecRequestBodyLimitAction Reject in a child context;
+ * in one context Reject becomes ProcessPartial) then peaks at about 1.5 times
+ * its size at most, instead of 2. Returns 0 when the size would overflow; the caller raises the
+ * result to what is needed.
+ */
+static apr_size_t stream_input_next_size(apr_size_t allocated, apr_size_t needed,
+    apr_size_t limit)
+{
+    apr_size_t grown = 0;
+
+    if ((limit > 0) && (needed > limit)) {
+        if (allocated <= ((apr_size_t)-1) - allocated / 2) {
+            grown = allocated + allocated / 2;
+        }
+    } else if (allocated <= ((apr_size_t)-1) / 2) {
+        grown = allocated * 2;
+        if ((limit > 0) && (grown > limit)) {
+            grown = limit;
+        }
+    }
+
+    return grown;
+}
+
 apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, apr_size_t buflen, char **error_msg) {
     assert(msr != NULL);
     assert(error_msg != NULL);
@@ -454,7 +482,8 @@ apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buf
      * While the data fits in SecRequestBodyLimit, the buffer does not grow
      * past the limit (plus the NUL). An over-limit body that is not rejected
      * (SecRequestBodyLimitAction ProcessPartial, SecRuleEngine DetectionOnly)
-     * goes past it; from there on the buffer doubles again.
+     * goes past it; from there on the buffer grows by half
+     * (stream_input_next_size()).
      */
     if (msr->txcfg->reqbody_limit > 0) {
         limit = (apr_size_t)msr->txcfg->reqbody_limit + 1;
@@ -466,13 +495,9 @@ apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buf
     if ((msr->stream_input_data == NULL)
         || (needed > msr->stream_input_allocated_length))
     {
-        if ((msr->stream_input_data != NULL)
-            && (msr->stream_input_allocated_length <= ((apr_size_t)-1) / 2))
-        {
-            allocate_length = msr->stream_input_allocated_length * 2;
-        }
-        if ((limit > 0) && (needed <= limit) && (allocate_length > limit)) {
-            allocate_length = limit;
+        if (msr->stream_input_data != NULL) {
+            allocate_length = stream_input_next_size(
+                msr->stream_input_allocated_length, needed, limit);
         }
         if (allocate_length < needed) {
             allocate_length = needed;
@@ -513,11 +538,9 @@ apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buf
                 allocate_length = (apr_size_t)(msr->request_content_length < msr->txcfg->reqbody_limit ? msr->request_content_length : msr->txcfg->reqbody_limit) + 1;
             }
         }
-        else if (msr->stream_input_allocated_length <= ((apr_size_t)-1) / 2) {
-            allocate_length = msr->stream_input_allocated_length * 2;
-            if ((limit > 0) && (needed <= limit) && (allocate_length > limit)) {
-                allocate_length = limit;
-            }
+        else {
+            allocate_length = stream_input_next_size(
+                msr->stream_input_allocated_length, needed, limit);
         }
         /* Never less than what is copied below: when an over-limit body is
          * not rejected, the first bucket can be larger than SecRequestBodyLimit.

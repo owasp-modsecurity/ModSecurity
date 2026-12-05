@@ -118,7 +118,7 @@
 # The stream buffer doubles, but not past SecRequestBodyLimit + 1 while the data
 # is within the limit. Chunked body of 3000, 1000 and 1000 bytes, limit 4096:
 # the buffer grows to 3001 bytes, then to 4097 (not to twice 3001), then, once
-# the data is over the limit, to twice that. ProcessPartial stops reading after
+# the data is over the limit, by half (6145). ProcessPartial stops reading after
 # the bucket that goes over the limit, so the stream holds all 5000 bytes.
 {
 	type => "misc",
@@ -134,7 +134,7 @@
 		SecRule STREAM_INPUT_BODY "!\@rx ^a{3000}b{1000}c{1000}\$" "phase:2,deny,status:403,id:500306"
 	),
 	match_log => {
-		debug => [ qr/contains 3000 bytes\..*Stream buffer resized to 3001 bytes\..*contains 1000 bytes\..*Stream buffer resized to 4097 bytes\..*contains 1000 bytes\..*Stream buffer resized to 8194 bytes\./s, 1 ],
+		debug => [ qr/contains 3000 bytes\..*Stream buffer resized to 3001 bytes\..*contains 1000 bytes\..*Stream buffer resized to 4097 bytes\..*contains 1000 bytes\..*Stream buffer resized to 6145 bytes\./s, 1 ],
 		-error => [ qr/AddressSanitizer|exit signal/, 1 ],
 	},
 	match_response => {
@@ -152,6 +152,51 @@
 	) . sprintf("%x\r\n", 3000) . ("a" x 3000) . "\r\n"
 	  . sprintf("%x\r\n", 1000) . ("b" x 1000) . "\r\n"
 	  . sprintf("%x\r\n", 1000) . ("c" x 1000) . "\r\n"
+	  . "0\r\n\r\n",
+},
+
+# Past the limit the buffer grows by half, not by doubling: with SecRuleEngine
+# DetectionOnly and SecRequestBodyLimitAction Reject (from a <Location>, see
+# config/20-stream-input-over-limit.t) nothing stops reading at the limit, and
+# the stream holds the whole body. Chunks of 3000, 1000, 1000 and 2000 bytes,
+# limit 4096: 3001, 4097, then 6145 and 9217 (it used to be 8194, which the last
+# chunk still fitted in).
+{
+	type => "misc",
+	comment => "STREAM_INPUT_BODY buffer grows by half past SecRequestBodyLimit (DetectionOnly with Reject, chunked)",
+	conf => qq(
+		SecRuleEngine DetectionOnly
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRequestBodyLimit 4096
+		<Location />
+			SecRequestBodyLimitAction Reject
+		</Location>
+		SecRule STREAM_INPUT_BODY "\@rx ^a{3000}b{1000}c{1000}d{2000}\$" "phase:2,log,pass,id:500307"
+	),
+	match_log => {
+		debug => [ qr/Stream buffer resized to 3001 bytes\..*Stream buffer resized to 4097 bytes\..*Stream buffer resized to 6145 bytes\..*Stream buffer resized to 9217 bytes\./s, 1 ],
+		error => [ qr/Pattern match .* at STREAM_INPUT_BODY\. .*id "500307"/, 1 ],
+		-error => [ qr/AddressSanitizer|exit signal/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+		POST /test.txt HTTP/1.1
+		Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+		Content-Type: text/plain
+		Transfer-Encoding: chunked
+		Connection: close
+
+		),
+	) . sprintf("%x\r\n", 3000) . ("a" x 3000) . "\r\n"
+	  . sprintf("%x\r\n", 1000) . ("b" x 1000) . "\r\n"
+	  . sprintf("%x\r\n", 1000) . ("c" x 1000) . "\r\n"
+	  . sprintf("%x\r\n", 2000) . ("d" x 2000) . "\r\n"
 	  . "0\r\n\r\n",
 },
 
