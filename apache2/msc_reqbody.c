@@ -420,14 +420,7 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
          * time the limit is exceeded, and only if the parser has not
          * failed.
          */
-        if ((msr->json != NULL) && (msr->msc_reqbody_error == 0)) {
-            char *my_error_msg = NULL;
-
-            if (json_process_flush(msr, &my_error_msg) < 0) {
-                msr->msc_reqbody_error_msg = apr_psprintf(msr->mp, "JSON parsing error: %s", my_error_msg);
-                msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
-            }
-        }
+        json_process_flush_record(msr);
 #endif
 
         msr->msc_reqbody_error = 1;
@@ -702,15 +695,8 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
     /* The JSON processor may still be holding back the tail of the body;
      * an error in it is recorded as in modsecurity_request_body_store().
      */
-    if ((msr->json != NULL) && (msr->msc_reqbody_error == 0)) {
-        char *my_error_msg = NULL;
-
-        if (json_process_flush(msr, &my_error_msg) < 0) {
-            *error_msg = apr_psprintf(msr->mp, "JSON parsing error: %s", my_error_msg);
-            msr->msc_reqbody_error = 1;
-            msr->msc_reqbody_error_msg = *error_msg;
-            msr_log(msr, 2, "%s", *error_msg);
-        }
+    if (json_process_flush_record(msr) < 0) {
+        *error_msg = (char *)msr->msc_reqbody_error_msg;
     }
 #endif
 

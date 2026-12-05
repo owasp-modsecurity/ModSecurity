@@ -73,5 +73,7 @@ int DSOLOCAL json_process_chunk(modsec_rec *msr, const char *buf,
 
 int DSOLOCAL json_process_flush(modsec_rec *msr, char **error_msg);
 
+int DSOLOCAL json_process_flush_record(modsec_rec *msr);
+
 #endif
 #endif

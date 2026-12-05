@@ -1046,15 +1046,7 @@ static int hook_request_late(request_rec *r) {
          * that the rules of phases 3, 4 and 5 (which run on the error
          * response) and the audit log see it.
          */
-        if ((msr->json != NULL) && (msr->msc_reqbody_error == 0)) {
-            char *json_error_msg = NULL;
-
-            if (json_process_flush(msr, &json_error_msg) < 0) {
-                msr->msc_reqbody_error = 1;
-                msr->msc_reqbody_error_msg = apr_psprintf(msr->mp, "JSON parsing error: %s", json_error_msg);
-                msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
-            }
-        }
+        json_process_flush_record(msr);
 #endif
         r->connection->keepalive = AP_CONN_CLOSE;
         return rc;

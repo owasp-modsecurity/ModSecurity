@@ -518,6 +518,30 @@ int json_process_flush(modsec_rec *msr, char **error_msg) {
 }
 
 /**
+ * Calls json_process_flush() where reading or storing the body stops, and
+ * records a parse error in it as a request body error: msc_reqbody_error is
+ * set, msc_reqbody_error_msg is "JSON parsing error: ..." and the message is
+ * logged at level 2. Does nothing when there is no JSON processor or an
+ * error is already recorded. Returns -1 on a parse error, 1 otherwise.
+ */
+int json_process_flush_record(modsec_rec *msr) {
+    assert(msr != NULL);
+    char *my_error_msg = NULL;
+
+    if ((msr->json == NULL) || (msr->msc_reqbody_error != 0)) return 1;
+
+    if (json_process_flush(msr, &my_error_msg) < 0) {
+        msr->msc_reqbody_error = 1;
+        msr->msc_reqbody_error_msg = apr_psprintf(msr->mp, "JSON parsing error: %s",
+            my_error_msg);
+        msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+        return -1;
+    }
+
+    return 1;
+}
+
+/**
  * Finalise JSON parsing.
  */
 int json_complete(modsec_rec *msr, char **error_msg) {
