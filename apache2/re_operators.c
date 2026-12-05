@@ -149,6 +149,20 @@ static int msre_op_ipmatch_param_init(msre_rule *rule, char **error_msg) {
     return 1;
 }
 
+/* A copy of the value terminated at value_len, for operators that read it as
+ * a C string (the value is not always NUL-terminated there: in-place
+ * transformations that shorten it leave the old bytes behind). It is taken
+ * from the per-rule pool, which is cleared before the next rule, so that a
+ * large value inspected by many rules is not kept for the whole transaction.
+ * Callers must not keep a pointer into the result beyond the operator call
+ * (format messages and variables into msr->mp).
+ */
+static const char *msre_op_value_copy(modsec_rec *msr, const msre_var *var) {
+    apr_pool_t *pool = (msr->msc_rule_mptmp != NULL) ? msr->msc_rule_mptmp : msr->mp;
+
+    return apr_pstrmemdup(pool, var->value, var->value_len);
+}
+
 /**
 * \brief Execution function to ipmatch operator
 *
@@ -178,11 +192,8 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
 
     rtree = rule->ip_op;
 
-    /* The value is not always NUL-terminated at value_len (in-place
-     * transformations that shorten it leave the old bytes behind), so
-     * work on a terminated copy.
-     */
-    ip = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    ip = msre_op_value_copy(msr, var);
     if (ip == NULL) {
         *error_msg = apr_psprintf(msr->mp, "IPmatch: no value to inspect.");
         return -1;
@@ -327,8 +338,8 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
             rtree->ipv4_tree->count, rtree->ipv6_tree->count);
     }
 
-    /* Work on a copy terminated at value_len (see @ipMatch). */
-    ip = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    ip = msre_op_value_copy(msr, var);
     if (ip == NULL) {
         *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: no value to inspect.");
         return -1;
@@ -3938,8 +3949,8 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
     *error_msg = NULL;
 
-    /* Work on a copy terminated at value_len (see @ipMatch). */
-    geo_host = apr_pstrmemdup(msr->mp, var->value, var->value_len);
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    geo_host = msre_op_value_copy(msr, var);
     if (geo_host == NULL) {
         *error_msg = apr_psprintf(msr->mp, "Geo lookup: no value to inspect.");
         return -1;
