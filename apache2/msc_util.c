@@ -2712,6 +2712,26 @@ int ip_tree_from_uri(TreeRoot **rtree, char *uri,
 }
 #endif
 
+/* At most this many bytes of a value that is not an address are echoed in
+ * the "bad specification" message: no textual address is longer (an IPv6
+ * address with a zone id included). */
+#define IPMATCH_ECHO_MAX 64
+
+/* The value is request data: escape it, so that it cannot end the message or
+ * the log line, and cut it at IPMATCH_ECHO_MAX bytes, so that a long value is
+ * not copied whole into the pool on every call. */
+static char *ipmatch_echo(apr_pool_t *mp, const char *value)
+{
+    unsigned long int len = 0;
+
+    while (len <= IPMATCH_ECHO_MAX && value[len] != '\0') len++;
+    if (len > IPMATCH_ECHO_MAX) {
+        return apr_pstrcat(mp, log_escape_ex(mp, value, IPMATCH_ECHO_MAX),
+            "...", NULL);
+    }
+    return log_escape_ex(mp, value, len);
+}
+
 int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     const char *value, modsec_rec *msr, char **error_msg)
 {
@@ -2732,7 +2752,7 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     if (strchr(value, ':') == NULL) {
         if (inet_pton(AF_INET, value, &(in.s_addr)) <= 0) {
             *error_msg = apr_psprintf(mp, "IPmatch: bad IPv4 " \
-                "specification \"%s\".", value);
+                "specification \"%s\".", ipmatch_echo(mp, value));
             return -1;
         }
 
@@ -2745,7 +2765,7 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     else {
         if (inet_pton(AF_INET6, value, &(in6.s6_addr)) <= 0) {
             *error_msg = apr_psprintf(mp, "IPmatch: bad IPv6 " \
-                "specification \"%s\".", value);
+                "specification \"%s\".", ipmatch_echo(mp, value));
             return -1;
         }
 
