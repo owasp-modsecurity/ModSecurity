@@ -14,6 +14,24 @@
 
 #include "msc_gsb.h"
 
+/* Tells whether hash is 32 lower-case hex characters, the form verify_gsb()
+ * looks up (bytes2hex() writes lower case): any other entry can never match.
+ */
+static int gsb_is_hash(const char *hash)
+{
+    int i;
+
+    for (i = 0; i < 32; i++) {
+        if (!(((hash[i] >= '0') && (hash[i] <= '9'))
+            || ((hash[i] >= 'a') && (hash[i] <= 'f'))))
+        {
+            return 0;
+        }
+    }
+
+    return (hash[32] == '\0');
+}
+
 /** \brief Load GSB database
  *
  * \param dcfg Pointer to directory configuration
@@ -33,6 +51,7 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
     apr_size_t nbytes;
     char *buf = NULL, *p = NULL, *savedptr = NULL;
     char *op = NULL;
+    int added = 0, removed = 0, ignored = 0;
 
     if ((rc = apr_file_open(&gsb->db, gsb->dbfn, APR_READ, APR_OS_DEFAULT, mp)) != APR_SUCCESS) {
         *error_msg = apr_psprintf(mp, "Could not open gsb database \"%s\": %s", gsb->dbfn, apr_strerror(rc, errstr, 1024));
@@ -91,21 +110,26 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         return 0;
     }
 
-    /* Entries are separated by TAB only. The 32 characters after the first
-     * "+" or "-" of an entry must end it, so a CR or LF after them (for
-     * example a newline at the end of the file) makes the entry longer and
-     * it is ignored.
+    /* Entries are separated by TAB only. The 32 lower-case hex characters
+     * after the first "+" or "-" of an entry must end it, so a CR or LF after
+     * them (for example a newline at the end of the file) makes the entry
+     * longer and it is ignored, as is an entry in upper case. The numbers of
+     * entries loaded and ignored are logged below.
      */
     p = apr_strtok(buf,"\t",&savedptr);
 
     while (p != NULL)   {
 
+        int used = 0;
+
         op = strchr(p,'+');
 
         if(op != NULL)   {
             char *hash = ++op;
-            if(strlen(hash) == 32)   {
+            if(gsb_is_hash(hash))   {
                 apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, "malware");
+                added++;
+                used = 1;
             }
         }
 
@@ -113,15 +137,36 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
 
         if(op != NULL)   {
             char *hash = ++op;
-            if(strlen(hash) == 32)   {
-                apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, NULL);
+            if(gsb_is_hash(hash))   {
+                if (apr_hash_get(gsb->gsb_table, hash, APR_HASH_KEY_STRING) != NULL) {
+                    apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, NULL);
+                    removed++;
+                }
+                used = 1;
             }
         }
+
+        if (!used) ignored++;
 
         p = apr_strtok(NULL,"\t",&savedptr);
     }
 
     apr_file_close(gsb->db);
+
+    /* A file in another format (one entry per line, upper-case hex) loads
+     * nothing that can match, and @gsbLookup then matches nothing: warn at
+     * startup when an entry was ignored or a non-empty file loaded nothing.
+     * A file without problems is not reported: while the configuration is
+     * read, httpd prints a notice whatever the LogLevel and drops anything
+     * below a warning.
+     */
+    if ((ignored > 0) || ((apr_hash_count(gsb->gsb_table) == 0) && (nbytes > 0))) {
+        ap_log_perror(APLOG_MARK, APLOG_WARNING, 0, mp,
+            "ModSecurity: gsb database \"%s\": %d entries ignored (not \"+\" or \"-\" "
+            "and 32 lower-case hex characters, separated by TAB); "
+            "%u in the table (%d added, %d removed).",
+            gsb->dbfn, ignored, apr_hash_count(gsb->gsb_table), added, removed);
+    }
 
     return 1;
 }
