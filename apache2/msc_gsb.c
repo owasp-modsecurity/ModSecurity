@@ -46,7 +46,7 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
     }
 
     /* finfo.size is an apr_off_t (64-bit with large file support and on
-     * Windows), while malloc() and apr_file_read_full() take a size_t: on a
+     * Windows), while apr_palloc() and apr_file_read_full() take a size_t: on a
      * 32-bit build a larger file would be truncated to a smaller buffer and a
      * partial read. Refuse such a file instead.
      */
@@ -62,7 +62,10 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         return 0;
     }
 
-    buf = (char *)malloc((apr_size_t)finfo.size + 1);
+    /* From the configuration pool: the hash table keeps pointers into the
+     * buffer as its keys, so it lives as long as the table.
+     */
+    buf = (char *)apr_palloc(mp, (apr_size_t)finfo.size + 1);
 
     if (buf == NULL)   {
         *error_msg = apr_psprintf(mp, "Could not alloc memory for gsb data");
@@ -74,8 +77,6 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
 
     if (rc != APR_SUCCESS)   {
         *error_msg = apr_psprintf(mp, "Could not read gsb database \"%s\": %s", gsb->dbfn, apr_strerror(rc, errstr, 1024));
-        free(buf);
-        buf = NULL;
         apr_file_close(gsb->db);
         return 0;
     }
@@ -86,8 +87,6 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
 
     if (gsb->gsb_table == NULL)   {
         *error_msg = apr_psprintf(mp, "Could not alloc memory for gsb table");
-        free(buf);
-        buf = NULL;
         apr_file_close(gsb->db);
         return 0;
     }
@@ -106,10 +105,7 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         if(op != NULL)   {
             char *hash = ++op;
             if(strlen(hash) == 32)   {
-                /* apr_hash_set() keeps the key pointer, so the key must
-                 * outlive buf, which is freed below: copy it into the pool.
-                 */
-                apr_hash_set(gsb->gsb_table, apr_pstrdup(mp, hash), APR_HASH_KEY_STRING, "malware");
+                apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, "malware");
             }
         }
 
@@ -118,9 +114,6 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         if(op != NULL)   {
             char *hash = ++op;
             if(strlen(hash) == 32)   {
-                /* A NULL value only deletes the entry: apr_hash_set() does
-                 * not keep this key, so it may point into buf.
-                 */
                 apr_hash_set(gsb->gsb_table, hash, APR_HASH_KEY_STRING, NULL);
             }
         }
@@ -129,9 +122,6 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
     }
 
     apr_file_close(gsb->db);
-
-    free(buf);
-    buf = NULL;
 
     return 1;
 }
