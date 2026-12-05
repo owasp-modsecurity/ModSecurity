@@ -226,6 +226,30 @@
 		"a secret\0b secret\0c",
 	),
 },
+# The two cases below write a page into htdocs, request it and remove the page
+# again whatever the outcome (rsub_page() runs inside the test sub, which the
+# harness calls before it checks the logs). The helper is a named sub inside
+# do { ...; () }, which adds no element to the list of tests.
+do {
+	# Writes $content to htdocs/$name, requests it, removes the file and
+	# returns the response (dies, after the removal, if the request did).
+	sub rsub_page {
+		my ($name, $content) = @_;
+		my $path = "$ENV{HTDOCS}/$name";
+		open(my $page, ">", $path) or die "$path: $!";
+		print $page $content;
+		close $page;
+		my $response = eval {
+			do_request(new HTTP::Request(
+				GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/$name"));
+		};
+		my $error = $@;
+		unlink($path);
+		die $error if $error;
+		return $response;
+	}
+	();
+},
 {
 	type => "misc",
 	comment => "rsub (response with a NUL byte, pattern that matches nothing)",
@@ -240,24 +264,14 @@
 		</Files>
 		SecRule STREAM_OUTPUT_BODY "\@rsub s/NotInThePage/x/" "phase:4,pass,nolog,t:none,id:500333"
 	),
-	prerun => sub {
-		open(my $page, ">", "$ENV{HTDOCS}/rsub-nul.html") or die $!;
-		print $page "<p>first half</p>\0<p>second half</p>\n";
-		close $page;
-		return 0;
-	},
-	match_response => {
-		status => qr/^200$/,
-		content => qr/\A<p>first half<\/p>\0<p>second half<\/p>\n\z/,
-	},
 	test => sub {
-		# Remove the page again (runs only when the response matched)
-		unlink("$ENV{HTDOCS}/rsub-nul.html");
-		return 0;
+		my $response = rsub_page("rsub-nul.html",
+			"<p>first half</p>\0<p>second half</p>\n");
+		return 0 if $response->code == 200
+			&& $response->content =~ /\A<p>first half<\/p>\0<p>second half<\/p>\n\z/;
+		msg("status " . $response->code . ", body: " . $response->content);
+		return 1;
 	},
-	request => new HTTP::Request(
-		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/rsub-nul.html",
-	),
 },
 # The PCRE limits on STREAM_OUTPUT_BODY in phase 4: the first match is rewritten,
 # the rest of the page is sent unchanged, and the flag is set for a phase-4 rule
@@ -281,29 +295,19 @@
 		SecRule STREAM_OUTPUT_BODY "\@rsub s/secret|<!--.*?-->/public/" "phase:4,pass,nolog,t:none,id:500350"
 		SecRule TX:MSC_PCRE_LIMITS_EXCEEDED "!\@streq 0" "phase:4,pass,log,msg:'rsub limit flagged',id:500351"
 	),
-	prerun => sub {
-		open(my $page, ">", "$ENV{HTDOCS}/rsub-limit.html") or die $!;
-		print $page "secret tail <!-- " . ("A" x 5000) . " -->\n";
-		close $page;
-		return 0;
-	},
 	match_log => {
 		debug => [ qr/PCRE limits exceeded/, 1 ],
 		error => [ qr/\[id "500351"\]/, 1 ],
 		-debug => [ qr/Operator rsub succeeded/, 1 ],
 	},
-	match_response => {
-		status => qr/^200$/,
-		content => qr/\Apublic tail <!-- A{5000} -->\n\z/,
-	},
 	test => sub {
-		# Remove the page again (runs only when the response matched)
-		unlink("$ENV{HTDOCS}/rsub-limit.html");
-		return 0;
+		my $response = rsub_page("rsub-limit.html",
+			"secret tail <!-- " . ("A" x 5000) . " -->\n");
+		return 0 if $response->code == 200
+			&& $response->content =~ /\Apublic tail <!-- A{5000} -->\n\z/;
+		msg("status " . $response->code . ", body: " . substr($response->content, 0, 200));
+		return 1;
 	},
-	request => new HTTP::Request(
-		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/rsub-limit.html",
-	),
 },
 # More groups than the ovector holds (msc_regexec_capture() returns 0): \1..\9 are still set
 # Parity test: passes without the fix too (covers the rc == 0 branch of the new code)
