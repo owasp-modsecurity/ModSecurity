@@ -686,14 +686,18 @@ int modsecProcessResponse(request_rec *r)   {
             modsecReadResponse(r, buf, 8192, &readcnt, &is_eos);
 
             if(readcnt > 0) {
-                char *tmp = (char *)apr_palloc(r->pool, readcnt);
-                if (tmp == NULL) {
+                /* A heap bucket copies the chunk and frees it with the
+                 * bucket. A pool bucket registers a cleanup on r->pool for
+                 * every chunk, and apr_pool_cleanup_kill() searches that
+                 * list when the bucket is destroyed: destroying the brigade
+                 * of a large body, oldest chunk first, took minutes
+                 * (about 131,000 chunks of 8 KiB for 1 GiB). */
+                e = apr_bucket_heap_create(buf, readcnt, NULL, r->connection->bucket_alloc);
+                if (e == NULL) {
                     msr_log(msr, 1, "Process response: Failed to allocate memory for the response body.");
                     modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
                     return HTTP_INTERNAL_SERVER_ERROR;
                 }
-                memcpy(tmp, buf, readcnt);
-                e = apr_bucket_pool_create(tmp, readcnt, r->pool, r->connection->bucket_alloc);
                 APR_BRIGADE_INSERT_TAIL(bb_in, e);
             }
         }
