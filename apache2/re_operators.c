@@ -990,6 +990,7 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
         const char *sep = NULL, *p = NULL, *hmac = NULL;
         char *hash_link = NULL, *nlink = NULL, *hmac_log = NULL;
         const char *hash_link_log = NULL;
+        apr_size_t hmac_len = 0;
 
         if (strlen(pattern) > 252) {
             *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s.",
@@ -1064,12 +1065,28 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
             if((hash_link == NULL) || !msre_op_validateHash_equal(hmac, hash_link))    {
 
                 /* The hash value comes from the request: escape it, and cut
-                 * it as the pattern is cut, so that it does not push the
-                 * rule metadata out of the alert.
+                 * the escaped value to at most 252 bytes, so that it does
+                 * not push the rule metadata out of the alert
+                 * (the message is formatted into 1024 bytes). The cut is
+                 * moved back to the start of an escape sequence, so that it
+                 * cannot split one. Only the part that can be logged is
+                 * escaped.
                  */
-                hmac_log = log_escape(msr->mp, hmac);
-                if (strlen(hmac_log) > 252) {
-                    hmac_log = apr_psprintf(msr->mp, "%.252s ...", hmac_log);
+                hmac_len = strlen(hmac);
+                hmac_log = log_escape_ex(msr->mp, hmac, (hmac_len > 252) ? 252 : hmac_len);
+                if ((hmac_len > 252) || (strlen(hmac_log) > 252)) {
+                    apr_size_t cut = 0;
+                    apr_size_t step;
+
+                    /* log_escape_ex() writes '\' only as the start of an
+                     * escape: "\xHH" is 4 bytes, any other escape 2.
+                     */
+                    while (hmac_log[cut] != '\0') {
+                        step = (hmac_log[cut] != '\\') ? 1 : ((hmac_log[cut + 1] == 'x') ? 4 : 2);
+                        if (cut + step > 252) break;
+                        cut += step;
+                    }
+                    hmac_log = apr_psprintf(msr->mp, "%.*s ...", (int)cut, hmac_log);
                 }
 
                 /* The computed hash is a valid signature of a link the client

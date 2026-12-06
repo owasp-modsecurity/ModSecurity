@@ -659,6 +659,151 @@
 },
 {
 	type => "misc",
+	comment => "validateHash - cut does not split an escaped quote",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500434,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{251} \.\.\.\] is not valid .*\[id "500434"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 251) . "%22",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - cut does not split an escaped backslash",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500435,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{251} \.\.\.\] is not valid .*\[id "500435"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 251) . "%5c",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - cut does not split a hex escape",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500436,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{250} \.\.\.\] is not valid .*\[id "500436"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 250) . "%01",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - escaped value of exactly 252 bytes is not cut",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500439,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{250}\\\\"\] is not valid .*\[id "500439"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 250) . "%22",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - hex escape that ends at the cut is kept",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500440,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{248}\\\\x01 \.\.\.\] is not valid .*\[id "500440"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 248) . "%01AAA",
+	),
+},
+# The next two tests also pass when the escaped value is cut blindly at 252
+# bytes. 500437 checks that an escaped backslash followed by "x" is not read
+# as a hex escape when the cut is placed; 500438 fails if the value is cut
+# before it is escaped (the alert then loses the rule id).
+# Apache escapes a backslash in the error log once more: \x01 in the alert is \\x01 there.
+{
+	type => "misc",
+	comment => "validateHash - cut after an escaped backslash followed by x",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500437,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[A{248}\\\\\\\\xB \.\.\.\] is not valid .*\[id "500437"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("A" x 248) . "%5cx" . ("B" x 10),
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - hash value of control bytes does not remove the rule metadata from the alert",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecRule REQUEST_URI "\@validateHash index" "phase:1,deny,status:403,id:500438,t:urlDecodeUni"
+	),
+	match_log => {
+		error => [ qr/hash value = \[(?:\\\\x01){63} \.\.\.\] is not valid .*\[id "500438"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=1&crypt=" . ("%01" x 300),
+	),
+},
+{
+	type => "misc",
 	comment => "validateHash - line feed in the URI is escaped in the debug log",
 	conf => qq(
 		SecRuleEngine On
