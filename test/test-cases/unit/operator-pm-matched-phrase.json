@@ -20,6 +20,15 @@
    {
       "type": "op",
       "name": "pm",
+      "param": "aabx b",
+      "input": "AAB",
+      "capture": 1,
+      "output": "b",
+      "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "pm",
       "param": "abcdex bcdy cdz de",
       "input": "abcde",
       "capture": 1,
