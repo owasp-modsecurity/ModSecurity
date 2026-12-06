@@ -1,7 +1,6 @@
 ### Operators that read their input as a C string (@ipMatch, @ipMatchFromFile,
 ### @geoLookup): MATCHED_VAR, cached and shortened transformation results
-### (ARGS:ip), and MATCHED_VARS (cases 16-17; case 17 depends on the memory
-### layout, see its comment)
+### (ARGS:ip), and MATCHED_VARS (case 16)
 ###
 ### Cases 1-7 check MATCHED_VAR without a transformation. Whether they fail on
 ### an unfixed build depends on what follows the unterminated copy in the
