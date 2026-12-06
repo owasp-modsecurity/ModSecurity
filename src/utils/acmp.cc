@@ -66,7 +66,8 @@ static void acmp_strtoucs(ACMP *parser, const char *str, long *ucs_chars, int le
     const char *c = str;
 
     for (int i = 0;i < len;i++) {
-        *(ucs_chars++) = *(c++);
+        /* as unsigned, the same way acmp_process_quick() reads the input */
+        *(ucs_chars++) = (unsigned char)*(c++);
     }
 }
 
