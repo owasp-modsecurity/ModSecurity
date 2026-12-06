@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html)); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
 	();
 },
 
@@ -509,6 +509,10 @@ do {
 		close($fh);
 		return 0;
 	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Charset \[Shift_JIS\] cannot be kept, the response is not rewritten\./, 1 ],
+	},
 	match_response => {
 		status => qr/^200$/,
 		content => qr/charset=Shift_JIS.*href="\/page\.php\?id=1".*var query = "\x95\x5c\x5c\x22-alert/s,
@@ -991,6 +995,10 @@ do {
 		close($fh);
 		return 0;
 	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/init_response_body_html_parser: Content-Encoding \[[^\]]*\], the response is not rewritten\./, 1 ],
+	},
 	match_response => {
 		status => qr/^200$/,
 		content => qr/href="\/page\.php\?id=1"/,
@@ -1024,6 +1032,10 @@ do {
 			. "</body></html>\n";
 		close($fh);
 		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Byte order mark, the response is not rewritten\./, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -1092,6 +1104,11 @@ do {
 			. "</body></html>\n";
 		close($fh);
 		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/inject_hashed_response_body: The rewritten page contains ESC, or a browser would not find its charset, the response is not rewritten\./, 1 ],
+		-error => [ qr/Unable to inject hash/, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -1398,6 +1415,10 @@ do {
 		close($fh);
 		return 0;
 	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: NUL byte, the response is not rewritten\./, 1 ],
+	},
 	match_response => {
 		status => qr/^200$/,
 		content => qr/href="\/page\.php\?id=1"/,
@@ -1641,5 +1662,118 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-push.html",
+	),
+},
+# The hash engine no longer writes its own Content-Type ("text/html;UTF-8",
+# without "charset="). httpd replaced it in the response, but mod_cache stored
+# it, so every later client got it from the cache: a rewritten page, and also
+# a page the engine then sent unchanged (ESC). Two requests: the first one
+# (in prerun) fills the cache, the second one is answered from it.
+{
+	type => "config",
+	comment => "SecHashEngine (mod_cache: a rewritten page keeps its Content-Type)",
+	conf => qq(
+		<IfModule !cache_module>
+			LoadModule cache_module $ENV{MODULES_DIR}/mod_cache.so
+		</IfModule>
+		<IfModule !cache_disk_module>
+			LoadModule cache_disk_module $ENV{MODULES_DIR}/mod_cache_disk.so
+		</IfModule>
+		CacheRoot $ENV{TEMP_DIR}/hash-cache
+		CacheEnable disk /
+		CacheHeader On
+		CacheDefaultExpire 600
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-cache.html>
+			ForceType "text/html; charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		use File::Path qw(remove_tree make_path);
+		remove_tree("$ENV{TEMP_DIR}/hash-cache");
+		make_path("$ENV{TEMP_DIR}/hash-cache") or return 1;
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-cache.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		# a day old: mod_cache then treats the stored copy as fresh
+		utime(time - 86400, time - 86400, "$ENV{HTDOCS}/hash-cache.html") or return 1;
+		my $r = LWP::UserAgent->new->request(HTTP::Request->new(
+			GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache.html"));
+		return ($r->code == 200 && $r->content =~ /crypt=/) ? 0 : 1;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=/,
+		raw => qr/^X-Cache: HIT.*^Content-Type: text\/html; charset=utf-8\r?$|^Content-Type: text\/html; charset=utf-8\r?\n.*^X-Cache: HIT/msi,
+		-raw => qr/^Content-Type: (?!text\/html; charset=utf-8\r?$)/mi,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (mod_cache: a page sent unchanged after the rewrite keeps its Content-Type)",
+	conf => qq(
+		<IfModule !cache_module>
+			LoadModule cache_module $ENV{MODULES_DIR}/mod_cache.so
+		</IfModule>
+		<IfModule !cache_disk_module>
+			LoadModule cache_disk_module $ENV{MODULES_DIR}/mod_cache_disk.so
+		</IfModule>
+		CacheRoot $ENV{TEMP_DIR}/hash-cache
+		CacheEnable disk /
+		CacheHeader On
+		CacheDefaultExpire 600
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-cache-esc.html>
+			ForceType "text/html; charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		use File::Path qw(remove_tree make_path);
+		remove_tree("$ENV{TEMP_DIR}/hash-cache");
+		make_path("$ENV{TEMP_DIR}/hash-cache") or return 1;
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-cache-esc.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>&#27;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		# a day old: mod_cache then treats the stored copy as fresh
+		utime(time - 86400, time - 86400, "$ENV{HTDOCS}/hash-cache-esc.html") or return 1;
+		my $r = LWP::UserAgent->new->request(HTTP::Request->new(
+			GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache-esc.html"));
+		return ($r->code == 200 && $r->content !~ /crypt=/) ? 0 : 1;
+	},
+	# the first request (prerun) went out unchanged because of the ESC check
+	match_log => {
+		error => [ qr/The rewritten page contains ESC, or a browser would not find its charset, the response is not rewritten\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/&#27;/,
+		-content => qr/crypt=/,
+		raw => qr/^X-Cache: HIT.*^Content-Type: text\/html; charset=utf-8\r?$|^Content-Type: text\/html; charset=utf-8\r?\n.*^X-Cache: HIT/msi,
+		-raw => qr/^Content-Type: (?!text\/html; charset=utf-8\r?$)/mi,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache-esc.html",
 	),
 },

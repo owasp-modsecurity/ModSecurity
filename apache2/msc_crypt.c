@@ -621,16 +621,14 @@ static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, co
     /* NUL: a UTF-16 page without a byte order mark (a browser recognises
      * it by its XML declaration), or no HTML page a browser reads as ours. */
     if (memchr(msr->resbody_data, 0, n) != NULL) {
-        if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4, "html_page_encoding: NUL byte, the response is not rewritten.");
+        msr_log(msr, 3, "html_page_encoding: NUL byte, the response is not rewritten.");
         return NULL;
     }
 
     /* A byte order mark decides the encoding for a browser. */
     if ((n >= 2 && ((b[0] == 0xFE && b[1] == 0xFF) || (b[0] == 0xFF && b[1] == 0xFE)))
             || (n >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)) {
-        if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4, "html_page_encoding: Byte order mark, the response is not rewritten.");
+        msr_log(msr, 3, "html_page_encoding: Byte order mark, the response is not rewritten.");
         return NULL;
     }
 
@@ -683,9 +681,9 @@ static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, co
     }
     if (cls == HTML_CS_LATIN1) return "ISO-8859-1";
 
-    if (msr->txcfg->debuglog_level >= 4)
-        msr_log(msr, 4, "html_page_encoding: Charset [%s] cannot be kept, "
-                "the response is not rewritten.", label ? log_escape(msr->mp, label) : "none");
+    msr_log(msr, 3, "html_page_encoding: Charset [%s] cannot be kept, "
+                "the response is not rewritten.",
+                label ? log_escape_ex(msr->mp, label, strlen(label) > 64 ? 64 : strlen(label)) : "none");
     return NULL;
 }
 
@@ -737,9 +735,9 @@ int init_response_body_html_parser(modsec_rec *msr)   {
             && (apr_strnatcasecmp(msr->r->content_encoding, "(null)") != 0)) {
         /* The body is encoded (compressed): it was parsed with the
          * Content-Encoding value as a charset. */
-        if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4, "init_response_body_html_parser: Content-Encoding [%s], "
-                    "the response is not rewritten.", log_escape(msr->mp, msr->r->content_encoding));
+        msr_log(msr, 3, "init_response_body_html_parser: Content-Encoding [%s], "
+                    "the response is not rewritten.", log_escape_ex(msr->mp, msr->r->content_encoding,
+                    strlen(msr->r->content_encoding) > 64 ? 64 : strlen(msr->r->content_encoding)));
         return -1;
     }
 
@@ -1492,6 +1490,7 @@ ctx_error:
  * \param elts Number of hashed elements
  *
  * \retval 1 On success
+ * \retval 0 The page is sent unchanged on purpose (already logged)
  * \retval -1 On fail
  */
 int inject_hashed_response_body(modsec_rec *msr, int elts) {
@@ -1499,7 +1498,7 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     xmlOutputBufferPtr output_buf = NULL;
     xmlCharEncodingHandlerPtr  handler = NULL;
     const char *encoding = NULL;
-    char *new_ct = NULL, *content_value = NULL;
+    char *content_value = NULL;
     int ret = -1;
 
     if(msr == NULL) return -1;
@@ -1524,12 +1523,8 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
 
     if(handler == NULL) goto cleanup;
 
-    apr_table_unset(msr->r->headers_out,"Content-Type");
-    new_ct = (char*)apr_psprintf(msr->mp, "text/html;%s",encoding);
-    apr_table_set(msr->r->err_headers_out,"Content-Type",new_ct);
-
-    if (msr->txcfg->debuglog_level >= 4)
-        msr_log(msr, 4, "inject_hashed_response_body: Using content-type [%s].", encoding);
+    /* The Content-Type header is left as it is: the page is written back in
+     * the charset that header (or the page) selects for a browser. */
 
     output_buf = xmlAllocOutputBuffer(handler);
     if (output_buf == NULL) {
@@ -1686,12 +1681,13 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
             || (msr->crypto_html_declared != NULL
                 && !html_prescan_agrees(msr->mp, msr->stream_output_data, msr->stream_output_length,
                         msr->crypto_html_declared)))) {
-        if (msr->txcfg->debuglog_level >= 4)
-            msr_log(msr, 4, "inject_hashed_response_body: The rewritten page contains ESC, or "
+        msr_log(msr, 3, "inject_hashed_response_body: The rewritten page contains ESC, or "
                     "a browser would not find its charset, the response is not rewritten.");
         free(msr->stream_output_data);
         msr->stream_output_length = 0;
         msr->stream_output_data = (char *)malloc(msr->resbody_length + 1);
+        /* a decision, not an error: the caller logs nothing more */
+        ret = 0;
         goto cleanup;
     }
 
@@ -1712,9 +1708,10 @@ cleanup:
      * output buffer and the tree are freed once, on success and on every
      * error. */
     if (output_buf != NULL) xmlOutputBufferClose(output_buf);
-    /* On an error the hashed body was not injected: the original one is
-     * sent, so it must not be treated as changed. */
-    if (ret < 0) msr->of_stream_changed = 0;
+    /* On an error, or when the page is sent unchanged on purpose (ret 0),
+     * the hashed body was not injected: the original one is sent, so it
+     * must not be treated as changed. */
+    if (ret != 1) msr->of_stream_changed = 0;
     if (msr->crypto_html_tree != NULL) {
         xmlFreeDoc(msr->crypto_html_tree);
         msr->crypto_html_tree = NULL;
