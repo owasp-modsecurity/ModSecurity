@@ -709,8 +709,38 @@ int Transaction::processRequestBody() {
 	}
     }
 
-#ifdef WITH_LIBXML2
+    /*
+     * ctl:requestBodyProcessor=XML or =JSON is accepted on every build. When
+     * the library that parses the body is not part of this build, the body
+     * is not parsed: report a body processor error, as a parse error would,
+     * instead of letting the body reach the rules as a clean one. An empty
+     * body gets the result a build with the library gives: the XML branch
+     * rejects it, the JSON branch ignores the parser's error on it.
+     */
+#if !defined(WITH_LIBXML2) || !defined(WITH_YAJL)
+    auto processorNotAvailable = [this, requestBodyNoFilesLimitExceeded](
+        const std::string &name, bool emptyBodyIsValid) {
+        if (requestBodyNoFilesLimitExceeded) {
+            /* REQBODY_ERROR is already set, and the parser is skipped */
+            return;
+        }
+        if (emptyBodyIsValid && m_requestBody.str().empty()) {
+            m_variableReqbodyError.set("0", m_variableOffset);
+            m_variableReqbodyProcessorError.set("0", m_variableOffset);
+            return;
+        }
+        /* the message ModSecurity v2 uses for JSON without YAJL */
+        const std::string msg(name + " support was not enabled");
+        ms_dbg(4, msg + ", the request body was not parsed");
+        m_variableReqbodyError.set("1", m_variableOffset);
+        m_variableReqbodyProcessorError.set("1", m_variableOffset);
+        m_variableReqbodyErrorMsg.set(msg, m_variableOffset);
+        m_variableReqbodyProcessorErrorMsg.set(msg, m_variableOffset);
+    };
+#endif
+
     if (m_requestBodyProcessor == XMLRequestBody) {
+#ifdef WITH_LIBXML2
         // large size might cause issues in the parsing itself; omit if exceeded
         if (!requestBodyNoFilesLimitExceeded) {
             std::string error;
@@ -732,13 +762,11 @@ int Transaction::processRequestBody() {
                 m_variableReqbodyProcessorError.set("0", m_variableOffset);
             }
         }
-#endif
-#if WITH_YAJL
-#ifdef WITH_LIBXML2
-    } else if (m_requestBodyProcessor == JSONRequestBody) {
 #else
-    if (m_requestBodyProcessor == JSONRequestBody) {
+        processorNotAvailable("XML", false);
 #endif
+    } else if (m_requestBodyProcessor == JSONRequestBody) {
+#ifdef WITH_YAJL
         // large size might cause issues in the parsing itself; omit if exceeded
         if (!requestBodyNoFilesLimitExceeded) {
             std::string error;
@@ -763,12 +791,10 @@ int Transaction::processRequestBody() {
                 m_variableReqbodyProcessorError.set("0", m_variableOffset);
             }
         }
-#endif
-#if defined(WITH_LIBXML2) or defined(WITH_YAJL)
-    } else if (m_requestBodyType == MultiPartRequestBody) {
 #else
-    if (m_requestBodyType == MultiPartRequestBody) {
+        processorNotAvailable("JSON", true);
 #endif
+    } else if (m_requestBodyType == MultiPartRequestBody) {
         std::string error;
         int reqbodyNoFilesLength = 0;
         if (a != NULL) {
