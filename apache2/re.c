@@ -1651,7 +1651,9 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
             tag_tarr = apr_table_elts(rule->actionset->actions);
             tag_telts = (const apr_table_entry_t*)tag_tarr->elts;
 
-            for (act = 0; act < tag_tarr->nelts; act++) {
+            /* Stop as soon as the rule is removed (by id, by msg or by an
+             * earlier tag): the remaining tags need not be expanded. */
+            for (act = 0; (do_process != 0) && (act < tag_tarr->nelts); act++) {
                 msre_action *action = (msre_action *)tag_telts[act].val;
 
                 if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0
@@ -1660,7 +1662,7 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
                     /* Expand variables in the tag argument, once for all the
                      * ctl:ruleRemoveByTag exceptions: the result does not
                      * depend on the exception, and a macro can be costly
-                     * (%{XML:...} runs an XPath query).
+                     * (%{XML./...} runs an XPath query).
                      */
                     msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
 

@@ -67,6 +67,52 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
 	),
 },
+# Once the rule is removed, its remaining tags are not expanded: neither after
+# an earlier tag matched an exception, nor when ctl:ruleRemoveById removed it.
+{
+	type => "action",
+	comment => "RULE macro in a second tag not expanded after the first tag removed the rule",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecAction "phase:1,pass,nolog,id:500420,ctl:ruleRemoveByTag=^first-tag\$"
+		SecRule ARGS "\@contains attack" "phase:2,deny,status:403,log,id:500421,tag:'first-tag',tag:'second-%{RULE.id}'"
+	),
+	match_log => {
+		debug => [ qr/Checking removal of rule tag="first-tag" against: \^first-tag\$\n.*Not processing rule id="500421": removed by ctl action/s, 1 ],
+		-debug => [ qr/Resolved macro %\{RULE\.id\}|tag="second-/, 1 ],
+		-error => [ qr/exit signal|Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
+	),
+},
+{
+	type => "action",
+	comment => "RULE macro in tag not expanded for a rule removed by ctl:ruleRemoveById",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecAction "phase:1,pass,nolog,id:500422,ctl:ruleRemoveById=500423,ctl:ruleRemoveByTag=^no-such-tag\$"
+		SecRule ARGS "\@contains attack" "phase:2,deny,status:403,log,id:500423,tag:'tag-of-%{RULE.id}'"
+	),
+	match_log => {
+		debug => [ qr/Not processing rule id="500423": removed by ctl action/, 1 ],
+		-debug => [ qr/Resolved macro %\{RULE\.id\}|Checking removal of rule tag=/, 1 ],
+		-error => [ qr/exit signal|Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
+	),
+},
 # The expanded tag is compared by its length: a NUL byte from the request no
 # longer cuts it short (the tag "a\0b" used to be compared as "a").
 {
