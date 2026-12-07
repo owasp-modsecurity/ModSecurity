@@ -689,6 +689,13 @@ static int html_declared_charset(modsec_rec *msr, xmlDocPtr doc, char **label) {
     return 1;
 }
 
+/* 1 if the body starts with a UTF-8 byte order mark. */
+static int html_utf8_bom(modsec_rec *msr) {
+    const unsigned char *b = (const unsigned char *)msr->resbody_data;
+
+    return msr->resbody_length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF;
+}
+
 /* 1 if the body is plain ASCII without ESC (ISO-2022 escapes) and NUL
  * (a UTF-16 page without a byte order mark). */
 static int html_body_ascii(modsec_rec *msr) {
@@ -746,6 +753,7 @@ static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, co
     int cls = HTML_CS_NONE;
     int header = 0;
     int rc;
+    int bom = html_utf8_bom(msr);
     int ascii = html_body_ascii(msr);
 
     *parse_as = "ISO-8859-1";
@@ -758,10 +766,22 @@ static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, co
         return NULL;
     }
 
-    /* A byte order mark decides the encoding for a browser. */
-    if ((n >= 2 && ((b[0] == 0xFE && b[1] == 0xFF) || (b[0] == 0xFF && b[1] == 0xFE)))
-            || (n >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)) {
-        msr_log(msr, 3, "html_page_encoding: Byte order mark, the response is not rewritten.");
+    /* A byte order mark decides the encoding for a browser, whatever the
+     * header or the page declares (WHATWG Encoding, "decode"). A UTF-8 page
+     * with one is parsed and written as UTF-8 (without the mark, which
+     * inject_hashed_response_body() puts back); a UTF-16 one is not
+     * rewritten. */
+    if (bom) {
+        if (html_body_utf8(msr)) {
+            *parse_as = "UTF-8";
+            return "UTF-8";
+        }
+        msr_log(msr, 3, "html_page_encoding: UTF-8 byte order mark on a body that is "
+                    "not UTF-8, the response is not rewritten.");
+        return NULL;
+    }
+    if (n >= 2 && ((b[0] == 0xFE && b[1] == 0xFF) || (b[0] == 0xFF && b[1] == 0xFE))) {
+        msr_log(msr, 3, "html_page_encoding: UTF-16 byte order mark, the response is not rewritten.");
         return NULL;
     }
 
@@ -836,6 +856,7 @@ int init_response_body_html_parser(modsec_rec *msr)   {
     const char *parse_as = NULL;
     const char *encoding = NULL;
     const char *declared = NULL;
+    int skip;
 
     if(msr == NULL) return -1;
 
@@ -888,7 +909,11 @@ int init_response_body_html_parser(modsec_rec *msr)   {
     /* The page keeps its own declaration: it used to be replaced with
      * ISO-8859-1, so a browser read a Shift_JIS, GBK or Big5 page as
      * ISO-8859-1. */
-    msr->crypto_html_tree = htmlReadMemory(msr->resbody_data, msr->resbody_length, NULL,
+    /* A UTF-8 byte order mark is left out of the tree (libxml2 versions
+     * differ in what they do with it) and put back when the page is
+     * written. */
+    skip = html_utf8_bom(msr) ? 3 : 0;
+    msr->crypto_html_tree = htmlReadMemory(msr->resbody_data + skip, msr->resbody_length - skip, NULL,
             parse_as, HTML_PARSE_RECOVER | HTML_PARSE_NOBLANKS | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING);
     if (msr->crypto_html_tree != NULL) {
         msr->crypto_html_encoding = encoding;
@@ -1804,6 +1829,31 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
     }
 
 #endif
+
+    /* The UTF-8 byte order mark of the page (left out of the tree by
+     * init_response_body_html_parser()) is written back in front: it is what
+     * makes a browser read the page as UTF-8. */
+    if (msr->stream_output_data != NULL && strcmp(encoding, "UTF-8") == 0 && html_utf8_bom(msr)) {
+        char *with_bom = (char *)malloc(msr->stream_output_length + 3 + 1);
+
+        if (with_bom == NULL) {
+            /* flatten_response_body() would copy the original body into
+             * this buffer, which can be shorter: drop it, as for the
+             * other allocation failures here. */
+            msr_log(msr, 1, "inject_hashed_response_body: Memory allocation for the page with "
+                    "its byte order mark failed. Asked for: %" APR_SIZE_T_FMT,
+                    msr->stream_output_length + 3 + 1);
+            free(msr->stream_output_data);
+            msr->stream_output_data = NULL;
+            msr->stream_output_length = 0;
+            goto cleanup;
+        }
+        memcpy(with_bom, "\xEF\xBB\xBF", 3);
+        memcpy(with_bom + 3, msr->stream_output_data, msr->stream_output_length + 1);
+        free(msr->stream_output_data);
+        msr->stream_output_data = with_bom;
+        msr->stream_output_length += 3;
+    }
 
     /* ESC can come from a character reference (&#27;). It switches an
      * ISO-2022 decoder in the browser (ESC ( J makes 0x5C a yen sign), so a

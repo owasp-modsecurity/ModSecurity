@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-bomh.html hash-bomx.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
 	();
 },
 
@@ -1010,7 +1010,7 @@ do {
 },
 {
 	type => "config",
-	comment => "SecHashEngine (byte order mark: page sent unchanged)",
+	comment => "SecHashEngine (UTF-8 byte order mark on a UTF-8 page: rewritten as UTF-8, mark kept)",
 	conf => qq(
 		SecRuleEngine On
 		SecResponseBodyAccess On
@@ -1028,22 +1028,89 @@ do {
 		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bom.html") or return 1;
 		print $fh "\xef\xbb\xbf" . "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
 			. "<a href=\"/page.php?id=1\">link</a>\n"
-			. "<p>x</p>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^\xef\xbb\xbf<.*crypt=.*caf\xc3\xa9 \xc2\xa5/s,
+		-content => qr/\xef\xbb\xbf.*\xef\xbb\xbf|charset="?ISO-8859-1/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bom.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-8 byte order mark decides over charset=ISO-8859-1 in the header: rewritten as UTF-8)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bomh.html>
+			ForceType "text/html; charset=ISO-8859-1"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bomh.html") or return 1;
+		print $fh "\xef\xbb\xbf" . "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/^\xef\xbb\xbf.*crypt=.*caf\xc3\xa9 \xc2\xa5/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bomh.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (UTF-8 byte order mark on a page that is not UTF-8: sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bomx.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bomx.html") or return 1;
+		print $fh "\xef\xbb\xbf" . "<html><head><meta charset=\"utf-8\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
 			. "</body></html>\n";
 		close($fh);
 		return 0;
 	},
 	# logged at level 3: reaches the error log with the debug log off
 	match_log => {
-		error => [ qr/html_page_encoding: Byte order mark, the response is not rewritten\./, 1 ],
+		error => [ qr/html_page_encoding: UTF-8 byte order mark on a body that is not UTF-8, the response is not rewritten\./, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
-		content => qr/^\xef\xbb\xbf.*href="\/page\.php\?id=1"/s,
+		content => qr/^\xef\xbb\xbf<html>.*href="\/page\.php\?id=1".*caf\xe9/s,
 		-content => qr/crypt=|charset="?ISO-8859-1/,
 	},
 	request => new HTTP::Request(
-		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bom.html",
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bomx.html",
 	),
 },
 {
