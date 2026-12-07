@@ -39,6 +39,22 @@ class VariableValue {
  public:
     using Origins = std::vector<VariableOrigin>;
 
+    /**
+     * Tag for the constructor that borrows its key instead of copying it.
+     */
+    struct BorrowKey { };
+
+    /**
+     * A value whose key (also its key with collection: there is no
+     * collection) is |*key| itself, not a copy. |*key| must outlive this
+     * value and every copy made from it (copies borrow it too): an
+     * anchored variable's name, which is one of the static
+     * variable_names:: constants, is what this is for.
+     */
+    VariableValue(BorrowKey, const std::string *key)
+        : m_keyRef(key)
+    { }
+
     explicit VariableValue(const std::string *key,
         const std::string *value = nullptr)
         : m_collection(""),
@@ -57,6 +73,7 @@ class VariableValue {
     { }
 
     explicit VariableValue(const VariableValue *o) :
+        m_keyRef(o->m_keyRef),
         m_collection(o->m_collection),
         m_key(o->m_key),
         m_keyWithCollection(o->m_keyWithCollection),
@@ -72,12 +89,12 @@ class VariableValue {
 
 
     const std::string& getKey() const {
-        return m_key;
+        return m_keyRef ? *m_keyRef : m_key;
     }
 
 
     const std::string& getKeyWithCollection() const {
-        return m_keyWithCollection;
+        return m_keyRef ? *m_keyRef : m_keyWithCollection;
     }
 
 
@@ -119,6 +136,7 @@ class VariableValue {
 
  private:
     Origins m_orign;
+    const std::string *m_keyRef = nullptr;  // borrowed key, see BorrowKey
     std::string m_collection;
     std::string m_key;
     std::string m_keyWithCollection;
