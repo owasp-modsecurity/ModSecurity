@@ -1433,9 +1433,10 @@ do {
 		close($fh);
 		return 0;
 	},
-	# logged at level 3: reaches the error log with the debug log off
+	# libxml2 2.14 and later decode the reference to ESC, and the page is
+	# then sent unchanged (logged at level 3); older versions drop it, and
+	# the page is rewritten without it. Either way no ESC byte goes out.
 	match_log => {
-		error => [ qr/inject_hashed_response_body: The rewritten page contains ESC, or a browser would not find its charset, the response is not rewritten\./, 1 ],
 		-error => [ qr/Unable to inject hash/, 1 ],
 	},
 	match_response => {
@@ -1995,7 +1996,8 @@ do {
 # The hash engine no longer writes its own Content-Type ("text/html;UTF-8",
 # without "charset="). httpd replaced it in the response, but mod_cache stored
 # it, so every later client got it from the cache: a rewritten page, and also
-# a page the engine then sent unchanged (ESC). Two requests: the first one
+# a page the engine then sent unchanged (its meta element would have moved
+# past the first 1024 bytes). Two requests: the first one
 # (in prerun) fills the cache, the second one is answered from it.
 {
 	type => "config",
@@ -2071,7 +2073,7 @@ do {
 		SecHashKey rand KeyOnly
 		SecHashMethodRx HashHref "\\.php"
 		<Files hash-cache-esc.html>
-			ForceType "text/html; charset=utf-8"
+			ForceType "text/html"
 		</Files>
 	),
 	prerun => sub {
@@ -2079,9 +2081,9 @@ do {
 		remove_tree("$ENV{TEMP_DIR}/hash-cache");
 		make_path("$ENV{TEMP_DIR}/hash-cache") or return 1;
 		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-cache-esc.html") or return 1;
-		print $fh "<html><head><title>s</title></head><body>\n"
+		print $fh "<html><head><!-- " . ("x" x 960) . " --><meta charset=\"utf-8\"><title>s</title></head><body>\n"
 			. "<a href=\"/page.php?id=1\">link</a>\n"
-			. "<p>&#27;</p>\n"
+			. "<p>caf\xc3\xa9</p>\n"
 			. "</body></html>\n";
 		close($fh);
 		# a day old: mod_cache then treats the stored copy as fresh
@@ -2090,16 +2092,17 @@ do {
 			GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache-esc.html"));
 		return ($r->code == 200 && $r->content !~ /crypt=/) ? 0 : 1;
 	},
-	# the first request (prerun) went out unchanged because of the ESC check
+	# the first request (prerun) went out unchanged: the rewrite would move
+	# the meta element past the first 1024 bytes
 	match_log => {
 		error => [ qr/The rewritten page contains ESC, or a browser would not find its charset, the response is not rewritten\./, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
-		content => qr/&#27;/,
+		content => qr/caf\xc3\xa9/,
 		-content => qr/crypt=/,
-		raw => qr/^X-Cache: HIT.*^Content-Type: text\/html; charset=utf-8\r?$|^Content-Type: text\/html; charset=utf-8\r?\n.*^X-Cache: HIT/msi,
-		-raw => qr/^Content-Type: (?!text\/html; charset=utf-8\r?$)/mi,
+		raw => qr/^X-Cache: HIT.*^Content-Type: text\/html\r?$|^Content-Type: text\/html\r?\n.*^X-Cache: HIT/msi,
+		-raw => qr/^Content-Type: (?!text\/html\r?$)/mi,
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache-esc.html",
