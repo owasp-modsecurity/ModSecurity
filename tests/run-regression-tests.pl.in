@@ -34,6 +34,9 @@ my $MODULES_DIR = q(@APXS_LIBEXECDIR@);
 my $FILES_DIR = "$SROOT_DIR/logs";
 my $PID_FILE = "$FILES_DIR/httpd.pid";
 my $HTTPD = q(@APXS_HTTPD@);
+# True when the module was built with yajl (SecAuditLogFormat, JSON body
+# processor). Test files can use it in a "skip" key.
+my $HAVE_YAJL = (q(@YAJL_CFLAGS@) =~ m/-DWITH_YAJL\b/) ? 1 : 0;
 my $PASSED = 0;
 my $TOTAL = 0;
 my $BUFSIZ = 32768;
@@ -47,6 +50,7 @@ $UA->agent($UA_NAME);
 if ($HTTPD eq "\@APXS_HTTPD\@") {
     $HTTPD = "/usr/local/apache2/bin/httpd";
     $MODULES_DIR = "/usr/local/apache2/modules";
+    $HAVE_YAJL = 1;
 }
 
 $SIG{TERM} = $SIG{INT} = \&handle_interrupt;
@@ -173,6 +177,7 @@ sub runfile {
     my $teststr;
     my $n = 0;
     my $pass = 0;
+    my $skipped = 0;
 
     open(CFG, "<$fn") or quit(1, "Failed to open \"$fn\": $!");
     @data = <CFG>;
@@ -197,6 +202,14 @@ sub runfile {
         my $out = "";
         my $rc = 0;
         my $conf_fn;
+
+        # A test whose "skip" key is true (the reason) does not run and is
+        # neither passed nor failed, e.g. one that needs an optional library.
+        if ($t{skip}) {
+            msg(sprintf("%s) %s%s: skipped (%s)", $id, $t{type}, (exists($t{comment}) ? " - $t{comment}" : ""), $t{skip}));
+            $skipped++;
+            next;
+        }
 
         # Startup httpd with optionally included conf.
         if (exists $t{conf} and defined $t{conf}) {
@@ -348,10 +361,11 @@ sub runfile {
 
     }
 
-    $TOTAL += $testnum ? 1 : $n;
+    $TOTAL += ($testnum ? 1 : $n) - $skipped;
     $PASSED += $pass;
 
-    msg(sprintf("Passed: %2d; Failed: %2d", $pass, $testnum ? (1 - $pass) : ($n - $pass)));
+    msg(sprintf("Skipped: %2d", $skipped)) if ($skipped);
+    msg(sprintf("Passed: %2d; Failed: %2d", $pass, ($testnum ? 1 : $n) - $skipped - $pass));
 }
 
 # Take out any indenting and translate LF -> CRLF

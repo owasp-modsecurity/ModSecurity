@@ -214,7 +214,7 @@
 },
 
 # SecAuditLogFormat (these tests need a build with yajl: the directive does
-# not exist without it)
+# not exist without it, so they are skipped on a build without yajl)
 #
 # These cases check that the JSON audit logger writes request and response
 # body chunks by their length: no byte is stored past a chunk, and NUL bytes
@@ -231,6 +231,7 @@
 # real regression guards: a strlen()-based logger fails them on every build.
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (request body longer than one chunk)",
 	conf => qq(
 		SecRuleEngine On
@@ -261,6 +262,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (request body with a NUL byte)",
 	conf => qq(
 		SecRuleEngine On
@@ -286,6 +288,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (request body exactly one full chunk)",
 	conf => qq(
 		SecRuleEngine On
@@ -314,6 +317,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (request body with a NUL byte, no body processor)",
 	conf => qq(
 		SecRuleEngine On
@@ -342,6 +346,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (request body stored on disk)",
 	conf => qq(
 		SecRuleEngine On
@@ -373,6 +378,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (sanitiseArg masks a value after a NUL byte)",
 	conf => qq(
 		SecRuleEngine On
@@ -401,6 +407,7 @@
 },
 {
 	type => "config",
+	skip => ($HAVE_YAJL ? 0 : "needs a build with yajl"),
 	comment => "SecAuditLogFormat JSON (response body with NUL bytes)",
 	conf => qq(
 		SecRuleEngine On
