@@ -665,6 +665,7 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
     } else if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED)    {
         int retval = 0;
         apr_time_t time1 = apr_time_now();
+        int injected = 0;
 
         retval = init_response_body_html_parser(msr);
 
@@ -681,6 +682,7 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
                         msr_log(msr, 1, "inject_hashed_response_body: Unable to inject hash into response body. Returning response without changes." );
                     }
                 }else if (retval > 0) {
+                    injected = 1;
                     if (msr->txcfg->debuglog_level >= 4) {
                         msr_log(msr, 4, "Hash completed in %" APR_TIME_T_FMT " usec.", (apr_time_now() - time1));
                     }
@@ -688,6 +690,12 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
 
             }
         }
+
+        /* hash_response_body_links() sets of_stream_changed for every link
+         * it hashes, also when it fails later (an XPath error, too many
+         * links) and the page is not injected: stream_output_data then
+         * holds no body yet, the original one is copied in below. */
+        if (!injected) msr->of_stream_changed = 0;
 
         if(msr->of_stream_changed == 0) {
             msr->stream_output_length = msr->resbody_length;
