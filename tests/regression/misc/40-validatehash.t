@@ -566,6 +566,60 @@
 
 	)),
 },
+{
+	type => "misc",
+	comment => "validateHash - empty link on a request path without a slash",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Referer "\@validateHash crypt" "phase:1,deny,status:403,id:500490"
+	),
+	match_log => {
+		error => [ qr/Request URI matched "crypt" at REQUEST_HEADERS:Referer\. Hash parameter hash value = \[x\] is not valid .*\[id "500490"\]/, 1 ],
+		debug => [ qr/Requested URI hash value \[\(none\)\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => normalize_raw_request_data(qq(
+		OPTIONS * HTTP/1.1
+		Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+		Referer: ?crypt=x
+		Connection: close
+
+	)),
+},
+{
+	type => "misc",
+	comment => "validateHash - one-character link on a request path without a slash",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Referer "\@validateHash crypt" "phase:1,deny,status:403,id:500491"
+	),
+	match_log => {
+		error => [ qr/Request URI matched "crypt" at REQUEST_HEADERS:Referer\. Hash parameter hash value = \[f28586b1a079509c6e598dc468cda6b869b8d0d4\] is not valid .*\[id "500491"\]/, 1 ],
+		debug => [ qr/Requested URI hash value \[\(none\)\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => normalize_raw_request_data(qq(
+		OPTIONS * HTTP/1.1
+		Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+		Referer: x?crypt=f28586b1a079509c6e598dc468cda6b869b8d0d4
+		Connection: close
+
+	)),
+},
 
 # Request data is escaped in the logs, and the hash value is cut in the alert.
 

@@ -1485,6 +1485,15 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
                 return NULL;
 
             relative_path = apr_pstrndup(msr->mp, msr->r->parsed_uri.path, strlen(msr->r->parsed_uri.path) - strlen(filename));
+
+            /* A relative link is signed as the request path's directory
+             * part followed by the link, without the leading '/'. On a
+             * request path that does not start with '/' there is no such
+             * '/' to drop, so a relative link cannot be signed there.
+             */
+            if (relative_path[0] != '/')
+                return NULL;
+
             relative_uri = apr_pstrcat(msr->mp, relative_path, link, NULL);
 
             relative_link = relative_uri+1;
