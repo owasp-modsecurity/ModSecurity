@@ -42,6 +42,7 @@
 #include "src/actions/capture.h"
 #include "src/actions/multi_match.h"
 #include "src/actions/sanitize.h"
+#include "src/rule_script.h"
 #include "src/actions/set_var.h"
 #include "src/actions/block.h"
 #include "src/variables/variable.h"
@@ -254,7 +255,11 @@ void RuleWithActions::executeActionsIndependentOfChainedRuleResult(Transaction *
         a->evaluate(this, trans);
     }
 
-    executeSanitizeActions(trans);
+    /* A SecRuleScript matches only if its script says so: it runs them
+     * after the script (RuleScript::evaluate). */
+    if (dynamic_cast<RuleScript *>(this) == nullptr) {
+        executeSanitizeActions(trans);
+    }
 
     for (auto &b :
         trans->m_rules->m_exceptions.m_action_pre_update_target_by_id) {
