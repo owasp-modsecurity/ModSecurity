@@ -32,6 +32,15 @@ static int gsb_is_hash(const char *hash)
     return (hash[32] == '\0');
 }
 
+/* Pool cleanup: frees the database buffer when the table that points into
+ * it goes away with the configuration pool.
+ */
+static apr_status_t gsb_db_buffer_free(void *data)
+{
+    free(data);
+    return APR_SUCCESS;
+}
+
 /** \brief Load GSB database
  *
  * \param dcfg Pointer to directory configuration
@@ -65,7 +74,7 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
     }
 
     /* finfo.size is an apr_off_t (64-bit with large file support and on
-     * Windows), while apr_palloc() and apr_file_read_full() take a size_t: on a
+     * Windows), while malloc() and apr_file_read_full() take a size_t: on a
      * 32-bit build a larger file would be truncated to a smaller buffer and a
      * partial read. Refuse such a file instead.
      */
@@ -81,16 +90,22 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
         return 0;
     }
 
-    /* From the configuration pool: the hash table keeps pointers into the
-     * buffer as its keys, so it lives as long as the table.
+    /* The hash table keeps pointers into the buffer as its keys, so the
+     * buffer must live as long as the table: it is freed by a cleanup of the
+     * configuration pool, which the table comes from. malloc() rather than
+     * apr_palloc(): it returns NULL instead of aborting when the file is too
+     * large to allocate, and the memory goes back to libc when the pool is
+     * cleared (for example on a graceful restart).
      */
-    buf = (char *)apr_palloc(mp, (apr_size_t)finfo.size + 1);
+    buf = (char *)malloc((apr_size_t)finfo.size + 1);
 
     if (buf == NULL)   {
         *error_msg = apr_psprintf(mp, "Could not alloc memory for gsb data");
         apr_file_close(gsb->db);
         return 0;
     }
+
+    apr_pool_cleanup_register(mp, buf, gsb_db_buffer_free, apr_pool_cleanup_null);
 
     rc = apr_file_read_full(gsb->db, buf, (apr_size_t)finfo.size, &nbytes);
 

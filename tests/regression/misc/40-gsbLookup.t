@@ -138,8 +138,8 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?u=malware.example/files/",
 	),
 },
-# a larger list, with more configuration loaded after it (reuses the
-# memory of the file buffer)
+# a larger list, with more configuration loaded after it (if the file
+# buffer were freed after loading, this configuration could reuse its memory)
 {
 	type => "misc",
 	comment => "gsbLookup (listed URL in a 5000-entry database)",
