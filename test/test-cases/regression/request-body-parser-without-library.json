@@ -143,8 +143,8 @@
       "SecRule REQUEST_HEADERS:Content-Type \"^application/json\" \"id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON\"",
       "SecRule REQBODY_ERROR \"@eq 1\" \"id:11,phase:2,chain,deny,status:403\"",
       "SecRule REQBODY_PROCESSOR_ERROR \"@eq 1\" \"chain\"",
-      "SecRule REQBODY_ERROR_MSG \"@rx ^(?:XML parsing error|XML support was not enabled$)\" \"chain\"",
-      "SecRule REQBODY_PROCESSOR_ERROR_MSG \"@rx ^(?:XML parsing error|XML support was not enabled$)\" \"t:none\"",
+      "SecRule REQBODY_ERROR_MSG \"@rx ^XML parsing error: (?:XML: |XML support was not enabled$)\" \"chain\"",
+      "SecRule REQBODY_PROCESSOR_ERROR_MSG \"@rx ^XML parsing error: (?:XML: |XML support was not enabled$)\" \"t:none\"",
       "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.',logdata:'%{reqbody_error_msg}',severity:2\""
     ]
   },
@@ -250,7 +250,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing request body processor without its library :: a JSON body that is not well-formed is rejected",
+    "title": "Testing request body processor without its library :: a JSON body that is not well-formed is rejected (the regression tests need YAJL, so this runs the YAJL path)",
     "client": {
       "ip": "192.0.2.10",
       "port": 1234
@@ -298,7 +298,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing request body processor without its library :: a JSON body that cannot be parsed sets the four body error variables",
+    "title": "Testing request body processor without its library :: a JSON body that cannot be parsed sets the four body error variables (the regression tests need YAJL, so this runs the YAJL path)",
     "client": {
       "ip": "192.0.2.10",
       "port": 1234
@@ -342,8 +342,8 @@
       "SecRule REQUEST_HEADERS:Content-Type \"^application/json\" \"id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON\"",
       "SecRule REQBODY_ERROR \"@eq 1\" \"id:11,phase:2,chain,deny,status:403\"",
       "SecRule REQBODY_PROCESSOR_ERROR \"@eq 1\" \"chain\"",
-      "SecRule REQBODY_ERROR_MSG \"@rx ^(?:JSON parsing error|JSON support was not enabled$)\" \"chain\"",
-      "SecRule REQBODY_PROCESSOR_ERROR_MSG \"@rx ^(?:JSON parsing error|JSON support was not enabled$)\" \"t:none\"",
+      "SecRule REQBODY_ERROR_MSG \"@rx ^JSON parsing error: .\" \"chain\"",
+      "SecRule REQBODY_PROCESSOR_ERROR_MSG \"@rx ^JSON parsing error: .\" \"t:none\"",
       "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.',logdata:'%{reqbody_error_msg}',severity:2\""
     ]
   },

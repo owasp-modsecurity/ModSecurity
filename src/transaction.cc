@@ -729,9 +729,13 @@ int Transaction::processRequestBody() {
             m_variableReqbodyProcessorError.set("0", m_variableOffset);
             return;
         }
-        /* the message ModSecurity v2 uses for JSON without YAJL */
-        const std::string msg(name + " support was not enabled");
-        ms_dbg(4, msg + ", the request body was not parsed");
+        /*
+         * the prefix of the XML, JSON and multipart parse errors, then the
+         * text ModSecurity v2 uses for JSON without YAJL; v2 logs it at level 2
+         */
+        const std::string msg(name + " parsing error: " + name
+            + " support was not enabled");
+        ms_dbg(2, msg + ", the request body was not parsed");
         m_variableReqbodyError.set("1", m_variableOffset);
         m_variableReqbodyProcessorError.set("1", m_variableOffset);
         m_variableReqbodyErrorMsg.set(msg, m_variableOffset);
