@@ -35,7 +35,7 @@
       ]
     },
     "expected": {
-      "debug_log": "XML: Failed to parse document",
+      "debug_log": "XML: Parsing complete \\(well_formed 0\\)",
       "http_code": 200
     },
     "rules": [
@@ -82,7 +82,7 @@
       ]
     },
     "expected": {
-      "debug_log": "XML: Failed to parse document",
+      "debug_log": "XML: Parsing complete \\(well_formed 0\\)",
       "http_code": 200
     },
     "rules": [

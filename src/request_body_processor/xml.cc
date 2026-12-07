@@ -180,6 +180,9 @@ void XML::freeArgsParserCtx() {
         xmlFreeParserCtxt(m_data.parsing_ctx_arg);
         m_data.parsing_ctx_arg = nullptr;
     }
+    if (m_data.xml_parser_state) {
+        m_data.xml_parser_state->parsing_ctx_arg = nullptr;
+    }
 }
 
 bool XML::init() {
@@ -294,7 +297,9 @@ bool XML::processChunk(const char *buf, unsigned int size,
         m_transaction->m_secXMLParseXmlIntoArgs
         != RulesSetProperties::OnlyArgsConfigXMLParseXmlIntoArgs) {
         xmlParseChunk(m_data.parsing_ctx, buf, size, 0);
-        m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
+        if (m_data.xml_parser_state) {
+            m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
+        }
         if (m_data.parsing_ctx->wellFormed != 1) {
             error->assign("XML: Failed to parse document.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
@@ -364,12 +369,10 @@ bool XML::complete(std::string *error) {
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");
                 }
-                xmlFreeParserCtxt(m_data.parsing_ctx_arg);
-                m_data.parsing_ctx_arg = NULL;
+                freeArgsParserCtx();
                 return false;
             }
-            xmlFreeParserCtxt(m_data.parsing_ctx_arg);
-            m_data.parsing_ctx_arg = NULL;
+            freeArgsParserCtx();
         }
     }
 
