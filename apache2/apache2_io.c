@@ -574,7 +574,7 @@ static apr_status_t send_of_brigade(modsec_rec *msr, ap_filter_t *f) {
 static void inject_content_to_of_brigade(modsec_rec *msr, ap_filter_t *f) {
     assert(msr != NULL);
     assert(f != NULL);
-    apr_bucket *b;
+    apr_bucket *b, *next;
 
     if (msr->txcfg->content_injection_enabled && msr->stream_output_data != NULL) {
         apr_bucket *bucket_ci = NULL;
@@ -582,7 +582,10 @@ static void inject_content_to_of_brigade(modsec_rec *msr, ap_filter_t *f) {
         bucket_ci = apr_bucket_heap_create(msr->stream_output_data,
                 msr->stream_output_length, NULL, f->r->connection->bucket_alloc);
 
-        for (b = APR_BRIGADE_FIRST(msr->of_brigade); b != APR_BRIGADE_SENTINEL(msr->of_brigade); b = APR_BUCKET_NEXT(b))  {
+        /* The next bucket is taken before the current one is deleted:
+         * apr_bucket_delete() frees it. */
+        for (b = APR_BRIGADE_FIRST(msr->of_brigade); b != APR_BRIGADE_SENTINEL(msr->of_brigade); b = next)  {
+            next = APR_BUCKET_NEXT(b);
             if(!APR_BUCKET_IS_METADATA(b))
                 apr_bucket_delete(b);
         }
