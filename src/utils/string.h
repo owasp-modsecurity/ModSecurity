@@ -301,6 +301,28 @@ inline std::string toupper(std::string str) { // cppcheck-suppress passedByValue
 }
 
 
+// Locale independent versions of isxdigit
+constexpr bool is_ascii_xdigit(unsigned char c) noexcept {
+    return (c >= '0' && c <= '9') ||
+           (c >= 'a' && c <= 'f') ||
+           (c >= 'A' && c <= 'F');
+}
+
+
+// Locale independent versions of isdigit
+constexpr bool is_ascii_digit(unsigned char c) noexcept {
+    return c >= '0' && c <= '9';
+}
+
+
+// Locale independent versions of isalnum
+constexpr bool is_ascii_alnum(unsigned char c) noexcept {
+    return is_ascii_digit(c) ||
+           (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z');
+}
+
+
 }  // namespace modsecurity::utils::string
 
 #endif  // SRC_UTILS_STRING_H_
