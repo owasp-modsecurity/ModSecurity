@@ -299,11 +299,12 @@ static int html_is_space(int c) {
 }
 
 /**
- * \brief Extract the charset from a Content-Type value, as a browser does
- *        (WHATWG HTML, "extracting a character encoding from a meta element")
+ * \brief Extract the charset from the content attribute of a meta element
+ *        (WHATWG HTML, "extracting a character encoding from a meta element");
+ *        the Content-Type header is parsed by html_header_charset()
  *
  * \param mp Memory pool
- * \param s Content-Type value
+ * \param s Value of the content attribute
  *
  * \retval The label, NULL if there is none
  */
@@ -331,6 +332,138 @@ static char *html_extract_charset(apr_pool_t *mp, const char *s) {
         while (*p != '\0' && !html_is_space((unsigned char)*p) && *p != ';') p++;
         return apr_pstrndup(mp, start, p - start);
     }
+}
+
+static int html_is_token(unsigned char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        || (c != '\0' && strchr("!#$%&'*+-.^_`|~", c) != NULL);
+}
+
+static int html_is_http_space(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+/**
+ * \brief Read the charset parameter of a Content-Type header
+ *
+ * The value is parsed with the WHATWG MIME Sniffing "parse a MIME type"
+ * steps. Only a parameter whose name is exactly "charset" counts, and only
+ * the first one: "x-charset=utf-8" or "foo=charset=utf-8" name no charset.
+ * A comma outside a quoted string makes the header "not a MIME type": a
+ * browser (Fetch, "extract a MIME type") splits the value at such commas and
+ * can take its charset from a later part, so the charset is left unknown.
+ *
+ * \param mp Memory pool
+ * \param s Content-Type value
+ * \param label Set to the parameter value (it can be empty)
+ *
+ * \retval 1 The header has a charset parameter
+ * \retval 0 The header has none
+ * \retval -1 The header is not a MIME type
+ */
+static int html_header_charset(apr_pool_t *mp, const char *s, char **label) {
+    const unsigned char *p = (const unsigned char *)s;
+    const unsigned char *e;
+    const unsigned char *start;
+
+    *label = NULL;
+    while (html_is_http_space(*p)) p++;
+    e = p + strlen((const char *)p);
+    while (e > p && html_is_http_space(e[-1])) e--;
+
+    /* A comma outside a quoted string: several media types. */
+    {
+        const unsigned char *q;
+        int quoted = 0;
+
+        for (q = p; q < e; q++) {
+            if (quoted) {
+                if (*q == '\\') {
+                    if (q + 1 < e) q++;
+                } else if (*q == '"') {
+                    quoted = 0;
+                }
+            } else if (*q == '"') {
+                quoted = 1;
+            } else if (*q == ',') {
+                return -1;
+            }
+        }
+    }
+
+    /* type "/" subtype */
+    start = p;
+    while (p < e && *p != '/') p++;
+    if (p == start || p >= e) return -1;
+    for (; start < p; start++) if (!html_is_token(*start)) return -1;
+    p++;
+    start = p;
+    while (p < e && *p != ';') p++;
+    {
+        const unsigned char *q = p;
+        while (q > start && html_is_http_space(q[-1])) q--;
+        if (q == start) return -1;
+        for (; start < q; start++) if (!html_is_token(*start)) return -1;
+    }
+
+    /* parameters */
+    while (p < e) {
+        const unsigned char *ns, *nend;
+        char *value = NULL;
+        int valid = 1;
+
+        p++; /* ';' */
+        while (p < e && html_is_http_space(*p)) p++;
+        ns = p;
+        while (p < e && *p != ';' && *p != '=') p++;
+        nend = p;
+        if (p < e && *p == ';') continue;
+        if (p >= e) break;
+        p++; /* '=' */
+        if (p >= e) break;
+        if (*p == '"') {
+            /* quoted string: a backslash takes the next byte as it is */
+            char *v = apr_palloc(mp, (e - p) + 1);
+            apr_size_t vl = 0;
+
+            p++;
+            for (;;) {
+                while (p < e && *p != '"' && *p != '\\') v[vl++] = (char)*p++;
+                if (p >= e) break;
+                if (*p == '\\') {
+                    p++;
+                    if (p >= e) { v[vl++] = '\\'; break; }
+                    v[vl++] = (char)*p++;
+                } else {
+                    p++;
+                    break;
+                }
+            }
+            v[vl] = '\0';
+            value = v;
+            while (p < e && *p != ';') p++;
+        } else {
+            const unsigned char *vs = p, *ve;
+            while (p < e && *p != ';') p++;
+            ve = p;
+            while (ve > vs && html_is_http_space(ve[-1])) ve--;
+            if (ve == vs) continue;
+            value = apr_pstrndup(mp, (const char *)vs, ve - vs);
+        }
+        if (nend - ns != 7 || strncasecmp((const char *)ns, "charset", 7) != 0) continue;
+        {
+            const unsigned char *c;
+            for (c = (const unsigned char *)value; *c; c++) {
+                if (!(*c == '\t' || (*c >= 0x20 && *c != 0x7F))) { valid = 0; break; }
+            }
+        }
+        /* An invalid value is dropped, a later charset parameter can then
+         * still be the first one kept. */
+        if (!valid) continue;
+        *label = value;
+        return 1;
+    }
+    return 0;
 }
 
 static char *html_trim(apr_pool_t *mp, const char *s) {
@@ -608,11 +741,11 @@ static int html_body_utf8(modsec_rec *msr) {
 static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, const char **declared) {
     const unsigned char *b = (const unsigned char *)msr->resbody_data;
     apr_size_t n = msr->resbody_length;
-    const char *p;
     const char *ctype;
     char *label = NULL;
     int cls = HTML_CS_NONE;
     int header = 0;
+    int rc;
     int ascii = html_body_ascii(msr);
 
     *parse_as = "ISO-8859-1";
@@ -641,12 +774,16 @@ static const char *html_page_encoding(modsec_rec *msr, const char **parse_as, co
 #endif
     if (ctype == NULL) ctype = "";
 
-    p = m_strcasestr(ctype, "charset");
-    if (p != NULL) {
-        /* Charset in the header: a browser uses it, not the page's. */
-        label = html_extract_charset(msr->mp, ctype);
-        if (label != NULL) label = html_trim(msr->mp, label);
-        cls = (label != NULL && *label != '\0') ? html_label_class(label) : HTML_CS_OTHER;
+    /* Charset in the header: a browser uses it, not the page's. Only the
+     * MIME parameter named charset counts; a header that is not a MIME type
+     * leaves the charset unknown. */
+    rc = html_header_charset(msr->mp, ctype, &label);
+    if (rc < 0) {
+        cls = HTML_CS_OTHER;
+        header = 1;
+    } else if (rc == 1) {
+        label = html_trim(msr->mp, label);
+        cls = (*label != '\0') ? html_label_class(label) : HTML_CS_OTHER;
         header = 1;
     }
 

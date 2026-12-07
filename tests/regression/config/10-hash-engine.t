@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
 	();
 },
 
@@ -1044,6 +1044,267 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bom.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (x-charset=utf-8 in the header is no charset: the meta Shift_JIS decides, page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-xcs.html>
+			ForceType "text/html; x-charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-xcs.html") or return 1;
+		print $fh "<html><head><meta charset=\"shift_jis\"><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Charset \[shift_jis\] cannot be kept, the response is not rewritten\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*caf\xc3\xa9/s,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-xcs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (charset inside another parameter value is ignored, the first charset parameter decides: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-pcs.html>
+			ForceType "text/html; foo=charset=utf-8; charset=shift_jis"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-pcs.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 x</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Charset \[shift_jis\] cannot be kept, the response is not rewritten\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*caf\xc3\xa9/s,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-pcs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (quoted charset parameter in the header: rewritten)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-qcs.html>
+			ForceType "text/html; charset=\\"utf-8\\""
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-qcs.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*caf\xc3\xa9 \xc2\xa5/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-qcs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (Content-Type that is not a MIME type: non-ASCII page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html@
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bcs.html>
+			ForceType "text/html@; charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bcs.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Charset \[none\] cannot be kept, the response is not rewritten\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*caf\xc3\xa9 &#165;/s,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bcs.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (two media types in Content-Type, a browser can take the second charset: page sent unchanged)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-comma.html>
+			ForceType "text/html;charset=utf-8;a=b, text/html;charset=shift_jis"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-comma.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	# logged at level 3: reaches the error log with the debug log off
+	match_log => {
+		error => [ qr/html_page_encoding: Charset \[none\] cannot be kept, the response is not rewritten\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1".*caf\xc3\xa9 &#165;/s,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-comma.html",
+	),
+},
+# A control character cannot reach a client in an httpd response header, but
+# the module reads the header before httpd checks it (and IIS or the
+# standalone build may not check it at all).
+{
+	type => "config",
+	comment => "SecHashEngine (charset value with a control character is skipped, the next charset parameter decides)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		<Files hash-ctl.html>
+			ForceType "text/html; charset=\\"x\x01\\"; charset=utf-8"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-ctl.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	# httpd refuses to send a header with a control character (500), after
+	# the module has read it: the decision is checked in the debug log.
+	match_log => {
+		debug => [ qr/init_response_body_html_parser: Parsing as \[UTF-8\], writing as \[UTF-8\]\./, 1 ],
+		-debug => [ qr/cannot be kept/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-ctl.html",
+	),
+},
+{
+	type => "config",
+	comment => "SecHashEngine (backslash escape in a quoted charset value: rewritten)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		<Files hash-bsl.html>
+			ForceType "text/html; charset=\\"utf\\-8\\""
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-bsl.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xc3\xa9 &#165;</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/crypt=.*caf\xc3\xa9 \xc2\xa5/s,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-bsl.html",
 	),
 },
 {
