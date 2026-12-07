@@ -41,7 +41,7 @@
       ]
     },
     "expected": {
-      "debug_log": "Multipart: Final boundary missing\\.",
+      "debug_log": "Multipart: Final boundary missing\\..*Multipart: Marking temporary file for deletion: /tmp/",
       "http_code": 200
     },
     "rules": [

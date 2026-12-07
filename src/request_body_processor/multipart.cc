@@ -151,6 +151,12 @@ Multipart::~Multipart() {
             m_transaction->m_rules->m_uploadKeepFiles) \
         + ")");
 
+    /* the part being built when the payload ended is not in m_parts */
+    if ((m_mpp != nullptr) && (m_mpp->m_type == MULTIPART_FILE)
+        && (m_mpp->m_tmp_file) && (m_mpp->m_tmp_file->isValid())) {
+        m_mpp->m_tmp_file->Close();
+    }
+
     if (m_transaction->m_rules->m_uploadKeepFiles
         != RulesSetProperties::TrueConfigBoolean) {
         for (MultipartPart *m : m_parts) {
@@ -164,7 +170,6 @@ Multipart::~Multipart() {
 
         }
 
-        /* the part being built when the payload ended is not in m_parts */
         if ((m_mpp != nullptr) && (m_mpp->m_type == MULTIPART_FILE)
             && (m_mpp->m_tmp_file)) {
             ms_dbg_a(m_transaction, 9, "Multipart: Marking temporary file for deletion: " \
