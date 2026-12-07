@@ -333,8 +333,8 @@ do {
 	),
 },
 # A pattern that matches the empty string: one byte is copied after each empty match.
-# For this pattern the result is the same as Perl's s/x*/-/g; patterns that prefer the
-# empty match (lazy ?? or *?) give a different result than Perl.
+# The result is the same as Perl's s/x*/-/g: an empty match right after a
+# non-empty one is replaced too.
 {
 	type => "misc",
 	comment => "rsub (empty matches)",
@@ -356,6 +356,42 @@ do {
 		"axbxxc",
 	),
 },
+# Patterns that can match the empty string. After an empty match the search is
+# tried again at the same place, but not for an empty match there, so ^ or \b
+# does not match again at every following byte. These results are Perl's s///g.
+# The last case keeps the old behaviour for non-empty matches on purpose: each
+# search starts with the rest of the data as the subject, so \b sees the end of
+# the previous match as the start of the data (Perl would give "xxxsecret").
+(map {;
+	my ($id, $pattern, $data, $expected) = @$_;
+	+{
+		type => "misc",
+		comment => "rsub (empty match or restart: s/$pattern/-/ on $data)",
+		conf => qq(
+			SecRuleEngine On
+			SecRequestBodyAccess On
+			SecStreamInBodyInspection On
+			SecRule STREAM_INPUT_BODY "\@rsub s/$pattern/-/" "phase:2,pass,nolog,t:none,id:$id"
+			SecRule STREAM_INPUT_BODY "\@streq $expected" "phase:2,deny,id:@{[$id + 1]}"
+		),
+		match_response => {
+			status => qr/^403$/,
+		},
+		request => new HTTP::Request(
+			POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html",
+			[
+				"Content-Type" => "text/plain",
+			],
+			$data,
+		),
+	}
+} (
+	[ 500472, '^\\s*', 'abc', '-abc' ],
+	[ 500474, '\\b', 'ab cd', '-ab- -cd-' ],
+	[ 500478, '(?<=a)', 'aab', 'a-a-b' ],
+	[ 500480, 'a??', 'aab', '-----b-' ],
+	[ 500476, '\\bsecret', 'secretsecret', '--' ],
+)),
 # \K in a lookahead ends the match before its start. PCRE1 (and PCRE2 before
 # 10.38) accept the pattern: the rewrite must still move on (x-aby, status 409).
 # Later PCRE2 releases reject it: the pattern comes from a macro so that it is

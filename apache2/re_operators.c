@@ -365,9 +365,11 @@ static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
 #ifndef WITH_PCRE
 #define RSUB_PCRE_OPTIONS (PCRE2_DUPNAMES | PCRE2_DOTALL | PCRE2_DOLLAR_ENDONLY)
 #define RSUB_PCRE_CASELESS PCRE2_CASELESS
+#define RSUB_PCRE_NOTEMPTY_ATSTART PCRE2_NOTEMPTY_ATSTART
 #else
 #define RSUB_PCRE_OPTIONS (PCRE_DUPNAMES | PCRE_DOTALL | PCRE_DOLLAR_ENDONLY)
 #define RSUB_PCRE_CASELESS PCRE_CASELESS
+#define RSUB_PCRE_NOTEMPTY_ATSTART PCRE_NOTEMPTY_ATSTART
 #endif
 
 /* Extra room in the first output buffer of @rsub, for replacements longer
@@ -586,7 +588,8 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         return -1;
     }
     msc_regex_t *regex = NULL;
-    char *offset = NULL;
+    unsigned int copied = 0;
+    int options = 0;
     char *data = NULL, *pattern = NULL;
     char *my_error_msg = NULL;
     const char *nul = NULL;
@@ -679,29 +682,45 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     /* The subject is passed with its length: it is not a C string (it can
      * contain NUL bytes), and measuring it before every match would be
      * quadratic. The output buffer grows in place
-     * (msre_op_rsub_reserve()), so the rewrite is a single pass. */
-    for (offset = (char*)var->value;
-        (rc = msc_regexec_capture(regex, offset,
-            var->value_len - (unsigned int)(offset - var->value),
-            ovector, 30, &my_error_msg)) >= 0; )
+     * (msre_op_rsub_reserve()), so the rewrite is a single pass. copied is
+     * how much of the data is already in data; each search starts there,
+     * with the rest of the data as the subject (so ^, \A, \b and
+     * lookbehinds see the end of the previous match as the start of the
+     * data, as they always did). */
+    copied = 0;
+    options = 0;
+    while ((rc = msc_regexec_ex(regex, var->value + copied, var->value_len - copied,
+            0, options, ovector, 30, &my_error_msg)) >= 0)
     {
         //Copy of data before the regex match
         int i;
-        int s = ovector[0];
-        int p_len = ovector[1] - ovector[0];
+        unsigned int s = (unsigned int)ovector[0];
+        unsigned int e = (unsigned int)ovector[1];
 
         /* \K in a lookahead (PCRE1, PCRE2 before 10.38) can end a match
-         * before its start. Take it as an empty match where it ends, so
-         * that offset still moves on. */
-        if (p_len <= 0) {
-            s = ovector[1];
-            p_len = 0;
+         * before its start. Take it as an empty match where it ends. */
+        if (e < s) s = e;
+
+        /* Asked for no empty match at the start, but given one (\K can do
+         * that): copy one byte and search on after it, so that the loop
+         * always moves on. */
+        if ((options != 0) && (e == 0)) {
+            if (copied >= var->value_len) break;
+            if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
+                *error_msg = "Internal Error: cannot allocate memory";
+                return -1;
+            }
+            data[size++] = var->value[copied];
+            copied++;
+            options = 0;
+            continue;
         }
-        if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, (unsigned int)s)) {
+
+        if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, s)) {
             *error_msg = "Internal Error: cannot allocate memory";
             return -1;
         }
-        memcpy(data + size, offset, s);
+        memcpy(data + size, var->value + copied, s);
         size += s;
 
         //Copy of regex match with replacing data \1..\9
@@ -727,7 +746,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
                     return -1;
                 }
                 if (capture_len > 0) {
-                    memcpy(data + size, offset + ovector[2*capture], capture_len);
+                    memcpy(data + size, var->value + copied + ovector[2*capture], capture_len);
                 }
                 size += capture_len;
                 i+=2;
@@ -741,23 +760,18 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
                 i++;
             }
         }
-        offset+=s;
-        offset+=p_len;
+        copied += e;
 
-        /* An empty match does not move offset: copy one byte and go on
-         * after it, or stop at the end of the data, where the pattern
-         * would match the empty string again. A non-empty match at the
-         * same position is not tried, so patterns that prefer the empty
-         * match (lazy ?? or *?, an empty first alternative) do not give
-         * Perl's s///g result. */
-        if (p_len == 0) {
-            if ((unsigned int)(offset - var->value) >= var->value_len) break;
-            if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
-                *error_msg = "Internal Error: cannot allocate memory";
-                return -1;
-            }
-            data[size++] = *offset;
-            offset++;
+        /* After an empty match, search again from the same place, but not
+         * for an empty match at its start (as pcre2demo does): a non-empty
+         * match there, or the next match after it. Stepping one byte
+         * instead would let ^ or \b match again at the next byte. At the
+         * end of the data there is nothing left to find. */
+        if (s == e) {
+            if (copied >= var->value_len) break;
+            options = RSUB_PCRE_NOTEMPTY_ATSTART;
+        } else {
+            options = 0;
         }
     }
 
@@ -767,19 +781,19 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
      * the error is reported below, once the stream has been replaced. */
 
     //Copy of data after the last regex match
-    sl = var->value_len - (unsigned int)(offset - var->value);
+    sl = var->value_len - copied;
     if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, sl)) {
         *error_msg = "Internal Error: cannot allocate memory";
         return -1;
     }
-    memcpy(data + size, offset, sl);
+    memcpy(data + size, var->value + copied, sl);
     size += sl;
     data[size] = '\0';
 
     if ((rc < -1) && (msr->txcfg->debuglog_level >= 4)) {
         msr_log(msr, 4, "rsub: rewrite stopped at byte %u of %u (match error %d), "
                 "the rest is copied unchanged.",
-                (unsigned int)(offset - var->value), var->value_len, rc);
+                copied, var->value_len, rc);
     }
 
     if (msr->stream_output_data != NULL && output_body == 1) {
