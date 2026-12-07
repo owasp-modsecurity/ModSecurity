@@ -1004,10 +1004,14 @@ void sec_audit_logger_json(modsec_rec *msr) {
                          * not necessarily NUL-terminated (a full request
                          * body chunk fills its whole buffer) and may
                          * contain NUL bytes, so pass its length explicitly.
-                         * The disk storage returns one more, empty chunk
-                         * (rc 0) at the end of the file. It is always the
-                         * last one and carries no data: skip it, so that
-                         * memory and disk storage log the same array.
+                         * A zero-length chunk carries no data and is not
+                         * written, wherever it comes from. The disk storage
+                         * returns one at the end of the file (rc 0), and
+                         * skipping it makes memory and disk storage log the
+                         * same array. A zero-length in-memory chunk is
+                         * skipped too, so a body read with length 0 would
+                         * be logged as [] (the native format writes
+                         * nothing for it either).
                          */
                         if (chunk->length > 0) {
                             yajl_gen_string(g, (const unsigned char *)chunk->data, chunk->length);
