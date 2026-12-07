@@ -1878,12 +1878,17 @@ int inject_hashed_response_body(modsec_rec *msr, int elts) {
         goto cleanup;
     }
 
-    content_value = (char*)apr_psprintf(msr->mp, "%"APR_SIZE_T_FMT, msr->stream_output_length);
-    apr_table_unset(msr->r->headers_out,"Content-Length");
+    /* The rewritten page replaces the response only with
+     * SecContentInjection On (inject_content_to_of_brigade()); otherwise the
+     * original body goes out, and its Content-Length must stay. */
+    if (msr->txcfg->content_injection_enabled) {
+        content_value = (char*)apr_psprintf(msr->mp, "%"APR_SIZE_T_FMT, msr->stream_output_length);
+        apr_table_unset(msr->r->headers_out,"Content-Length");
 
-    if (msr->txcfg->debuglog_level >= 4)
-        msr_log(msr, 4, "inject_hashed_response_body: Setting new content value %s", content_value);
-    apr_table_set(msr->r->headers_out, "Content-Length", content_value);
+        if (msr->txcfg->debuglog_level >= 4)
+            msr_log(msr, 4, "inject_hashed_response_body: Setting new content value %s", content_value);
+        apr_table_set(msr->r->headers_out, "Content-Length", content_value);
+    }
 
     if (msr->txcfg->debuglog_level >= 4)
         msr_log(msr, 4, "inject_hashed_response_body: Stream buffer [%"APR_SIZE_T_FMT"]. Done",msr->stream_output_length);

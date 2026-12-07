@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-bomh.html hash-bomx.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache"); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-bomh.html hash-bomx.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html hash-cl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache", "$ENV{TEMP_DIR}/hash-cl-cache"); }
 	();
 },
 
@@ -2106,5 +2106,61 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cache-esc.html",
+	),
+},
+# SecContentInjection Off: the rewritten page is not sent, so the original
+# Content-Length must stay. On a direct response httpd's content-length
+# filter recomputes the header, which hides a wrong value; with mod_cache in
+# the chain the header set by the hash engine reaches the client.
+{
+	type => "config",
+	comment => "SecHashEngine (SecContentInjection Off: Content-Length of the original page)",
+	conf => qq(
+		<IfModule !cache_module>
+			LoadModule cache_module $ENV{MODULES_DIR}/mod_cache.so
+		</IfModule>
+		<IfModule !cache_disk_module>
+			LoadModule cache_disk_module $ENV{MODULES_DIR}/mod_cache_disk.so
+		</IfModule>
+		CacheRoot $ENV{TEMP_DIR}/hash-cl-cache
+		CacheEnable disk /
+		CacheHeader On
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection Off
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashHref "\\.php"
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		<Files hash-cl.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		use File::Path qw(remove_tree make_path);
+		remove_tree("$ENV{TEMP_DIR}/hash-cl-cache");
+		make_path("$ENV{TEMP_DIR}/hash-cl-cache") or return 1;
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-cl.html") or return 1;
+		# 91 bytes
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		debug => [ qr/hash_response_body_links: Processed \[1\] links, \[1\] hashed\./, 1 ],
+		-debug => [ qr/inject_hashed_response_body: Setting new content value/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/\A<html><head><title>s<\/title><\/head><body>\n<a href="\/page\.php\?id=1">link<\/a>\n<\/body><\/html>\n\z/,
+		raw => qr/^Content-Length: 91\r?$/m,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cl.html",
 	),
 },
