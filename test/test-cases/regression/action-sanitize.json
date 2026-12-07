@@ -2271,5 +2271,56 @@
       "SecRule REQUEST_HEADERS:Content-Type \"@beginsWith application/json\" \"id:6414,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
       "SecRule REQUEST_METHOD \"@streq POST\" \"id:6415,phase:2,pass,log,sanitizeArg:json.pw\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a SecRuleScript that does not match does not set its marks",
+    "resource": "lua",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?pw=visiblevalue",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "\\[msg \"pw visiblevalue\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_46.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRuleScript test-cases/data/setvar.lua \"id:6416,phase:1,pass,sanitizeArg:pw\"",
+      "SecRule ARGS:pw \"@rx .\" \"id:6417,phase:1,pass,log,msg:'pw %{ARGS.pw}'\""
+    ]
   }
 ]
