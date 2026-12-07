@@ -181,15 +181,21 @@ static std::string parseError(xmlParserCtxtPtr ctx, const std::string &what,
         return "XML: " + what + ".";
     }
 
+    /* A body that ends inside an element, and a body with no element at
+     * all, are reported differently across libxml2 versions: before 2.13
+     * both are XML_ERR_DOCUMENT_END, "Extra content at the end of the
+     * document"; later versions use XML_ERR_TAG_NOT_FINISHED ("Premature
+     * end of data in tag X line N") and XML_ERR_DOCUMENT_EMPTY ("Document
+     * is empty", or "Start tag expected, '<' not found" after a prolog).
+     * Give one text for each, whatever the version. */
     std::string detail;
-    if (e->code == XML_ERR_DOCUMENT_END && ctx->nameNr > 0
-        && ctx->name != NULL) {
-        /* libxml2 before 2.13 reports a body that ends inside an element
-         * as "Extra content at the end of the document". */
+    if ((e->code == XML_ERR_TAG_NOT_FINISHED
+            || e->code == XML_ERR_DOCUMENT_END)
+        && ctx->nameNr > 0 && ctx->name != NULL) {
         detail = std::string("Premature end of data in tag ")
             + reinterpret_cast<const char *>(ctx->name);
-    } else if (e->code == XML_ERR_DOCUMENT_END && !root_seen) {
-        /* Same code, same text, for a body with no element at all. */
+    } else if (e->code == XML_ERR_DOCUMENT_EMPTY
+        || (e->code == XML_ERR_DOCUMENT_END && !root_seen)) {
         detail = "Document is empty or has no root element";
     } else {
         detail = e->message;
