@@ -114,8 +114,8 @@ class RuleMessage;
  * itself wrote.
  */
 struct RuleMessageSpan {
-    size_t m_offset;
-    size_t m_length;
+    size_t m_offset = 0;
+    size_t m_length = 0;
     std::string m_source;
 };
 
@@ -714,12 +714,12 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
      */
     struct SanitizeCache {
         struct Key {
-            size_t m_generation;
-            size_t m_args;
-            size_t m_requestHeaders;
-            size_t m_responseHeaders;
+            size_t m_generation = 0;
+            size_t m_args = 0;
+            size_t m_requestHeaders = 0;
+            size_t m_responseHeaders = 0;
             std::string m_reqbodyError;
-            bool m_argumentsSkipped;
+            bool m_argumentsSkipped = false;
             bool operator==(const Key &o) const {
                 return m_generation == o.m_generation && m_args == o.m_args
                     && m_requestHeaders == o.m_requestHeaders
