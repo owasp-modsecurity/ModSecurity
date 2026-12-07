@@ -84,7 +84,14 @@ class RulesSet : public RulesSetProperties {
     static void cleanMatchedVars(Transaction *trans);
 
     RulesSetPhases m_rulesSetPhases;
+    /**
+     * Whether a rule, SecDefaultAction or SecRuleUpdateActionById uses a
+     * sanitize* action. Only then does a match keep what those actions need
+     * (the matched byte ranges, where a message's parts came from).
+     */
+    bool m_sanitizeActionsUsed = false;
  private:
+    void updateSanitizeActionsUsed();
 #ifndef NO_LOGS
     uint8_t m_secmarker_skipped;
 #endif

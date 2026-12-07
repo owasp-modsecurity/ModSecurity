@@ -222,6 +222,9 @@ bool RuleWithActions::evaluate(Transaction *transaction,
  * here).
  */
 void RuleWithActions::executeSanitizeActions(Transaction *trans) {
+    if (!trans->m_rules->m_sanitizeActionsUsed) {
+        return;
+    }
     for (const auto &a : trans->m_rules->m_defaultActions[getPhase()]) { // cppcheck-suppress ctunullpointer
         if (isSanitize(*a)) {
             a->evaluate(this, trans);

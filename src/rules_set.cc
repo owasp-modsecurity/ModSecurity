@@ -25,6 +25,8 @@
 #include "src/parser/driver.h"
 #include "src/utils/https_client.h"
 #include "modsecurity/rules.h"
+#include "modsecurity/rule_with_actions.h"
+#include "src/actions/sanitize.h"
 
 using modsecurity::Parser::Driver;
 using modsecurity::Utils::HttpsClient;
@@ -233,6 +235,32 @@ int RulesSet::evaluate(int phase, Transaction *t) {
 }
 
 
+void RulesSet::updateSanitizeActionsUsed() {
+    const auto isSanitize = [](const actions::Action &a) {
+        return dynamic_cast<const actions::Sanitize *>(&a) != nullptr;
+    };
+    for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
+        for (const auto &a : m_defaultActions[i]) {
+            m_sanitizeActionsUsed |= isSanitize(*a);
+        }
+        const Rules *rules = m_rulesSetPhases[i];
+        for (int j = 0; j < rules->size(); j++) {
+            for (auto *r = dynamic_cast<const RuleWithActions *>(
+                    rules->at(j).get());
+                r != nullptr; r = r->m_chainedRuleChild.get()) {
+                m_sanitizeActionsUsed |= r->hasSanitizeActions();
+            }
+        }
+    }
+    for (const auto &[id, a] : m_exceptions.m_action_pos_update_target_by_id) {
+        m_sanitizeActionsUsed |= isSanitize(*a);
+    }
+    for (const auto &[id, a] : m_exceptions.m_action_pre_update_target_by_id) {
+        m_sanitizeActionsUsed |= isSanitize(*a);
+    }
+}
+
+
 int RulesSet::merge(Driver *from) {
     int amount_of_rules = 0;
 
@@ -242,6 +270,7 @@ int RulesSet::merge(Driver *from) {
         dynamic_cast<RulesSetProperties *>(from),
         dynamic_cast<RulesSetProperties *>(this),
         &m_parserError);
+    updateSanitizeActionsUsed();
 
     return amount_of_rules;
 }
@@ -256,6 +285,7 @@ int RulesSet::merge(RulesSet *from) {
         dynamic_cast<RulesSetProperties *>(from),
         dynamic_cast<RulesSetProperties *>(this),
         &m_parserError);
+    updateSanitizeActionsUsed();
 
     return amount_of_rules;
 }

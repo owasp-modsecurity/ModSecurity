@@ -25,7 +25,6 @@
 #include <iostream>
 #include <list>
 #include <map>
-#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -107,6 +106,19 @@ class ModSecurity;
 class Transaction;
 class RulesSet;
 class RuleMessage;
+
+/**
+ * A part of a rule message (its match, msg, logdata or a tag) that came
+ * from a variable, with the name of that variable (COLLECTION:key). The
+ * sanitize* actions (ADR-0033) mask only such parts, never the text the rule
+ * itself wrote.
+ */
+struct RuleMessageSpan {
+    size_t m_offset;
+    size_t m_length;
+    std::string m_source;
+};
+
 namespace actions {
 class Action;
 namespace disruptive {
@@ -678,29 +690,69 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
     SanitizeMarks m_sanitizeArgs;
     SanitizeMarks m_sanitizeRequestHeaders;
     SanitizeMarks m_sanitizeResponseHeaders;
-    /** Matched values after transformation, by MATCHED_VAR_NAME: a rule
-     * message may show them. They are masked if the variable is marked by
-     * the time a log is written. */
-    std::set<std::pair<std::string, std::string>> m_sanitizeObservations;
-    /** The bytes the operator matched in the last matched value. */
-    std::string m_sanitizeMatchedBytes;
+    /** Counts the marks added and the request body chunks appended: the
+     * cached secrets (sanitizeCache) are rebuilt when it changes. */
+    size_t m_sanitizeGeneration = 0;
+    /** The bytes the operator matched in the last matched value, one entry
+     * per match (@rxGlobal matches more than once); empty for the whole
+     * value. */
+    std::vector<std::string> m_sanitizeMatchedBytes;
 
     /** The marks for a collection (ARGS*, REQUEST_HEADERS*,
      * RESPONSE_HEADERS*), or nullptr. */
     SanitizeMarks *sanitizeMarksFor(const std::string &collection);
-    /** After a match: keeps the transformed MATCHED_VAR of a variable a
-     * mark can cover (an argument, a header, the request body). */
-    void recordSanitizedMatch();
 
  private:
 
     Transaction(ModSecurity *ms, RulesSet *rules, const char *id,
         void *logCbData, const time_t timestamp);
 
+    /**
+     * What a log line needs to mask a variable that holds the marked values
+     * among other data (REQUEST_URI, REQUEST_BODY, ...), built once per
+     * state of the marks, arguments, headers and body.
+     */
+    struct SanitizeCache {
+        struct Key {
+            size_t m_generation;
+            size_t m_args;
+            size_t m_requestHeaders;
+            size_t m_responseHeaders;
+            std::string m_reqbodyError;
+            bool m_argumentsSkipped;
+            bool operator==(const Key &o) const {
+                return m_generation == o.m_generation && m_args == o.m_args
+                    && m_requestHeaders == o.m_requestHeaders
+                    && m_responseHeaders == o.m_responseHeaders
+                    && m_reqbodyError == o.m_reqbodyError
+                    && m_argumentsSkipped == o.m_argumentsSkipped;
+            }
+        };
+        bool m_valid = false;
+        Key m_key{};
+        /** Whether the request body is logged as the mask alone. */
+        bool m_bodyMasked = false;
+        /** The request body's size and the body as logged. */
+        size_t m_bodySize = 0;
+        std::string m_sanitizedBody;
+        /** Each marked value in each form a message can show it in. */
+        std::vector<SanitizeMark> m_secrets;
+    };
+    mutable SanitizeCache m_sanitizeCache;
+    /** Whether SecArgumentsLimit dropped an argument. */
+    bool m_argumentsSkipped = false;
+
     bool hasSanitizeMarks() const;
+    const SanitizeCache &sanitizeCache() const;
+    bool requestBodyMaskedWhole(const std::string &raw) const;
+    std::string sanitizeSpan(const std::string &source,
+        const std::string &text) const;
+    std::string maskSpans(const std::string &text,
+        const std::vector<RuleMessageSpan> &spans) const;
+    std::string sanitizeContainer(const std::string &collection,
+        const std::string &text) const;
     std::string sanitizeValue(const SanitizeMarks &marks,
         const std::string &name, const std::string &value) const;
-    std::vector<SanitizeMark> sanitizeSecrets() const;
     std::string sanitizeArgsText(const std::string &text,
         std::vector<std::string> *encoded = nullptr) const;
     std::string sanitizeUri(const std::string &uri) const;

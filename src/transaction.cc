@@ -289,6 +289,7 @@ bool Transaction::addArgument(const std::string& orig, const std::string& key,
     if (m_rules->m_argumentsLimit.m_set
             && m_variableArgs.size() >= m_rules->m_argumentsLimit.m_value) {
         ms_dbg(4, "Skipping request argument, over limit (" + std::to_string(m_rules->m_argumentsLimit.m_value) + ")")
+        m_argumentsSkipped = true;
         return false;
     }
 
@@ -930,6 +931,7 @@ int Transaction::requestBodyFromFile(const char *path) {
 
 int Transaction::appendRequestBody(const unsigned char *buf, size_t len) {
     int current_size = this->m_requestBody.tellp();
+    m_sanitizeGeneration++;
 
     ms_dbg(9, "Appending request body: " + std::to_string(len) + " bytes. " \
         "Limit set to: "
@@ -1392,12 +1394,6 @@ bool Transaction::intervention(ModSecurityIntervention *it) {
 }
 
 
-namespace {
-RuleMessage maskMessage(const RuleMessage &rm,
-    const std::vector<Transaction::SanitizeMark> &secrets);
-}  // namespace
-
-
 std::string Transaction::toOldAuditLogFormatIndex(const std::string &filename,
     double size, const std::string &md5) {
     std::stringstream ss;
@@ -1549,9 +1545,8 @@ std::string Transaction::toOldAuditLogFormat(int parts,
     }
     if (parts & audit_log::AuditLog::HAuditLogPart) {
         audit_log << prefix << "--" << trailer << "-" << "H--" << std::endl;
-        const auto secrets = sanitizeSecrets();
         for (const auto &a : m_rulesMessages) {
-            audit_log << prefix << maskMessage(a, secrets).log(0,
+            audit_log << prefix << sanitized(a).log(0,
                 m_httpCodeReturned) << std::endl;
         }
         audit_log << prefix << std::endl;
@@ -1722,9 +1717,8 @@ std::string Transaction::toJSON(int parts) {
             reinterpret_cast<const unsigned char*>("messages"),
             strlen("messages"));
         yajl_gen_array_open(g);
-        const auto secrets = sanitizeSecrets();
         for (const auto &rm : m_rulesMessages) {
-            const RuleMessage a = maskMessage(rm, secrets);
+            const RuleMessage a = sanitized(rm);
             yajl_gen_map_open(g);
             LOGFY_ADD("message", a.m_message);
             yajl_gen_string(g,
@@ -1795,6 +1789,11 @@ namespace {
 
 const char kSanitizeMask[] = "**sanitized**";
 
+/** A variable that holds the marked values among other data is searched
+ * only for marked values at least this long once transformed: a shorter
+ * one would mask unrelated bytes of it. */
+constexpr size_t kMinFreeTextSecret = 4;
+
 
 /** The marks for a collection, or nullptr; T is Transaction, maybe const. */
 template <typename T>
@@ -1815,29 +1814,6 @@ auto marksFor(T &t, const std::string &collection)
     return nullptr;
 }
 
-
-/**
- * Whether a matched value (recordSanitizedMatch) is to be masked: its
- * variable is marked and no byte mark masks it in place, or it is the
- * request body and that is masked whole.
- */
-bool observationMasked(const Transaction &t, const std::string &name,
-    const std::string &value, bool bodyMasked) {
-    const size_t colon = name.find(':');
-    if (colon == std::string::npos) {
-        return bodyMasked && name == "REQUEST_BODY";
-    }
-    const auto *marks = marksFor(t, name.substr(0, colon));
-    if (marks == nullptr) {
-        return false;
-    }
-    const auto [first, last] = marks->equal_range(
-        utils::string::tolower(name.substr(colon + 1)));
-    return std::any_of(first, last, [&value](const auto &m) {
-        return m.second.m_bytes.empty()
-            || value.find(m.second.m_bytes) == std::string::npos;
-    });
-}
 
 /**
  * Calls found(p) for each start p of pat (not empty) in text, overlapping
@@ -2036,16 +2012,54 @@ void addSecrets(std::vector<Transaction::SanitizeMark> *secrets,
 }
 
 
-RuleMessage maskMessage(const RuleMessage &rm,
-    const std::vector<Transaction::SanitizeMark> &secrets) {
-    RuleMessage copy(rm);
-    copy.m_match = maskOccurrences(copy.m_match, secrets);
-    copy.m_message = maskOccurrences(copy.m_message, secrets);
-    copy.m_data = maskOccurrences(copy.m_data, secrets);
-    for (auto &tag : copy.m_tags) {
-        tag = maskOccurrences(tag, secrets);
+/**
+ * A marked variable's value as a message shows it (transformed, escaped,
+ * cut to 100 bytes): masked whole for a whole-value mark, else at each
+ * occurrence of the marked bytes; masked whole when the bytes of a mark are
+ * not in it.
+ */
+std::string maskMarked(const Transaction::SanitizeMarks &marks,
+    const std::string &name, const std::string &text) {
+    if (text.empty()) {
+        return text;
     }
-    return copy;
+    const auto [first, last] = marks.equal_range(
+        utils::string::tolower(name));
+    if (first == last) {
+        return text;
+    }
+    std::vector<Transaction::SanitizeMark> forms;
+    for (auto it = first; it != last; ++it) {
+        if (it->second.m_bytes.empty()) {
+            return kSanitizeMask;
+        }
+        std::vector<Transaction::SanitizeMark> markForms;
+        addMarkForms(&markForms, it->second);
+        if (std::none_of(markForms.begin(), markForms.end(),
+                [&text](const auto &f) {
+                    return text.find(f.m_bytes) != std::string::npos;
+                })) {
+            return kSanitizeMask;
+        }
+        forms.insert(forms.end(), markForms.begin(), markForms.end());
+    }
+    return maskOccurrences(text, forms);
+}
+
+
+/** Variables that hold arguments or headers among other data. */
+bool isContainer(const std::string &collection) {
+    return collection == "FULL_REQUEST" || collection == "QUERY_STRING"
+        || collection == "REQUEST_BODY" || collection == "REQUEST_LINE"
+        || collection == "REQUEST_URI" || collection == "REQUEST_URI_RAW"
+        || collection == "XML";
+}
+
+
+/** Containers that hold the request body. */
+bool holdsBody(const std::string &collection) {
+    return collection == "REQUEST_BODY" || collection == "FULL_REQUEST"
+        || collection == "XML";
 }
 
 }  // namespace
@@ -2058,54 +2072,56 @@ bool Transaction::hasSanitizeMarks() const {
 
 
 /**
- * What a rule message, which is free text, can show of the marked values:
- * each is masked wherever it appears in the message.
+ * The secrets a container variable may show and whether the body is
+ * masked whole, rebuilt only when a mark, an argument, a header or the body
+ * changed since the last log line.
  */
-std::vector<Transaction::SanitizeMark> Transaction::sanitizeSecrets() const {
-    std::vector<SanitizeMark> secrets;
-    if (!hasSanitizeMarks()) {
-        return secrets;
+const Transaction::SanitizeCache &Transaction::sanitizeCache() const {
+    const SanitizeCache::Key key{m_sanitizeGeneration, m_variableArgs.size(),
+        m_variableRequestHeaders.size(), m_variableResponseHeaders.size(),
+        m_variableReqbodyError.m_value, m_argumentsSkipped};
+    if (m_sanitizeCache.m_valid && m_sanitizeCache.m_key == key) {
+        return m_sanitizeCache;
     }
-    /* A body masked whole is too large for every escaped form: as is. */
-    const bool bodyMasked = sanitizedRequestBody() == kSanitizeMask;
-    for (const auto &[name, value] : m_sanitizeObservations) {
-        if (!observationMasked(*this, name, value, bodyMasked)) {
-            continue;
-        }
-        if (name == "REQUEST_BODY") {
-            secrets.push_back({value, 0, 0});
-        } else {
-            addValueForms(&secrets, value);
-        }
+    SanitizeCache &c = m_sanitizeCache;
+    c.m_valid = true;
+    c.m_key = key;
+    const std::string body = m_requestBody.str();
+    c.m_bodyMasked = requestBodyMaskedWhole(body);
+    c.m_bodySize = body.size();
+    if (c.m_bodyMasked) {
+        c.m_sanitizedBody = kSanitizeMask;
+    } else if (m_requestBodyType == WWWFormUrlEncoded
+        && m_requestBodyProcessor != JSONRequestBody
+        && m_requestBodyProcessor != XMLRequestBody) {
+        c.m_sanitizedBody = sanitizeArgsText(body);
+    } else {
+        c.m_sanitizedBody = body;
     }
-    addSecrets(&secrets, m_sanitizeArgs, m_variableArgs);
-    addSecrets(&secrets, m_sanitizeRequestHeaders, m_variableRequestHeaders);
-    addSecrets(&secrets, m_sanitizeResponseHeaders, m_variableResponseHeaders);
+    c.m_secrets.clear();
 
-    /* Rules matching REQUEST_URI, QUERY_STRING or REQUEST_BODY show an
-     * argument still URL-encoded. */
+    std::vector<SanitizeMark> all;
+    addSecrets(&all, m_sanitizeArgs, m_variableArgs);
+    addSecrets(&all, m_sanitizeRequestHeaders, m_variableRequestHeaders);
+    addSecrets(&all, m_sanitizeResponseHeaders, m_variableResponseHeaders);
+    /* A query string or URL-encoded body shows an argument still
+     * URL-encoded. */
     std::vector<std::string> encoded;
     if (const size_t q = m_uri.find('?'); q != std::string::npos) {
         sanitizeArgsText(m_uri.substr(q + 1), &encoded);
     }
     if (m_requestBodyType == WWWFormUrlEncoded) {
-        sanitizeArgsText(m_requestBody.str(), &encoded);
+        sanitizeArgsText(body, &encoded);
     }
     for (const auto &e : encoded) {
-        addValueForms(&secrets, e);
+        addValueForms(&all, e);
     }
-
-    /* A body whose marked argument can't be located is masked whole, as in
-     * the audit log: a message quoting it (%{REQUEST_BODY}) or a match
-     * message on it (its first 100 bytes, hex-escaped) shows the value in
-     * whatever escaping the client chose. */
-    if (bodyMasked) {
-        const std::string body = m_requestBody.str();
-        secrets.push_back({body, 0, 0});
-        secrets.push_back({utils::string::toHexIfNeeded(
-            body.substr(0, 100)).substr(0, 100), 0, 0});
+    for (auto &m : all) {
+        if (m.m_bytes.size() >= kMinFreeTextSecret) {
+            c.m_secrets.push_back(std::move(m));
+        }
     }
-    return secrets;
+    return c;
 }
 
 
@@ -2115,25 +2131,108 @@ Transaction::SanitizeMarks *Transaction::sanitizeMarksFor(
 }
 
 
-void Transaction::recordSanitizedMatch() {
-    /* ponytail: keeps every such matched value, marked or not, since a
-     * later rule can still mark it; bound it if rules matching large
-     * transformed bodies make this costly. */
-    const std::string &name = m_variableMatchedVarName.m_value;
-    const std::string collection = name.substr(0, name.find(':'));
-    if (collection == "REQUEST_BODY"
-        || (marksFor(*this, collection) != nullptr
-            && collection.find("_NAMES") == std::string::npos)) {
-        m_sanitizeObservations.emplace(name, m_variableMatchedVar.m_value);
-    }
-}
-
-
 RuleMessage Transaction::sanitized(const RuleMessage &rm) const {
     if (!hasSanitizeMarks()) {
         return rm;
     }
-    return maskMessage(rm, sanitizeSecrets());
+    RuleMessage copy(rm);
+    copy.m_match = maskSpans(rm.m_match, rm.m_matchSpans);
+    copy.m_message = maskSpans(rm.m_message, rm.m_messageSpans);
+    copy.m_data = maskSpans(rm.m_data, rm.m_dataSpans);
+    auto spans = rm.m_tagSpans.begin();
+    for (auto &tag : copy.m_tags) {
+        if (spans == rm.m_tagSpans.end()) {
+            break;
+        }
+        tag = maskSpans(tag, *spans);
+        ++spans;
+    }
+    return copy;
+}
+
+
+/**
+ * The text with each part that came from a variable masked as that
+ * variable is; the text the rule wrote stays as it is.
+ */
+std::string Transaction::maskSpans(const std::string &text,
+    const std::vector<RuleMessageSpan> &spans) const {
+    std::string out;
+    size_t pos = 0;
+    for (const auto &span : spans) {
+        if (span.m_offset < pos || span.m_offset > text.size()
+            || span.m_length > text.size() - span.m_offset) {
+            continue;
+        }
+        out.append(text, pos, span.m_offset - pos);
+        out += sanitizeSpan(span.m_source,
+            text.substr(span.m_offset, span.m_length));
+        pos = span.m_offset + span.m_length;
+    }
+    out.append(text, pos, std::string::npos);
+    return out;
+}
+
+
+/**
+ * A part of a message that shows the variable source: masked if that
+ * variable is marked, or derived from a marked one (REQUEST_COOKIES from
+ * the Cookie header, SERVER_NAME from Host), or holds marked values among
+ * other data. The same bytes in any other variable stay in clear.
+ */
+std::string Transaction::sanitizeSpan(const std::string &source,
+    const std::string &text) const {
+    const size_t colon = source.find(':');
+    const std::string collection = source.substr(0, colon);
+    if (colon != std::string::npos
+        && collection.find("_NAMES") == std::string::npos) {
+        const std::string key = source.substr(colon + 1);
+        if (const auto *marks = marksFor(*this, collection)) {
+            return maskMarked(*marks, key, text);
+        }
+        if (collection == "REQUEST_COOKIES") {
+            return maskMarked(m_sanitizeRequestHeaders, "cookie", text);
+        }
+    }
+    if (source == "SERVER_NAME") {
+        return maskMarked(m_sanitizeRequestHeaders, "host", text);
+    }
+    if (isContainer(collection)) {
+        return sanitizeContainer(collection, text);
+    }
+    return text;
+}
+
+
+std::string Transaction::sanitizeContainer(const std::string &collection,
+    const std::string &text) const {
+    const SanitizeCache &c = sanitizeCache();
+    if (holdsBody(collection) && c.m_bodyMasked) {
+        return kSanitizeMask;
+    }
+    /* The value as it is: mask the marked arguments where they are. */
+    if (collection == "REQUEST_URI" || collection == "REQUEST_URI_RAW") {
+        if (text == m_uri || text == m_variableRequestURI.m_value
+            || text == m_variableRequestURIRaw.m_value) {
+            return sanitizeUri(text);
+        }
+    } else if (collection == "QUERY_STRING") {
+        if (text == m_variableQueryString.m_value) {
+            return sanitizeArgsText(text);
+        }
+    } else if (collection == "REQUEST_LINE") {
+        if (text == m_variableRequestLine.m_value) {
+            const size_t sp = text.rfind(' ');
+            return sp == std::string::npos ? sanitizeUri(text)
+                : sanitizeUri(text.substr(0, sp)) + text.substr(sp);
+        }
+    } else if (collection == "REQUEST_BODY") {
+        if (text.size() == c.m_bodySize && text == m_requestBody.str()) {
+            return c.m_sanitizedBody;
+        }
+    }
+    /* Transformed or cut short: the marked values wherever they are. */
+    return maskOccurrences(text, c.m_secrets);
 }
 
 
@@ -2222,26 +2321,45 @@ std::string Transaction::sanitizeUri(const std::string &uri) const {
 
 
 std::string Transaction::sanitizedRequestBody() const {
-    std::string body = m_requestBody.str();
     if (m_sanitizeArgs.empty()) {
-        return body;
+        return m_requestBody.str();
     }
-    if (m_requestBodyType == WWWFormUrlEncoded
-        && m_requestBodyProcessor != JSONRequestBody
-        && m_requestBodyProcessor != XMLRequestBody) {
-        return sanitizeArgsText(body);
+    return sanitizeCache().m_sanitizedBody;
+}
+
+
+/**
+ * Whether a JSON, XML or multipart body is logged as the mask alone. No
+ * positions are kept for their arguments (ADR-0033 allows masking the whole
+ * body), so it is when a marked argument came from the body (more values
+ * in ARGS than in ARGS_GET), when the body was not parsed to its end (a
+ * parse error, the depth limit, SecArgumentsLimit): a marked argument may
+ * be in the part not parsed, or when the last part of a marked name
+ * (json.a.password: password) is in the body at all.
+ */
+bool Transaction::requestBodyMaskedWhole(const std::string &raw) const {
+    if (m_sanitizeArgs.empty() || raw.empty()
+        || (m_requestBodyType == WWWFormUrlEncoded
+            && m_requestBodyProcessor != JSONRequestBody
+            && m_requestBodyProcessor != XMLRequestBody)) {
+        return false;
     }
-    /* ponytail: no positions are kept for JSON, XML or multipart arguments,
-     * so a marked argument from such a body masks the whole body
-     * (ADR-0033 allows this). Locate the value if that proves too coarse.
-     * A marked argument with more values in ARGS than in ARGS_GET came
-     * from the body. */
+    if (m_variableReqbodyError.m_value == "1" || m_argumentsSkipped) {
+        return true;
+    }
+    const std::string body = utils::string::tolower(raw);
     for ([[maybe_unused]] const auto &[name, mark] : m_sanitizeArgs) {
         if (m_variableArgs.count(name) > m_variableArgsGet.count(name)) {
-            return kSanitizeMask;
+            return true;
+        }
+        const size_t dot = name.rfind('.');
+        const std::string last = dot == std::string::npos ? name
+            : name.substr(dot + 1);
+        if (!last.empty() && body.find(last) != std::string::npos) {
+            return true;
         }
     }
-    return body;
+    return false;
 }
 
 

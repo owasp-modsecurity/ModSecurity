@@ -925,8 +925,8 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "^(?![\\s\\S]*cret)[\\s\\S]*Value: `\\*\\*sanitized\\*\\*",
-      "audit_log": "^(?![\\s\\S]*cret)[\\s\\S]*k=\\*\\*sanitized\\*\\* HTTP"
+      "error_log": "^(?![\\s\\S]*Value: `[^']*cret)[\\s\\S]*Value: `\\*\\*sanitized\\*\\*",
+      "audit_log": "^(?![\\s\\S]*(?:Value: `|k=)[^' ]*cret)[\\s\\S]*k=\\*\\*sanitized\\*\\* HTTP"
     },
     "rules": [
       "SecRuleEngine On",
@@ -1650,6 +1650,626 @@
       "SecAuditLogFileMode 0666",
       "SecRule ARGS:pw \"@rx .\" \"id:6376,phase:1,pass,log,t:lowercase,msg:'early %{MATCHED_VAR}'\"",
       "SecRule ARGS:pw \"@rx .\" \"id:6377,phase:2,pass,nolog,sanitizeArg:pw\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeMatchedBytes masks every match of @rxGlobal, not only the first",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?cc=1111222233334444,5555666677778888",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*1111222233334444)(?![\\s\\S]*5555666677778888)[\\s\\S]*card \\*\\*sanitized\\*\\*,\\*\\*sanitized\\*\\*",
+      "audit_log": "^(?![\\s\\S]*1111222233334444)(?![\\s\\S]*5555666677778888)[\\s\\S]*cc=\\*\\*sanitized\\*\\*,\\*\\*sanitized\\*\\* HTTP"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_34.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule ARGS:cc \"@rxGlobal \\d{16}\" \"id:6400,phase:1,pass,log,sanitizeMatchedBytes,msg:'card %{ARGS.cc}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeMatchedBytes:2/2 keeps head and tail of every @rxGlobal match",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?cc=1111222233334444,5555666677778888",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*1111222233334444)(?![\\s\\S]*5555666677778888)[\\s\\S]*card 11\\*\\*sanitized\\*\\*44,55\\*\\*sanitized\\*\\*88",
+      "audit_log": "^(?![\\s\\S]*1111222233334444)(?![\\s\\S]*5555666677778888)[\\s\\S]*cc=11\\*\\*sanitized\\*\\*44,55\\*\\*sanitized\\*\\*88 HTTP"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_35.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule ARGS:cc \"@rxGlobal \\d{16}\" \"id:6401,phase:1,pass,log,sanitizeMatchedBytes:2/2,msg:'card %{ARGS.cc}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a marked value does not mask the rule's own msg and tag text",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=attack-sqli&q=1%27%20UNION%20SELECT%201",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "\\[msg \"attack-sqli detected\"\\][\\s\\S]*\\[tag \"attack-sqli\"\\]",
+      "audit_log": "^(?![\\s\\S]*password=attack)[\\s\\S]*\\[msg \"attack-sqli detected\"\\][\\s\\S]*\\[tag \"attack-sqli\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_36.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6402,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:q \"@contains UNION\" \"id:6403,phase:2,pass,log,msg:'attack-sqli detected',tag:'attack-sqli',logdata:'%{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a marked value does not mask the same bytes in another variable",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=UNION%20SELECT&q=1%27%20UNION%20SELECT%201",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "Value: `1' UNION SELECT 1'[\\s\\S]*\\[data \"1' UNION SELECT 1\"\\]",
+      "audit_log": "^(?![\\s\\S]*password=UNION)[\\s\\S]*password=\\*\\*sanitized\\*\\*&q=[\\s\\S]*\\[data \"1' UNION SELECT 1\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_37.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6402,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:q \"@contains UNION\" \"id:6403,phase:2,pass,log,msg:'attack-sqli detected',tag:'attack-sqli',logdata:'%{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a capture (TX.0) of a marked variable is masked, that of another is not",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=s3cr3tvalue&q=s3cr3tvalue",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "\\[data \"pw \\*\\*sanitized\\*\\*\"\\][\\s\\S]*\\[data \"q s3cr3tvalue\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_38.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6404,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:password \"@rx (s3cr3t\\w+)\" \"id:6405,phase:1,pass,log,capture,logdata:'pw %{TX.0}'\"",
+      "SecRule ARGS:q \"@rx (s3cr3t\\w+)\" \"id:6406,phase:1,pass,log,capture,logdata:'q %{TX.0}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a mark set before the body is read still masks a body argument in later messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "18"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "X=1&pw=s3cr3tvalue"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*s3cr3tvalue)[\\s\\S]*\\[data \"x=1&pw=\\*\\*sanitized\\*\\*\"\\][\\s\\S]*\\[data \"X=1&pw=\\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*s3cr3tvalue)[\\s\\S]*X=1&pw=\\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_39.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6407,phase:1,pass,log,msg:'early',sanitizeArg:pw\"",
+      "SecRule REQUEST_BODY \"@rx s3cr3t\" \"id:6408,phase:2,pass,log,t:lowercase,logdata:'%{MATCHED_VAR}'\"",
+      "SecRule REQUEST_BODY \"@rx s3cr3t\" \"id:6409,phase:2,pass,log,logdata:'%{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeRequestHeader:Cookie masks REQUEST_COOKIES values in rule messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Cookie": "sid=s3cr3t"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*s3cr3t)[\\s\\S]*Value: `\\*\\*sanitized\\*\\*[\\s\\S]*\\[data \"\\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*s3cr3t)[\\s\\S]*Cookie: \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_40.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6410,phase:1,pass,nolog,sanitizeRequestHeader:Cookie\"",
+      "SecRule REQUEST_COOKIES \"@rx .\" \"id:6411,phase:1,pass,log,logdata:'%{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeRequestHeader:Host masks SERVER_NAME in rule messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "secrethost.example",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*secrethost)[\\s\\S]*\\[data \"\\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*secrethost)[\\s\\S]*Host: \\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_41.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6412,phase:1,pass,nolog,sanitizeRequestHeader:Host\"",
+      "SecRule SERVER_NAME \"@rx .\" \"id:6413,phase:1,pass,log,logdata:'%{SERVER_NAME}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a JSON body that carries a marked argument is masked (control)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "31"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"f0\":\"v\",\"password\":\"hunter2\"}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "audit_log": "^(?![\\s\\S]*hunter2)[\\s\\S]*-C--\\n\\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_42.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule REQUEST_HEADERS:Content-Type \"@beginsWith application/json\" \"id:6414,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule REQUEST_METHOD \"@streq POST\" \"id:6415,phase:2,pass,log,sanitizeArg:json.password\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a JSON body with a syntax error before the marked argument is masked",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "32"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"f0\":\"v\",,\"password\":\"hunter2\"}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "audit_log": "^(?![\\s\\S]*hunter2)[\\s\\S]*-C--\\n\\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_43.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule REQUEST_HEADERS:Content-Type \"@beginsWith application/json\" \"id:6414,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule REQUEST_METHOD \"@streq POST\" \"id:6415,phase:2,pass,log,sanitizeArg:json.password\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a JSON body over the depth limit before the marked argument is masked",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "46"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"a\":{\"b\":{\"c\":{\"x\":1,\"password\":\"hunter2\"}}}}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "audit_log": "^(?![\\s\\S]*hunter2)[\\s\\S]*-C--\\n\\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_44.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRequestBodyJsonDepthLimit 2",
+      "SecRule REQUEST_HEADERS:Content-Type \"@beginsWith application/json\" \"id:6414,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule REQUEST_METHOD \"@streq POST\" \"id:6415,phase:2,pass,log,sanitizeArg:json.a.b.c.password\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a JSON body over SecArgumentsLimit before the marked argument is masked",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "application/json",
+        "Content-Length": "25"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "{\"f0\":\"v\",\"pw\":\"hunter2\"}"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "audit_log": "^(?![\\s\\S]*hunter2)[\\s\\S]*-C--\\n\\*\\*sanitized\\*\\*"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_45.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecArgumentsLimit 1",
+      "SecRule REQUEST_HEADERS:Content-Type \"@beginsWith application/json\" \"id:6414,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"",
+      "SecRule REQUEST_METHOD \"@streq POST\" \"id:6415,phase:2,pass,log,sanitizeArg:json.pw\""
     ]
   }
 ]
