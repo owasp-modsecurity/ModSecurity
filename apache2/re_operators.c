@@ -195,8 +195,9 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
     /* Work on a terminated copy (see msre_op_value_copy()). */
     ip = msre_op_value_copy(msr, var);
     if (ip == NULL) {
-        *error_msg = apr_psprintf(msr->mp, "IPmatch: no value to inspect.");
-        return -1;
+        /* No value is not an address: no match, as for other operators. */
+        msr_log(msr, 4, "IPmatch: no value to inspect at %s.", var->name);
+        return 0;
     }
 
     res = tree_contains_ip(msr->mp, rtree, ip, NULL, error_msg);
@@ -341,8 +342,9 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
     /* Work on a terminated copy (see msre_op_value_copy()). */
     ip = msre_op_value_copy(msr, var);
     if (ip == NULL) {
-        *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: no value to inspect.");
-        return -1;
+        /* No value is not an address: no match, as for other operators. */
+        msr_log(msr, 4, "IPmatchFromFile: no value to inspect at %s.", var->name);
+        return 0;
     }
 
     res = tree_contains_ip(msr->mp, rtree, ip, msr,
@@ -3951,13 +3953,15 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
     /* Work on a terminated copy (see msre_op_value_copy()). */
     geo_host = msre_op_value_copy(msr, var);
-    if (geo_host == NULL) {
-        *error_msg = apr_psprintf(msr->mp, "Geo lookup: no value to inspect.");
-        return -1;
-    }
 
     if (geo == NULL) {
         msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.", log_escape(msr->mp, geo_host));
+        return 0;
+    }
+
+    if (geo_host == NULL) {
+        /* Nothing to look up: no match, as for other operators. */
+        msr_log(msr, 4, "Geo lookup: no value to inspect at %s.", var->name);
         return 0;
     }
 
