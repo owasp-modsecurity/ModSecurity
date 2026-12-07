@@ -24,6 +24,7 @@
 
 #include "modsecurity/modsecurity.h"
 #include "modsecurity/transaction.h"
+#include "modsecurity/rule_message.h"
 #include "src/variables/variable.h"
 
 
@@ -50,6 +51,10 @@ class RunTimeString {
     void appendVar(std::unique_ptr<modsecurity::variables::Variable> var);
     std::string evaluate(Transaction *t);
     std::string evaluate(Transaction *t, Rule *r);
+    /** As evaluate(t, r), adding to spans the part each variable expanded
+     * into (for the sanitize* actions), when spans is not null. */
+    std::string evaluate(Transaction *t, Rule *r,
+        std::vector<RuleMessage::Span> *spans);
     std::string evaluate() {
         return evaluate(NULL);
     }

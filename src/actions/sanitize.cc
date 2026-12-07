@@ -63,8 +63,8 @@ bool Sanitize::init(std::string *error) {
 namespace {
 
 /* The action runs on every match: add each mark once. */
-void addMark(Transaction::SanitizeMarks *marks, const std::string &name,
-    const Transaction::SanitizeMark &mark) {
+void addMark(Transaction *t, Transaction::SanitizeMarks *marks,
+    const std::string &name, const Transaction::SanitizeMark &mark) {
     const auto [first, last] = marks->equal_range(name);
     for (auto it = first; it != last; ++it) {
         if (it->second.m_bytes == mark.m_bytes
@@ -74,6 +74,7 @@ void addMark(Transaction::SanitizeMarks *marks, const std::string &name,
         }
     }
     marks->emplace(name, mark);
+    t->m_sanitizeGeneration++;
 }
 
 }  // namespace
@@ -82,13 +83,13 @@ void addMark(Transaction::SanitizeMarks *marks, const std::string &name,
 bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
     switch (m_target) {
         case Target::Arg:
-            addMark(&t->m_sanitizeArgs, m_markName, {});
+            addMark(t, &t->m_sanitizeArgs, m_markName, {});
             return true;
         case Target::RequestHeader:
-            addMark(&t->m_sanitizeRequestHeaders, m_markName, {});
+            addMark(t, &t->m_sanitizeRequestHeaders, m_markName, {});
             return true;
         case Target::ResponseHeader:
-            addMark(&t->m_sanitizeResponseHeaders, m_markName, {});
+            addMark(t, &t->m_sanitizeResponseHeaders, m_markName, {});
             return true;
         case Target::Matched:
         case Target::MatchedBytes:
@@ -107,17 +108,15 @@ bool Sanitize::evaluate(RuleWithActions *rule, Transaction *t) {
     }
 
     const std::string key = utils::string::tolower(name.substr(colon + 1));
-    Transaction::SanitizeMark mark;
-    if (m_target == Target::MatchedBytes) {
-        /* Empty when the operator did not say what it matched: the mark
-         * then covers the whole value. */
-        mark.m_bytes = t->m_sanitizeMatchedBytes;
-        mark.m_keepHead = m_keepHead;
-        mark.m_keepTail = m_keepTail;
+    /* No range (the operator did not say what it matched): the mark covers
+     * the whole value. Otherwise one mark per matched range. */
+    if (m_target == Target::Matched || t->m_sanitizeMatchedBytes.empty()) {
+        addMark(t, marks, key, {});
+        return true;
     }
-    /* The transformed value is kept by Transaction::recordSanitizedMatch(),
-     * which runs after the sanitize actions of each match. */
-    addMark(marks, key, mark);
+    for (const std::string &bytes : t->m_sanitizeMatchedBytes) {
+        addMark(t, marks, key, {bytes, m_keepHead, m_keepTail});
+    }
 
     return true;
 }

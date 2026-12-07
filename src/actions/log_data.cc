@@ -23,6 +23,7 @@
 #include "modsecurity/transaction.h"
 #include "modsecurity/rule.h"
 #include "modsecurity/rule_message.h"
+#include "modsecurity/rules_set.h"
 
 
 namespace modsecurity {
@@ -30,7 +31,10 @@ namespace actions {
 
 
 bool LogData::evaluate(RuleWithActions *rule, Transaction *transaction, RuleMessage &ruleMessage) {
-    ruleMessage.m_data = data(transaction);
+    ruleMessage.m_dataSpans.clear();
+    ruleMessage.m_data = m_string->evaluate(transaction, nullptr,
+        transaction->m_rules->m_sanitizeActionsUsed
+            ? &ruleMessage.m_dataSpans : nullptr);
 
     return true;
 }

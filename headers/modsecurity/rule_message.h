@@ -25,6 +25,7 @@
 
 #include <string>
 #include <list>
+#include <vector>
 
 namespace modsecurity {
 
@@ -58,7 +59,14 @@ class RuleMessage {
             m_saveMessage = true;
         m_severity = 0;
         m_tags.clear();
+        m_matchSpans.clear();
+        m_messageSpans.clear();
+        m_dataSpans.clear();
+        m_tagSpans.clear();
     }
+
+    /** Recorded only when the rules use a sanitize* action. */
+    using Span = RuleMessageSpan;
 
     std::string log() const {
         return log(*this, 0);
@@ -99,6 +107,12 @@ class RuleMessage {
     int m_severity = 0;
 
     std::list<std::string> m_tags;
+
+    std::vector<Span> m_matchSpans;
+    std::vector<Span> m_messageSpans;
+    std::vector<Span> m_dataSpans;
+    /** One entry per tag, in the order of m_tags. */
+    std::list<std::vector<Span>> m_tagSpans;
 };
 
 
