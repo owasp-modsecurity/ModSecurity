@@ -366,10 +366,12 @@ static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
 #define RSUB_PCRE_OPTIONS (PCRE2_DUPNAMES | PCRE2_DOTALL | PCRE2_DOLLAR_ENDONLY)
 #define RSUB_PCRE_CASELESS PCRE2_CASELESS
 #define RSUB_PCRE_NOTEMPTY_ATSTART PCRE2_NOTEMPTY_ATSTART
+#define RSUB_PCRE_NOTEMPTY PCRE2_NOTEMPTY
 #else
 #define RSUB_PCRE_OPTIONS (PCRE_DUPNAMES | PCRE_DOTALL | PCRE_DOLLAR_ENDONLY)
 #define RSUB_PCRE_CASELESS PCRE_CASELESS
 #define RSUB_PCRE_NOTEMPTY_ATSTART PCRE_NOTEMPTY_ATSTART
+#define RSUB_PCRE_NOTEMPTY PCRE_NOTEMPTY
 #endif
 
 /* Extra room in the first output buffer of @rsub, for replacements longer
@@ -400,6 +402,23 @@ static int msre_op_rsub_reserve(apr_pool_t *mp, char **buf,
     *maxsize = grown;
 
     return 1;
+}
+
+/* @rsub d: the text written in the rule keeps the escaping it always had
+ * (log_escape_re(): only + . [ ] ( ) ? / and the backslash, so ^ $ | * { }
+ * written by the rule author stay regex syntax). */
+static char *msre_op_rsub_escape_rule_text(apr_pool_t *mp, const char *text,
+        unsigned long int text_length)
+{
+    return log_escape_re(mp, apr_pstrmemdup(mp, text, text_length));
+}
+
+/* @rsub d: the value of a macro (request data) is matched literally:
+ * every metacharacter and NUL byte is escaped (log_escape_re_literal()). */
+static char *msre_op_rsub_escape_macro_value(apr_pool_t *mp, const char *text,
+        unsigned long int text_length)
+{
+    return log_escape_re_literal(mp, text, text_length);
 }
 
 /* Compiles an @rsub pattern with the options above, the i flag of the rule
@@ -589,7 +608,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     }
     msc_regex_t *regex = NULL;
     unsigned int copied = 0;
-    int options = 0;
+    int options = 0, base_options = 0;
     char *data = NULL, *pattern = NULL;
     char *my_error_msg = NULL;
     const char *nul = NULL;
@@ -616,14 +635,29 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         re_pattern->value = apr_pstrndup(msr->mp, rule->re_str, strlen(rule->re_str));
         re_pattern->value_len = strlen(re_pattern->value);
 
-        expand_macros(msr, re_pattern, rule, msr->mp);
+        if(rule->escape_re == 1)    {
+            /* Each part is escaped before the parts are joined: the rule
+             * text as it always was, the macro values (request data, by
+             * length: a NUL byte is written as \x00) as literals. */
+            if (expand_macros_ex(msr, re_pattern, rule, msr->mp,
+                    msre_op_rsub_escape_rule_text, msre_op_rsub_escape_macro_value) < 0) {
+                *error_msg = "Internal Error: cannot allocate memory";
+                return -1;
+            }
+            /* With the rule's own | * ? { } kept as syntax, empty or missing
+             * macro values can leave a pattern that matches the empty
+             * string (s/%{X-A}|%{X-B}/x/d without X-A): an empty match is
+             * not a match here, so that the client cannot make the
+             * replacement go in at every byte. Such patterns hung before
+             * 2.9.16. */
+            base_options = RSUB_PCRE_NOTEMPTY;
+        } else {
+            expand_macros(msr, re_pattern, rule, msr->mp);
+        }
 
         if(rule->escape_re == 1)    {
-            /* By length: a NUL byte in the expanded data is escaped as
-             * \x00 instead of ending the pattern. */
             if(re_pattern->value_len > 0)   {
-                pattern = log_escape_re_literal(msr->mp, re_pattern->value,
-                        re_pattern->value_len);
+                pattern = re_pattern->value;
                 if (msr->txcfg->debuglog_level >= 6) {
                     msr_log(msr, 6, "Escaping pattern [%s]",pattern);
                 }
@@ -688,7 +722,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
      * lookbehinds see the end of the previous match as the start of the
      * data, as they always did). */
     copied = 0;
-    options = 0;
+    options = base_options;
     while ((rc = msc_regexec_ex(regex, var->value + copied, var->value_len - copied,
             0, options, ovector, 30, &my_error_msg)) >= 0)
     {
@@ -712,7 +746,7 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
             }
             data[size++] = var->value[copied];
             copied++;
-            options = 0;
+            options = base_options;
             continue;
         }
 
@@ -769,9 +803,9 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
          * end of the data there is nothing left to find. */
         if (s == e) {
             if (copied >= var->value_len) break;
-            options = RSUB_PCRE_NOTEMPTY_ATSTART;
+            options = base_options | RSUB_PCRE_NOTEMPTY_ATSTART;
         } else {
-            options = 0;
+            options = base_options;
         }
     }
 

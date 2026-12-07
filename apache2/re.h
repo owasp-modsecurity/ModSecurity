@@ -62,6 +62,12 @@ apr_status_t DSOLOCAL collection_original_setvar(modsec_rec *msr, const char *co
 
 int DSOLOCAL expand_macros(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp);
 
+/* Escapes text_length bytes of text; returns a NUL-terminated string. */
+typedef char *(*msre_macro_escape_fn)(apr_pool_t *mp, const char *text, unsigned long int text_length);
+
+int DSOLOCAL expand_macros_ex(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp,
+    msre_macro_escape_fn escape_text, msre_macro_escape_fn escape_value);
+
 msre_var_metadata DSOLOCAL *msre_resolve_var(msre_engine *engine, const char *name);
 
 msre_var DSOLOCAL *msre_create_var_ex(apr_pool_t *pool, msre_engine *engine, const char *name, const char *param,

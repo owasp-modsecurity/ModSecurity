@@ -706,17 +706,18 @@ do {
 		"a|b ab",
 	),
 },
-# Behaviour change: the d flag escapes the whole expanded pattern, so "^" and "$"
-# written in the rule next to the macro are literals too (as ". ( ) [ ] + ?" were).
+# With d, only the values of the macros are matched literally. The text written
+# in the rule keeps its old escaping: "^", "$" and "|" there are regex syntax,
+# while a "|" in the macro value is a literal.
 {
 	type => "misc",
-	comment => "rsub (d flag, ^ and \$ in the rule's own pattern are literals)",
+	comment => "rsub (d flag, anchors and alternation in the rule's own pattern)",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
 		SecStreamInBodyInspection On
-		SecRule STREAM_INPUT_BODY "\@rsub s/^%{REQUEST_HEADERS.X-Secret}\$/x/d" "id:500379,phase:2,pass,nolog,t:none"
-		SecRule STREAM_INPUT_BODY "\@streq a=x b" "id:500380,phase:2,deny,status:403"
+		SecRule STREAM_INPUT_BODY "\@rsub s/^%{REQUEST_HEADERS.X-A}|%{REQUEST_HEADERS.X-B}\$/x/d" "id:500379,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq x s|t end x" "id:500380,phase:2,deny,status:403"
 	),
 	match_response => {
 		status => qr/^403$/,
@@ -725,9 +726,58 @@ do {
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
 		[
 			"Content-Type" => "text/plain",
-			"X-Secret" => "secret",
+			"X-A" => "s|t",
+			"X-B" => "end",
 		],
-		"a=^secret\$ b",
+		"s|t s|t end end",
+	),
+},
+# With d, a missing macro value can leave only the rule's own syntax ("|"
+# here). An empty match does not count, so the other value is still replaced
+# and nothing is put in between the bytes.
+{
+	type => "misc",
+	comment => "rsub (d flag, a missing macro value does not make the pattern match the empty string)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/%{REQUEST_HEADERS.X-A}|%{REQUEST_HEADERS.X-B}/x/d" "id:500482,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq my x" "id:500483,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+			"X-B" => "secret",
+		],
+		"my secret",
+	),
+},
+# With d, ". ( ) [ ] + ?" written in the rule are literals, as they always were.
+{
+	type => "misc",
+	comment => "rsub (d flag, a dot in the rule's own pattern is still a literal)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/a.%{REQUEST_HEADERS.X-A}/x/d" "id:500470,phase:2,pass,nolog,t:none"
+		SecRule STREAM_INPUT_BODY "\@streq x axb" "id:500471,phase:2,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/plain",
+			"X-A" => "b",
+		],
+		"a.b axb",
 	),
 },
 # The d flag escapes the expanded data by its length: a NUL byte is matched as
