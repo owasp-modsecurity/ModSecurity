@@ -165,3 +165,31 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?u=host4321.example/",
 	),
 },
+# a "+" entry removed by a later "-" entry leaves an empty table, which is
+# valid: no startup warning (the harness fails a case on any startup output)
+{
+	type => "misc",
+	comment => "gsbLookup (all entries removed, no startup warning)",
+	conf => sub {
+		open(my $db, ">", "$ENV{TEMP_DIR}/gsb.db") or die $!;
+		print $db "+" . md5_hex("malware.example/files/") . "\t-" . md5_hex("malware.example/files/");
+		close($db);
+		return qq(
+			SecRuleEngine On
+			SecDebugLog $ENV{DEBUG_LOG}
+			SecDebugLogLevel 4
+			SecGsbLookupDB $ENV{TEMP_DIR}/gsb.db
+			SecRule ARGS "\@gsbLookup [a-z0-9\\.\\-/]+" "id:100002,phase:2,deny,status:403,msg:'listed url'"
+		);
+	},
+	match_log => {
+		debug => [ qr/GSB: Successfully extracted url: malware\.example\/files\/[^\n]*\n.*?Rule returned 0\./s, 1 ],
+		-error => [ qr/Access denied|gsb database/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?u=malware.example/files/",
+	),
+},

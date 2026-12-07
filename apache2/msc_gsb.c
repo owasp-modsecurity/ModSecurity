@@ -170,12 +170,14 @@ static int gsb_db_create(directory_config *dcfg, char **error_msg)
 
     /* A file in another format (one entry per line, upper-case hex) loads
      * nothing that can match, and @gsbLookup then matches nothing: warn at
-     * startup when an entry was ignored or a non-empty file loaded nothing.
-     * A file without problems is not reported: while the configuration is
-     * read, httpd prints a notice whatever the LogLevel and drops anything
-     * below a warning.
+     * startup when an entry was ignored, which such a file always has. An
+     * empty table alone is not reported: a file of "-" entries only, or one
+     * whose "+" entries are all removed later, is valid. A file without
+     * problems is not reported: while the configuration is read, httpd
+     * prints a notice whatever the LogLevel and drops anything below a
+     * warning.
      */
-    if ((ignored > 0) || ((apr_hash_count(gsb->gsb_table) == 0) && (nbytes > 0))) {
+    if (ignored > 0) {
         ap_log_perror(APLOG_MARK, APLOG_WARNING, 0, mp,
             "ModSecurity: gsb database \"%s\": %d entries ignored (not \"+\" or \"-\" "
             "and 32 lower-case hex characters, separated by TAB); "
