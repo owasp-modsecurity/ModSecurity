@@ -327,9 +327,8 @@ bool XML::processChunk(const char *buf, unsigned int size,
             m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
         }
         if (m_data.parsing_ctx->wellFormed != 1) {
-            error->assign(parseError(m_data.parsing_ctx,
-                "Failed to parse document"));
-            ms_dbg_a(m_transaction, 4, *error);
+            error->assign("XML: Failed to parse document.");
+            ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
             return false;
         }
     }
@@ -344,9 +343,8 @@ bool XML::processChunk(const char *buf, unsigned int size,
         ) {
         xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0);
         if (m_data.parsing_ctx_arg->wellFormed != 1) {
-            error->assign(parseError(m_data.parsing_ctx_arg,
-                "Failed to parse document for ARGS"));
-            ms_dbg_a(m_transaction, 4, *error);
+            error->assign("XML: Failed to parse document for ARGS.");
+            ms_dbg_a(m_transaction, 4, "XML: Failed to parse document for ARGS.");
             return false;
         }
     }
