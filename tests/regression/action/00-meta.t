@@ -114,7 +114,9 @@
 	),
 },
 # The expanded tag is compared by its length: a NUL byte from the request no
-# longer cuts it short (the tag "a\0b" used to be compared as "a").
+# longer cuts it short (the tag "a\0b" used to be compared as "a"). The alert
+# logs the same tag, also by its length (it used to show [tag "a"]); httpd
+# doubles the backslash of the escape in the error log.
 {
 	type => "action",
 	comment => "macro in tag with a NUL byte (ctl:ruleRemoveByTag)",
@@ -127,7 +129,7 @@
 	),
 	match_log => {
 		debug => [ qr/Checking removal of rule tag="a\\x00b" against: \^a\$/, 1 ],
-		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+		error => [ qr/Access denied with code 403 \(phase 2\).*\[tag "a\\\\x00b"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,
@@ -257,6 +259,31 @@
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=attack",
+	),
+},
+# The tag in part K is logged by its length too: a NUL byte from the request
+# is escaped, not the end of the tag (it used to show "a"); YAJL doubles the
+# backslash of the escape.
+{
+	type => "action",
+	comment => "macro in tag with a NUL byte (JSON audit log, part K)",
+	# Needs a build with YAJL (SecAuditLogFormat JSON).
+	conf => qq(
+		SecRuleEngine On
+		SecAuditEngine RelevantOnly
+		SecAuditLog $ENV{AUDIT_LOG}
+		SecAuditLogFormat JSON
+		SecAuditLogParts ABHKZ
+		SecRule ARGS:x "\@contains a" "phase:2,deny,status:403,log,id:500419,tag:'%{ARGS.x}'"
+	),
+	match_log => {
+		audit => [ qr/"tags":\["a\\\\x00b"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=a%00b",
 	),
 },
 

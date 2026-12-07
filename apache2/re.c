@@ -2268,7 +2268,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
             expand_macros(msr, var, actionset->rule, msr->mp);
 
             tags = apr_psprintf(msr->mp, "%s [tag \"%s\"]", tags,
-               log_escape(msr->mp, var->value));
+               log_escape_ex(msr->mp, var->value, var->value_len));
         }
     }
 
