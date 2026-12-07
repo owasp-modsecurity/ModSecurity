@@ -2322,5 +2322,41 @@
       "SecRuleScript test-cases/data/setvar.lua \"id:6416,phase:1,pass,sanitizeArg:pw\"",
       "SecRule ARGS:pw \"@rx .\" \"id:6417,phase:1,pass,log,msg:'pw %{ARGS.pw}'\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: sanitizeMatchedBytes rejects a non-ASCII N/M parameter",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {},
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "parser_error": "expected N/M with single digits"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@rx .\" \"id:6418,phase:1,pass,sanitizeMatchedBytes:é/\""
+    ]
   }
 ]

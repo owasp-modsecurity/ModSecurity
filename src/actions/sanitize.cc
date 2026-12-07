@@ -15,7 +15,6 @@
 
 #include "src/actions/sanitize.h"
 
-#include <cctype>
 #include <string>
 
 #include "modsecurity/rules_set.h"
@@ -44,8 +43,8 @@ bool Sanitize::init(std::string *error) {
             if (p.empty()) {
                 return true;
             }
-            if (p.size() != 3 || !isdigit(p[0]) || p[1] != '/'
-                || !isdigit(p[2])) {
+            if (p.size() != 3 || p[0] < '0' || p[0] > '9' || p[1] != '/'
+                || p[2] < '0' || p[2] > '9') {
                 error->assign(*m_name + ": expected N/M with single digits, "
                     "got '" + p + "'");
                 return false;
