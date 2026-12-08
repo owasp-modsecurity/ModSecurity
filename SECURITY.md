@@ -17,7 +17,6 @@ credited in the published advisory.
 
 If you cannot use GitHub, email modsecurity@owasp.org instead.
 
-
 ### Third-Party Bug Bounty Platforms
 
 ModSecurity has not authorized any third-party platform to accept
