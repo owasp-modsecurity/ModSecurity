@@ -545,7 +545,14 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             } else {
                 if (*p != ';') {
                     p--;
-                    if (*p == '\'' || *p == '\"') {
+                    /* A quote is a quoting problem both before the bad
+                     * character (a quoted value followed by more data, e.g.
+                     * name="a"b) and as the bad character itself (a quote
+                     * after an unquoted value or after whitespace, e.g.
+                     * name=a"b" or name="a" 'b').
+                     */
+                    if (*p == '\'' || *p == '\"'
+                        || p[1] == '\'' || p[1] == '\"') {
                         ms_dbg_a(m_transaction, 9,
                             "Multipart: Invalid quoting detected: " \
                             + std::string(p) + " length " \
