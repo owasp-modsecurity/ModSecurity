@@ -82,9 +82,11 @@ int apache2_exec(modsec_rec *msr, const char *command, const char **argv, char *
     ap_add_cgi_vars(r);
     ap_add_common_vars(r);
 
-    /* ap_add_cgi_vars() runs and destroys a sub-request for r->path_info.
-     * If that sub-request logs an error, hook_error_log() points msr->r at
-     * it, so restore the request this transaction belongs to.
+    /* When r->path_info is not empty, ap_add_cgi_vars() runs and destroys
+     * a sub-request for it. A hook that pointed msr->r at that sub-request
+     * would leave it dangling. hook_error_log() only looks the context up,
+     * but point msr->r back at the request it had on entry anyway
+     * (defence in depth).
      */
     msr->r = r;
 
