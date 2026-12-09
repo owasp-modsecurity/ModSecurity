@@ -1122,15 +1122,17 @@ int Transaction::processResponseBody() {
         return true;
     }
 
+    bool inspectBody = true;
+
     if (m_rules->m_secResponseBodyAccess != RulesSetProperties::TrueConfigBoolean) {
-        ms_dbg(4, "Response body is disabled, returning... " + std::to_string(m_rules->m_secResponseBodyAccess));
-        return true;
+        ms_dbg(4, "Response body is disabled, not inspecting it. " + std::to_string(m_rules->m_secResponseBodyAccess));
+        inspectBody = false;
     }
 
     const std::set<std::string> &bi = \
         m_rules->m_responseBodyTypeToBeInspected.m_value;
     auto t = bi.find(utils::string::tolower(m_variableResponseContentType.m_value));
-    if (t == bi.end()
+    if (inspectBody && t == bi.end()
         && m_rules->m_responseBodyTypeToBeInspected.m_set == true) {
         ms_dbg(5, "Response Content-Type is " \
             + m_variableResponseContentType.m_value \
@@ -1142,15 +1144,17 @@ int Transaction::processResponseBody() {
         }
         ms_dbg(8, "Content-Type(s) marked to be inspected: " \
             + validContetTypes);
-        return true;
+        inspectBody = false;
     }
     if (m_variableOutboundDataError.m_value.empty() == true) {
         m_variableOutboundDataError.set("0", m_variableOffset);
     }
 
-    m_variableResponseBody.set(m_responseBody.str(), m_variableOffset);
-    m_variableResponseContentLength.set(std::to_string(
-        m_responseBody.str().size()), m_variableOffset);
+    if (inspectBody) {
+        m_variableResponseBody.set(m_responseBody.str(), m_variableOffset);
+        m_variableResponseContentLength.set(std::to_string(
+            m_responseBody.str().size()), m_variableOffset);
+    }
 
     m_rules->evaluate(modsecurity::ResponseBodyPhase, this);
     return true;
