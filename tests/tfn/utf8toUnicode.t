@@ -110,3 +110,35 @@
         output => "ab%u0000",
         ret => 1,
 },
+# A value that is only a NUL fills the output buffer exactly
+{
+        type => "tfn",
+        name => "utf8toUnicode",
+        input => "\x00",
+        output => "%u0000",
+        ret => 1,
+},
+# Consecutive NULs, each encoded on its own
+{
+        type => "tfn",
+        name => "utf8toUnicode",
+        input => "\x00\x00a\x00",
+        output => "%u0000%u0000a%u0000",
+        ret => 1,
+},
+# Empty value
+{
+        type => "tfn",
+        name => "utf8toUnicode",
+        input => "",
+        output => "",
+        ret => 0,
+},
+# NUL before a lone continuation byte: the byte stays raw, no fake %u0080
+{
+        type => "tfn",
+        name => "utf8toUnicode",
+        input => "\x00\x80",
+        output => "%u0000\x80",
+        ret => 1,
+},

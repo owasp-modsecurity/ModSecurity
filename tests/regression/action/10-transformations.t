@@ -69,6 +69,27 @@
 	),
 },
 
+### utf8toUnicode must not cut the value at a NUL byte
+{
+	type => "rule",
+	comment => "transformation: utf8toUnicode, NUL before the payload",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:var "\@rx <script" "id:1,phase:2,deny,status:403,t:none,t:utf8toUnicode"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) Utf8toUnicode: "x%u0000<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?var=x%00%3cscript%3ealert%281%29%3c/script%3e"
+	),
+},
+
 ### removeComments C, SQL style
 {
 	type => "rule",

@@ -493,9 +493,23 @@ static int msre_fn_utf8Unicode_execute(apr_pool_t *mptmp, unsigned char *input,
     long int input_len, char **rval, long int *rval_len)
 {
     int changed = 0;
+    apr_size_t out_len = 0;
+    char *out;
 
-    *rval = (char *)utf8_unicode_inplace_ex(mptmp, input, input_len, &changed);
-    *rval_len = strlen(*rval);
+    out = utf8_unicode_inplace_ex(mptmp, input, input_len, &changed, &out_len);
+    /* Use the length the function wrote, not strlen(), so the inspected
+     * value can never be cut short at a NUL byte. If the output cannot be
+     * built or its length does not fit in rval_len, report an error, so the
+     * rule fails instead of using a bad value. *rval is set to the input,
+     * not to an error message, because the Lua m.getvar() path ignores the
+     * return code and uses *rval as the transformed value. */
+    if (out == NULL || out_len > (apr_size_t)LONG_MAX) {
+        *rval = (char *)input;
+        *rval_len = input_len;
+        return -1;
+    }
+    *rval = out;
+    *rval_len = (long int)out_len;
 
     return changed;
 }
