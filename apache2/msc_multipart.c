@@ -155,6 +155,11 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 /* A double quote where the charset should be (e.g. a quoted
                  * filename*="UTF-8''...") is a quoting problem; a missing or
                  * invalid charset alone (e.g. filename*=a.txt) is not.
+                 * A single quote is left out on purpose: in this position
+                 * it is the delimiter after an empty charset (e.g.
+                 * filename*=''a.txt), which is a syntax error, and a
+                 * single-quoted value (filename*='UTF-8''a.txt') cannot be
+                 * told apart from it here.
                  */
                 if (*p == '"') {
                     msr->mpd->flag_invalid_quoting = 1;
