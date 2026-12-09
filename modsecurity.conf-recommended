@@ -183,8 +183,9 @@ SecResponseBodyMimeType text/plain text/html text/xml
 SecResponseBodyLimit 524288
 
 # What happens when we encounter a response body larger than the configured
-# limit? By default, we process what we have and let the rest through.
-# That's somewhat less secure, but does not break any legitimate pages.
+# limit? Here we process what we have and let the rest through. That's
+# somewhat less secure, but does not break any legitimate pages. When
+# SecResponseBodyLimitAction is not set, the default is Reject.
 #
 SecResponseBodyLimitAction ProcessPartial
 

@@ -66,6 +66,21 @@ namespace modsecurity {
 
 static constexpr uint64_t kResponseBodyDefaultLimit = 524288;
 
+
+static uint64_t bodyLimit(const ConfigUnsignedLong &limit,
+    uint64_t defaultLimit) {
+    return limit.m_set ? limit.m_value : defaultLimit;
+}
+
+
+static RulesSetProperties::BodyLimitAction bodyLimitAction(
+    RulesSetProperties::BodyLimitAction action) {
+    if (action == RulesSetProperties::PropertyNotSetBodyLimitAction) {
+        return RulesSetProperties::RejectBodyLimitAction;
+    }
+    return action;
+}
+
 /**
  * @name    Transaction
  * @brief   Represents the inspection on an entire request.
@@ -1180,6 +1195,11 @@ int Transaction::processResponseBody() {
 int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
     int current_size = this->m_responseBody.tellp();
 
+    if (getRuleEngineState() == RulesSet::DisabledRuleEngine) {
+        ms_dbg(4, "Not appending response body. Rule engine disabled.");
+        return true;
+    }
+
     if (m_rules->m_secResponseBodyAccess != RulesSetProperties::TrueConfigBoolean) {
         ms_dbg(4, "Not appending response body. " \
             "Response body access is disabled.");
@@ -1189,7 +1209,8 @@ int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
     const std::set<std::string> &bi = \
         this->m_rules->m_responseBodyTypeToBeInspected.m_value;
     auto t = bi.find(utils::string::tolower(m_variableResponseContentType.m_value));
-    if (t == bi.end() && bi.empty() == false) {
+    if (t == bi.end()
+        && m_rules->m_responseBodyTypeToBeInspected.m_set == true) {
         ms_dbg(4, "Not appending response body. " \
             "Response Content-Type is " \
             + m_variableResponseContentType.m_value \
@@ -1197,9 +1218,8 @@ int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
         return true;
     }
 
-    const uint64_t limit = this->m_rules->m_responseBodyLimit.m_set
-        ? this->m_rules->m_responseBodyLimit.m_value
-        : kResponseBodyDefaultLimit;
+    const uint64_t limit = bodyLimit(this->m_rules->m_responseBodyLimit,
+        kResponseBodyDefaultLimit);
 
     ms_dbg(9, "Appending response body: " + std::to_string(len + current_size)
         + " bytes. Limit set to: " + std::to_string(limit));
@@ -1207,31 +1227,26 @@ int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
     if (limit > 0 && limit < len + current_size) {
         m_variableOutboundDataError.set("1", m_variableOffset);
         ms_dbg(5, "Response body is bigger than the maximum expected.");
-        if (this->m_rules->m_responseBodyLimitAction ==
+        size_t spaceLeft = limit - current_size;
+        this->m_responseBody.write(reinterpret_cast<const char*>(buf),
+            spaceLeft);
+        if (bodyLimitAction(this->m_rules->m_responseBodyLimitAction) ==
             RulesSet::BodyLimitAction::ProcessPartialBodyLimitAction) {
-            size_t spaceLeft = limit - current_size;
-            this->m_responseBody.write(reinterpret_cast<const char*>(buf),
-                spaceLeft);
             ms_dbg(5, "Response body limit is marked to process partial");
             return false;
-        } else {
-            if (this->m_rules->m_responseBodyLimitAction ==
-                RulesSet::BodyLimitAction::RejectBodyLimitAction) {
-                ms_dbg(5, "Response body limit is marked to reject the " \
-                    "request");
-                if (getRuleEngineState() == RulesSet::EnabledRuleEngine) {
-                    intervention::free(&m_it);
-                    m_it.log = strdup("Response body limit is marked to reject " \
-                        "the request");
-                    m_it.status = 403;
-                    m_it.disruptive = true;
-                } else {
-                    ms_dbg(5, "Not rejecting the request as the engine is " \
-                        "not Enabled");
-                }
-            }
-            return true;
         }
+        ms_dbg(5, "Response body limit is marked to reject the request");
+        if (getRuleEngineState() == RulesSet::EnabledRuleEngine) {
+            intervention::free(&m_it);
+            m_it.log = strdup("Response body limit is marked to reject " \
+                "the request");
+            m_it.status = 403;
+            m_it.disruptive = true;
+        } else {
+            ms_dbg(5, "Not rejecting the request as the engine is " \
+                "not Enabled");
+        }
+        return true;
     }
 
     this->m_responseBody.write(reinterpret_cast<const char*>(buf), len);
