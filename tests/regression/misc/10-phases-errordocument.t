@@ -372,3 +372,175 @@
 		),
 	),
 },
+
+# Requests httpd refuses while reading them and whose input it drops
+# (invalid Content-Length, unknown Transfer-Encoding): there is no body
+# to read, the error document is still served
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, invalid Content-Length, body not read, error document served",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog "$ENV{DEBUG_LOG}"
+		SecDebugLogLevel 4
+		ErrorDocument 400 /test.txt
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500436"
+	),
+	match_log => {
+		debug => [ qr/End of input of a request the server refused \(0 bytes read\), taken as the end of the request body\..*Starting phase REQUEST_BODY\./s, 1 ],
+		-error => [ qr/Error reading request body|Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+		content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			POST /?a=b HTTP/1.1
+			Host: $ENV{SERVER_NAME}
+			Content-Type: application/x-www-form-urlencoded
+			Content-Length: 8x
+			Connection: close
+
+			a=attack
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, invalid Content-Length, phase 2 still runs",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 400 /test.txt
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500437"
+	),
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+		-error => [ qr/Error reading request body/, 1 ],
+	},
+	match_response => {
+		-content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			POST /?a=attack HTTP/1.1
+			Host: $ENV{SERVER_NAME}
+			Content-Type: application/x-www-form-urlencoded
+			Content-Length: 8x
+			Connection: close
+
+			a=b
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, invalid Content-Length over the body limit, no 413",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecRequestBodyLimit 16
+		ErrorDocument 400 /test.txt
+	),
+	match_log => {
+		-error => [ qr/larger than the configured limit|Error reading request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+		content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			POST / HTTP/1.1
+			Host: $ENV{SERVER_NAME}
+			Content-Type: application/x-www-form-urlencoded
+			Content-Length: 99999999x
+			Connection: close
+
+			a=b
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, chunked not the final Transfer-Encoding, body not read",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 400 /test.txt
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500438"
+	),
+	match_log => {
+		-error => [ qr/Error reading request body|Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+		content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			POST / HTTP/1.1
+			Host: $ENV{SERVER_NAME}
+			Content-Type: application/x-www-form-urlencoded
+			Transfer-Encoding: chunked, gzip
+			Connection: close
+
+			8
+			a=attack
+			0
+
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, refused POST without Host keeps its input, body inspected",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 400 /test.txt
+		SecRule ARGS_POST:a "\@streq attack" "phase:2,deny,status:403,log,id:500439"
+	),
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+	},
+	match_response => {
+		-content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			POST / HTTP/1.1
+			Content-Type: application/x-www-form-urlencoded
+			Content-Length: 8
+			Connection: close
+
+			a=attack
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 414, request line over LimitRequestLine, no transaction",
+	conf => qq(
+		SecRuleEngine On
+		ErrorDocument 414 /test.txt
+		SecAction "phase:1,pass,log,id:500440,msg:'ran phase 1'"
+	),
+	match_log => {
+		-error => [ qr/ran phase 1/, 1 ],
+	},
+	match_response => {
+		status => qr/^414$/,
+		content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			GET /?a=${\ ('x' x 9000)} HTTP/1.1
+			Host: $ENV{SERVER_NAME}
+			Connection: close
+
+		),
+	),
+},

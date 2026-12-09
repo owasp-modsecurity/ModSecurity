@@ -203,6 +203,17 @@ apr_status_t input_filter(ap_filter_t *f, apr_bucket_brigade *bb_out,
 }
 
 /**
+ * Returns 1 if httpd refused the request before ModSecurity inspected it and
+ * the transaction was created on its redirect to a local ErrorDocument.
+ */
+static int request_refused_by_server(request_rec *r) {
+    while (r->prev != NULL) {
+        r = r->prev;
+    }
+    return (apr_table_get(r->notes, NOTE_MSR_REFUSED) != NULL);
+}
+
+/**
  * Reads request body from a client.
  */
 apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
@@ -246,6 +257,21 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
         apr_status_t rc;
 
         rc = ap_get_brigade(r->input_filters, bb_in, AP_MODE_READBYTES, APR_BLOCK_READ, HUGE_STRING_LEN);
+        if ((rc == APR_EOF)&&(request_refused_by_server(r))) {
+            /* httpd refused the request while reading it, and on HTTP/1.x
+             * it dropped the input then (ap_read_request(),
+             * die_unusable_input): a read returns EOF before any end of
+             * stream. The handler behind the ErrorDocument cannot read more
+             * than we did, so this is the end of the body.
+             */
+            if (msr->txcfg->debuglog_level >= 4) {
+                msr_log(msr, 4, "Input filter: End of input of a request the "
+                    "server refused (%" APR_SIZE_T_FMT " bytes read), taken as "
+                    "the end of the request body.", msr->reqbody_length);
+            }
+            apr_brigade_cleanup(bb_in);
+            break;
+        }
         if (rc != APR_SUCCESS) {
             /* NOTE Apache returns AP_FILTER_ERROR here when the request is
              *      too large and APR_EGENERAL when the client disconnects.

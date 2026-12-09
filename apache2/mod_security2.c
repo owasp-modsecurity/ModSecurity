@@ -904,9 +904,9 @@ static int hook_request_early(request_rec *r) {
             origr = rx;
         }
 
-        /* Nothing to inspect without a parsed request line. Defensive:
-         * httpd 2.4 fills these in for every request it redirects to an
-         * ErrorDocument (ap_die_r() always sets the method to GET).
+        /* Nothing to inspect without a parsed request line: httpd refused
+         * the request before it read the headers (for example 414 for a
+         * request line over LimitRequestLine) and dropped its input.
          */
         if ((origr->the_request == NULL)||(origr->method == NULL)
             ||(origr->uri == NULL)||(origr->protocol == NULL))
@@ -926,6 +926,14 @@ static int hook_request_early(request_rec *r) {
     if ((origr != r)&&(msr->txcfg->debuglog_level >= 4)) {
         msr_log(msr, 4, "Request refused by the server before inspection, "
             "inspecting it on its redirect to %s.", log_escape(msr->mp, r->uri));
+    }
+    if (origr != r) {
+        /* Remember that httpd refused this request before ModSecurity saw
+         * it: its input may have been dropped (read_request_body() then
+         * takes EOF as the end of the body), and its Content-Length is
+         * not checked against the limits before the body is read.
+         */
+        apr_table_setn(origr->notes, NOTE_MSR_REFUSED, "1");
     }
 
 #ifdef REQUEST_EARLY
@@ -955,7 +963,7 @@ static int hook_request_early(request_rec *r) {
             && (rc == DECLINED))
     {
         /* Check request body limit (non-chunked requests only). */
-        if (msr->request_content_length > msr->txcfg->reqbody_limit) {
+        if ((origr == r)&&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
             msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                     "configured limit (%ld).", msr->txcfg->reqbody_limit);
             if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msr->txcfg->if_limit_action != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
@@ -1088,7 +1096,8 @@ static int hook_request_late(request_rec *r) {
     msr->inbound_error = 0;
     if (msr->txcfg->reqbody_access == 1) {
         /* Check request body limit (non-chunked requests only). */
-        if (msr->request_content_length > msr->txcfg->reqbody_limit) {
+        if ((apr_table_get(origr->notes, NOTE_MSR_REFUSED) == NULL)
+            &&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
 
             if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                 msr->inbound_error = 1;
