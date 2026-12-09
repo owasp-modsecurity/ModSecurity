@@ -239,6 +239,8 @@ void *msc_pregcomp(apr_pool_t *pool, const char *pattern, int options,
 int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
     int startoffset, int options, int *ovector, int ovecsize, char **error_msg)
 {
+    int rc;
+
     if (error_msg == NULL) return -1000; /* To differentiate from PCRE as it already uses -1. */
     *error_msg = NULL;
 
@@ -280,14 +282,25 @@ int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
             pcre2_match_data_free(match_data);
         }
         if ((pcre2_ret*2) > ovecsize) {
-            return 0;
+            rc = 0;
         } else {
-            return pcre2_ret;
+            rc = pcre2_ret;
         }
     }
 #else
-    return pcre_exec(regex->re, regex->pe, s, slen, startoffset, options, ovector, ovecsize);
+    rc = pcre_exec(regex->re, regex->pe, s, slen, startoffset, options, ovector, ovecsize);
 #endif
+
+    /* \K in a lookaround (legacy PCRE, PCRE2 before 10.38) or reached
+     * through a subroutine call in a lookaround (PCRE2 up to 10.46) can
+     * report a match that starts after its end. Callers take end - start
+     * as the length, so report an empty match where the match ends instead.
+     */
+    if ((rc >= 0) && (ovector != NULL) && (ovecsize >= 2) && (ovector[0] > ovector[1])) {
+        ovector[0] = ovector[1];
+    }
+
+    return rc;
 }
 
 /**
