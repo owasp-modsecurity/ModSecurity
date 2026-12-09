@@ -185,14 +185,13 @@ enum ContentDispositionError {
     CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE = -12,
     CD_ERR_EQUALS_EXPECTED = -13,
     CD_ERR_DUPLICATE_NAME = -14,
-    /* -15 is unused: v2 returns it for both a duplicate filename and a
-     * duplicate filename*; v3 gives each its own code (-20, -21). */
+    /* A duplicate filename or filename* parameter; the debug log says
+     * which one. */
+    CD_ERR_DUPLICATE_FILENAME = -15,
     CD_ERR_FILENAME_STAR_CHARSET = -16,
     CD_ERR_FILENAME_STAR_LANGUAGE = -17,
     CD_ERR_FILENAME_STAR_PCT_ENCODING = -18,
     CD_ERR_FILENAME_STAR_CHARACTER = -19,
-    CD_ERR_DUPLICATE_FILENAME = -20,
-    CD_ERR_DUPLICATE_FILENAME_STAR = -21,
     CD_ERR_EXCEPTION = -99,
 };
 

@@ -300,7 +300,7 @@ const char *contentDispositionErrorMessage(int rc) {
         case CD_ERR_QUOTE_UNTERMINATED:
             return "closing quote not found";
         case CD_ERR_FILENAME_STAR_CHARSET:
-            return "filename*: charset missing";
+            return "filename*: missing or invalid charset";
         case CD_ERR_FILENAME_STAR_LANGUAGE:
             return "filename*: closing quote of language not found";
         case CD_ERR_FILENAME_STAR_PCT_ENCODING:
@@ -308,9 +308,7 @@ const char *contentDispositionErrorMessage(int rc) {
         case CD_ERR_FILENAME_STAR_CHARACTER:
             return "filename*: invalid character";
         case CD_ERR_DUPLICATE_FILENAME:
-            return "duplicate filename parameter";
-        case CD_ERR_DUPLICATE_FILENAME_STAR:
-            return "duplicate filename* parameter";
+            return "duplicate filename or filename* parameter";
         case CD_ERR_EXCEPTION:
             return "unexpected exception";
         default:
@@ -565,7 +563,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
                     "filename*: " + value + ".");
-                return CD_ERR_DUPLICATE_FILENAME_STAR;
+                return CD_ERR_DUPLICATE_FILENAME;
             }
 
             int invalid_count;
@@ -904,12 +902,12 @@ int Multipart::process_part_header(std::string *error, int offset) {
         if (rc < 0) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Invalid Content-Disposition header ("
-                + std::to_string(rc) + ": " + contentDispositionErrorMessage(rc)
-                + "): " + header_value);
+                + std::to_string(rc) + "): " + contentDispositionErrorMessage(rc)
+                + ": " + header_value);
 
             error->assign("Multipart: Invalid Content-Disposition header ("
-                + std::to_string(rc) + ": " + contentDispositionErrorMessage(rc)
-                + "): " + header_value);
+                + std::to_string(rc) + "): " + contentDispositionErrorMessage(rc)
+                + ": " + header_value);
             return -1;
         }
 
