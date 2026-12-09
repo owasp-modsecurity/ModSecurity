@@ -334,7 +334,13 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             if (*p == '\0') return 1; /* this is OK */
             if (*p != ';') {
                 p--;
-                if(*p == '\'' || *p == '\"') {
+                /* A quote is a quoting problem both before the bad character
+                 * (a quoted value followed by more data, e.g. name="a"b) and
+                 * as the bad character itself (a quote after an unquoted
+                 * value or after whitespace, e.g. name=a"b" or
+                 * name="a" 'b').
+                 */
+                if (*p == '\'' || *p == '\"' || p[1] == '\'' || p[1] == '\"') {
                     if (msr->txcfg->debuglog_level >= 9) {
                         msr_log(msr, 9, "Multipart: Invalid quoting detected: %s length %zu bytes",
                                 log_escape_nq(msr->mp, p), strlen(p));
