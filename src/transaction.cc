@@ -1146,14 +1146,16 @@ int Transaction::processResponseBody() {
             + validContetTypes);
         inspectBody = false;
     }
-    if (m_variableOutboundDataError.m_value.empty() == true) {
-        m_variableOutboundDataError.set("0", m_variableOffset);
-    }
 
     if (inspectBody) {
+        if (m_variableOutboundDataError.m_value.empty() == true) {
+            m_variableOutboundDataError.set("0", m_variableOffset);
+        }
         m_variableResponseBody.set(m_responseBody.str(), m_variableOffset);
         m_variableResponseContentLength.set(std::to_string(
             m_responseBody.str().size()), m_variableOffset);
+    } else {
+        m_variableOutboundDataError.unset();
     }
 
     m_rules->evaluate(modsecurity::ResponseBodyPhase, this);
