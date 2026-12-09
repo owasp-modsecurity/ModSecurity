@@ -296,8 +296,8 @@
 	),
 },
 # MATCHED_VAR plus a shortening transformation. The test setup has no GeoIP
-# database, so this checks the host string @geoLookup uses, through its
-# "attempted without a database" message, not a lookup result.
+# database, so this checks the value @geoLookup logs in its "attempted
+# without a database" message (escaped by value_len), not a lookup result.
 {
 	type => "target",
 	comment => "MATCHED_VAR, t:removeWhitespace (\@geoLookup host string)",

@@ -3951,20 +3951,21 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
     *error_msg = NULL;
 
-    /* Work on a terminated copy (see msre_op_value_copy()). */
-    geo_host = msre_op_value_copy(msr, var);
-
-    if (geo == NULL) {
-        msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.", log_escape(msr->mp, geo_host));
-        return 0;
-    }
-
-    if (geo_host == NULL) {
+    if (var->value == NULL) {
         /* Nothing to look up: no match, as for other operators. */
         msr_log(msr, 4, "Geo lookup: no value to inspect at %s.", var->name);
         return 0;
     }
 
+    if (geo == NULL) {
+        /* Escape by length: the value is not always terminated here. */
+        msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.",
+            log_escape_ex(msr->mp, var->value, var->value_len));
+        return 0;
+    }
+
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    geo_host = msre_op_value_copy(msr, var);
 
     rc = geo_lookup(msr, &rec, geo_host, error_msg);
     if (rc <= 0) {
