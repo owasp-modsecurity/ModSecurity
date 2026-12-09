@@ -300,6 +300,26 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
 }
 
 /**
+ * Frees the ARGS (SAX) parser context and the document libxml2 may have
+ * attached to it. Even in SAX mode libxml2 creates ctxt->myDoc to keep the
+ * internal general entity declarations of the DTD in, and
+ * xmlFreeParserCtxt() does not free it. libxml2 before 2.13 never frees it
+ * itself in a push parse; later versions do, but not after a
+ * well-formedness error or xmlStopParser().
+ */
+static void xml_free_args_parser(modsec_rec *msr) {
+    if (msr->xml->parsing_ctx_arg == NULL) {
+        return;
+    }
+    if (msr->xml->parsing_ctx_arg->myDoc != NULL) {
+        xmlFreeDoc(msr->xml->parsing_ctx_arg->myDoc);
+        msr->xml->parsing_ctx_arg->myDoc = NULL;
+    }
+    xmlFreeParserCtxt(msr->xml->parsing_ctx_arg);
+    msr->xml->parsing_ctx_arg = NULL;
+}
+
+/**
  * Finalise XML parsing.
  */
 int xml_complete(modsec_rec *msr, char **error_msg) {
@@ -331,19 +351,19 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
 
         if (msr->xml->parsing_ctx_arg != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_OFF) {
-            if (xmlParseChunk(msr->xml->parsing_ctx_arg, NULL, 0, 1) != 0) {
+            int rc = xmlParseChunk(msr->xml->parsing_ctx_arg, NULL, 0, 1);
+
+            xml_free_args_parser(msr);
+
+            if (rc != 0) {
                 if (msr->xml->xml_error) {
                     *error_msg = msr->xml->xml_error;
                 }
                 else {
                     *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document for ARGS.");
                 }
-                xmlFreeParserCtxt(msr->xml->parsing_ctx_arg);
-                msr->xml->parsing_ctx_arg = NULL;
                 return -1;
             }
-            xmlFreeParserCtxt(msr->xml->parsing_ctx_arg);
-            msr->xml->parsing_ctx_arg = NULL;
         }
 
     }
@@ -367,15 +387,7 @@ apr_status_t xml_cleanup(modsec_rec *msr) {
         xmlFreeParserCtxt(msr->xml->parsing_ctx);
         msr->xml->parsing_ctx = NULL;
     }
-    if (msr->xml->parsing_ctx_arg != NULL) {
-
-        if (msr->xml->parsing_ctx_arg->myDoc) {
-            xmlFreeDoc(msr->xml->parsing_ctx_arg->myDoc);
-        }
-
-        xmlFreeParserCtxt(msr->xml->parsing_ctx_arg);
-        msr->xml->parsing_ctx_arg = NULL;
-    }
+    xml_free_args_parser(msr);
     if (msr->xml->doc != NULL) {
         xmlFreeDoc(msr->xml->doc);
         msr->xml->doc = NULL;
