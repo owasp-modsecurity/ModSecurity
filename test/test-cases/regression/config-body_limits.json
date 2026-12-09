@@ -40,6 +40,7 @@
     },
     "rules": [
       "SecRuleEngine On",
+      "SecResponseBodyAccess On",
       "SecResponseBodyLimitAction Reject",
       "SecResponseBodyLimit 5"
     ]
@@ -85,6 +86,7 @@
     },
     "rules": [
       "SecRuleEngine On",
+      "SecResponseBodyAccess On",
       "SecResponseBodyLimitAction ProcessPartial",
       "SecResponseBodyLimit 5"
     ]
@@ -369,6 +371,7 @@
     },
     "rules": [
       "SecRuleEngine Off",
+      "SecResponseBodyAccess On",
       "SecResponseBodyLimitAction Reject",
       "SecResponseBodyLimit 5"
     ]
@@ -414,6 +417,7 @@
     },
     "rules": [
       "SecRuleEngine DetectionOnly",
+      "SecResponseBodyAccess On",
       "SecResponseBodyLimitAction Reject",
       "SecResponseBodyLimit 5"
     ]
@@ -818,6 +822,99 @@
       "SecRequestBodyAccess On",
       "SecRequestBodyNoFilesLimit 120",
       "SecRule REQBODY_ERROR \"!@eq 0\" \"id:'200002', phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.',logdata:'%{reqbody_error_msg}',severity:2\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecResponseBodyLimitAction Reject - SecResponseBodyAccess Off",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Not appending response body. Response body access is disabled.",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecResponseBodyAccess Off",
+      "SecResponseBodyLimitAction Reject",
+      "SecResponseBodyLimit 5"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecResponseBodyLimitAction Reject - SecResponseBodyAccess not set",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Not appending response body. Response body access is disabled.",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecResponseBodyLimitAction Reject",
+      "SecResponseBodyLimit 5"
     ]
   }
 ]
