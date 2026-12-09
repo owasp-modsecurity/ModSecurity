@@ -271,6 +271,9 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
                     gir->country_code, gir->region);
                 if (region) {
                     trans->m_variableGeo.set("REGION", std::string(region), 0);
+                } else {
+                    trans->m_variableGeo.set("REGION",
+                        std::string(gir->region), 0);
                 }
             }
             if (gir->city) {

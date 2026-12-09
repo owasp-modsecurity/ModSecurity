@@ -866,7 +866,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing Variables :: GEO:REGION [GeoIP] - region code without a name",
+    "title": "Testing Variables :: GEO:REGION [GeoIP] - region code without a name falls back to the code",
     "resource": "geoip",
     "client": {
       "ip": "192.0.2.1",
@@ -905,7 +905,7 @@
       "SecRuleEngine On",
       "SecGeoLookupDb test-cases/data/geo/GeoIPCity-unknown-region.dat",
       "SecRule REMOTE_ADDR \"@geoLookup\" \"id:1,phase:1,pass\"",
-      "SecRule &GEO:REGION \"@eq 0\" \"id:2,phase:1,deny,status:403,chain\"",
+      "SecRule GEO:REGION \"@streq --\" \"id:2,phase:1,deny,status:403,chain\"",
       "SecRule GEO:CITY \"@streq Testby\""
     ]
   }
