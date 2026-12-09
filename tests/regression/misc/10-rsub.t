@@ -336,7 +336,7 @@ do {
 		return 1;
 	},
 },
-# More groups than the ovector holds (msc_regexec_capture() returns 0): \1..\9 are still set
+# More groups than the ovector holds (msc_regexec_ex() returns 0): \1..\9 are still set
 # Parity test: passes without the fix too (covers the rc == 0 branch of the new code)
 {
 	type => "misc",
@@ -478,8 +478,10 @@ do {
 	),
 },
 # Many matches: the rest of the body is not measured again before each one.
-# 8 MB: about 0.1 s with the fix, minutes when every match measures the rest of the body.
-# The test accepts up to 9999999 usec (10 s), to leave room for slow or sanitizer builds.
+# 8 MB: about 0.1 s with the fix; without it every match measures the rest of the body
+# (about 4 MB on average, 1.4 million times): no response within 180 s in our runs
+# (58 s for 4 MB). The test accepts up to 59999999 usec (60 s), to leave room for
+# loaded CI runners and for sanitizer or valgrind builds.
 {
 	type => "misc",
 	comment => "rsub (8 MB upload with 1398101 matches)",
@@ -492,7 +494,7 @@ do {
 		SecRule STREAM_INPUT_BODY "\@rsub s/secret/public/" "phase:2,pass,nolog,id:500336"
 	),
 	match_log => {
-		debug => [ qr/Operator completed in \d{1,7} usec\./, 1 ],
+		debug => [ qr/Operator completed in (?:\d{1,7}|[1-5]\d{7}) usec\./, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -524,7 +526,9 @@ do {
 	# $second_request again and again, each on a new connection and waiting
 	# for its response. Returns the first response ("" if the connection was
 	# closed without one) and the number of second requests answered in the
-	# meantime.
+	# meantime: a second response counts only if the first response has not
+	# arrived by the time it is read, so a server that answers the requests
+	# one after the other gives 0 (inconclusive).
 	sub rsub_race {
 		my ($first_request, $second_request) = @_;
 		require IO::Socket::INET;
@@ -539,7 +543,7 @@ do {
 			my $second = IO::Socket::INET->new($server) or die "connect: $!";
 			print $second $second_request;
 			my @answer = <$second>;
-			$overlaps++ if @answer;
+			$overlaps++ if @answer and not $replied->can_read(0);
 		}
 		my $response = "";
 		while ($replied->can_read(1) and time() <= $deadline) {
@@ -652,7 +656,7 @@ do {
 		"a secret b",
 	),
 },
-# The d flag escapes every regex metacharacter of the expanded pattern, so request
+# The d flag escapes every regex metacharacter of the macro values, so request
 # data quoted in the pattern is replaced literally. The data used to change the
 # pattern: "*" made it fail to compile, "^", "$" and "{n}" made it never match,
 # "|" split it into alternatives.
@@ -784,7 +788,9 @@ do {
 		"my secret",
 	),
 },
-# With d, ". ( ) [ ] + ?" written in the rule are literals, as they always were.
+# With d, ". ( ) [ ] + ?" written in the rule are literals, as they always were, in a
+# pattern with a macro. A pattern without a macro is compiled as it is, d or not
+# (as in 2.9.15; changing it is planned for the next feature release).
 {
 	type => "misc",
 	comment => "rsub (d flag, a dot in the rule's own pattern is still a literal)",
