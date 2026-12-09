@@ -39,6 +39,7 @@ my $HTTPD = q(@APXS_HTTPD@);
 my $HAVE_YAJL = (q(@YAJL_CFLAGS@) =~ m/-DWITH_YAJL\b/) ? 1 : 0;
 my $PASSED = 0;
 my $TOTAL = 0;
+my $SKIPPED = 0;
 my $BUFSIZ = 32768;
 my %C = ();
 my %FILE = ();
@@ -363,6 +364,7 @@ sub runfile {
 
     $TOTAL += ($testnum ? 1 : $n) - $skipped;
     $PASSED += $pass;
+    $SKIPPED += $skipped;
 
     msg(sprintf("Skipped: %2d", $skipped)) if ($skipped);
     msg(sprintf("Passed: %2d; Failed: %2d", $pass, ($testnum ? 1 : $n) - $skipped - $pass));
@@ -587,11 +589,15 @@ sub quit {
 }
 
 sub done {
+    # Skipped tests are not in $TOTAL; name them in the summary so that a
+    # build that lost an optional library does not look fully tested.
+    my $skipped = $SKIPPED ? ", $SKIPPED skipped" : "";
+
     if ($PASSED != $TOTAL) {
-        quit(1, "\n$PASSED/$TOTAL tests passed.");
+        quit(1, "\n$PASSED/$TOTAL tests passed$skipped.");
     }
 
-    quit(0, "\nAll tests passed ($TOTAL).");
+    quit(0, "\nAll tests passed ($TOTAL$skipped).");
 }
 
 sub httpd_start {
