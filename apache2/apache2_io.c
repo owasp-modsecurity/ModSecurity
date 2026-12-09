@@ -621,12 +621,17 @@ static void prepend_content_to_of_brigade(modsec_rec *msr, ap_filter_t *f) {
 
 /**
  * Flattens the response body read so far into resbody_data and, with
- * SecStreamOutBodyInspection, into stream_output_data. A partial body (over
- * SecResponseBodyLimit with ProcessPartial) is sent as it is, so the hash
- * engine is not run on it: STREAM_OUTPUT_BODY gets a plain copy.
+ * SecStreamOutBodyInspection, into stream_output_data. The hash engine runs
+ * only on a whole response to which a SecHashMethod* applies; otherwise
+ * STREAM_OUTPUT_BODY gets a plain copy. A partial body (over
+ * SecResponseBodyLimit with ProcessPartial) is sent as it is. Without a hash
+ * method nothing on the page can be hashed, and the page is not parsed: the
+ * decisions not to rewrite a page are logged at level 3, which must not
+ * happen for every HTML response.
  */
 static int flatten_response_body(modsec_rec *msr, int partial) {
     apr_status_t rc;
+    int hash_body;
 
     msr->resbody_status = RESBODY_STATUS_READ_BRIGADE;
 
@@ -652,8 +657,15 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
     msr->resbody_data[msr->resbody_length] = '\0';
     msr->resbody_status = RESBODY_STATUS_READ;
 
-    if (msr->txcfg->stream_outbody_inspection
-            && (msr->txcfg->hash_is_enabled == HASH_DISABLED || partial))  {
+    hash_body = (msr->txcfg->hash_is_enabled == HASH_ENABLED) && !partial
+        && response_body_has_hash_method(msr);
+
+    if (msr->txcfg->stream_outbody_inspection && !hash_body) {
+        if ((msr->txcfg->hash_is_enabled == HASH_ENABLED) && !partial
+                && (msr->txcfg->debuglog_level >= 4)) {
+            msr_log(msr, 4, "Output filter: No SecHashMethod applies to the response body, "
+                    "it is not parsed.");
+        }
 
         msr->stream_output_length = msr->resbody_length;
 
@@ -665,7 +677,7 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
 
         memcpy(msr->stream_output_data, msr->resbody_data, msr->stream_output_length);
         msr->stream_output_data[msr->stream_output_length] = '\0';
-    } else if (msr->txcfg->stream_outbody_inspection && msr->txcfg->hash_is_enabled == HASH_ENABLED)    {
+    } else if (msr->txcfg->stream_outbody_inspection && hash_body)    {
         int retval = 0;
         apr_time_t time1 = apr_time_now();
         int injected = 0;

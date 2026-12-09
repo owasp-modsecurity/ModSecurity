@@ -1292,6 +1292,23 @@ int do_hash_method(modsec_rec *msr, char *link, int type)   {
 }
 
 /**
+ * \brief Tell whether a SecHashMethod* applies to the links in the response body
+ *
+ * \param msr ModSecurity transaction resource
+ *
+ * \retval 1 if a href, form action, iframe src or frame src method is set
+ * \retval 0 otherwise
+ */
+int response_body_has_hash_method(modsec_rec *msr) {
+    directory_config *dcfg = msr->txcfg;
+
+    return dcfg->crypto_hash_href_rx || dcfg->crypto_hash_href_pm
+        || dcfg->crypto_hash_faction_rx || dcfg->crypto_hash_faction_pm
+        || dcfg->crypto_hash_iframesrc_rx || dcfg->crypto_hash_iframesrc_pm
+        || dcfg->crypto_hash_framesrc_rx || dcfg->crypto_hash_framesrc_pm;
+}
+
+/**
  * \brief Hash the html elements
  *
  * \param msr ModSecurity transaction resource
@@ -1319,10 +1336,7 @@ int hash_response_body_links(modsec_rec *msr)   {
         return -1;
     }
 
-    if(msr->txcfg->crypto_hash_href_rx == 0 && msr->txcfg->crypto_hash_href_pm == 0
-            && msr->txcfg->crypto_hash_faction_rx == 0 && msr->txcfg->crypto_hash_faction_pm == 0
-            && msr->txcfg->crypto_hash_iframesrc_rx == 0 && msr->txcfg->crypto_hash_iframesrc_pm == 0
-            && msr->txcfg->crypto_hash_framesrc_rx == 0 && msr->txcfg->crypto_hash_framesrc_pm == 0)
+    if (!response_body_has_hash_method(msr))
         return -1;
 
     xpathCtx = xmlXPathNewContext(msr->crypto_html_tree);

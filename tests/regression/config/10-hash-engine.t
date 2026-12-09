@@ -4,7 +4,7 @@
 # harness exits, whatever the outcome: an END block inside do { ...; () },
 # which adds no element to the list of tests.
 do {
-	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-bomh.html hash-bomx.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html hash-cl.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache", "$ENV{TEMP_DIR}/hash-cl-cache"); }
+	END { unlink(map { "$ENV{HTDOCS}/$_" } qw(hash-links.html hash-many-links.html hash-large.html hash-latin1.html hash-err-start.html hash-err-end.html hash-sjis.html hash-sjis-hdr.html hash-utf8.html hash-1252.html hash-sjis-ref.html hash-ascii.html hash-iso.html hash-sjis-q.html hash-two.html hash-ref-decl.html hash-cp932.html hash-bad-utf8.html hash-nocs.html hash-xsjis.html hash-ce.hxe hash-bom.html hash-u16.html hash-esc.html hash-adc.html hash-u16h.html hash-bom16.html hash-u8h.html hash-l1h.html hash-overlong.html hash-late.html hash-prescan.html hash-nul.html hash-empty.html hash-ascii-u8.html hash-bomle.html hash-u16nobom.html hash-he-space.html hash-link-cs.html hash-push.html hash-cache.html hash-cache-esc.html hash-bomh.html hash-bomx.html hash-xcs.html hash-pcs.html hash-qcs.html hash-bcs.html hash-comma.html hash-ctl.html hash-bsl.html hash-cl.html hash-nomethod.html hash-nomethod-ce.hxe hash-nomethod-loc.html)); require File::Path; File::Path::remove_tree("$ENV{TEMP_DIR}/hash-cache", "$ENV{TEMP_DIR}/hash-cl-cache"); }
 	();
 },
 
@@ -289,11 +289,11 @@ do {
 	),
 },
 
-# The hash engine on, but no SecHashMethod* for the page: the links are parsed
-# and none is hashed. The HTML tree used to be left allocated (one per such
-# response, until the process ended); it is now freed when the transaction
-# ends. The harness cannot see the leak, but the case runs the new free and
-# would catch it freeing the tree twice.
+# The hash engine on, but no SecHashMethod* for the page. The HTML tree used
+# to be built and left allocated (one per such response, until the process
+# ended). The page is now not parsed at all: nothing on it can be hashed, and
+# the decisions not to rewrite a page are logged at level 3, which must not
+# happen for every HTML response (the last three cases of this file).
 {
 	type => "config",
 	comment => "SecHashEngine (no hash method for the page)",
@@ -320,9 +320,9 @@ do {
 		return 0;
 	},
 	match_log => {
-		# the tree is built, no link is hashed
-		debug => [ qr/Successfully html parser generated\./, 1 ],
-		-debug => [ qr/Hash completed/, 1 ],
+		# the page is not parsed, no link is hashed
+		debug => [ qr/No SecHashMethod applies to the response body, it is not parsed\./, 1 ],
+		-debug => [ qr/Successfully html parser generated|Hash completed/, 1 ],
 		-error => [ qr/exit signal|double free/, 1 ],
 	},
 	match_response => {
@@ -2162,5 +2162,138 @@ do {
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-cl.html",
+	),
+},
+
+# No SecHashMethod* for the page, and a page the hash engine would not
+# rewrite (non-ASCII, no charset anywhere): nothing is logged at level 3, and
+# STREAM_OUTPUT_BODY still holds the page for phase 4 rules.
+{
+	type => "config",
+	comment => "SecHashEngine (no hash method, non-ASCII page without a charset: no level-3 message)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecRule STREAM_OUTPUT_BODY "\@contains <p>caf" "id:500460,phase:4,log,pass,msg:'stream output body copied'"
+		<Files hash-nomethod.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-nomethod.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		error => [ qr/stream output body copied/, 1 ],
+		-error => [ qr/not rewritten/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/\A<html><head><title>s<\/title><\/head><body>\n<a href="\/page\.php\?id=1">link<\/a>\n<p>caf\xe9<\/p>\n<\/body><\/html>\n\z/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-nomethod.html",
+	),
+},
+
+# The same with Content-Encoding set (the other level-3 decision, in
+# init_response_body_html_parser()).
+{
+	type => "config",
+	comment => "SecHashEngine (no hash method, Content-Encoding set: no level-3 message)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		<IfModule !mime_module>
+			LoadModule mime_module $ENV{MODULES_DIR}/mod_mime.so
+			TypesConfig /dev/null
+		</IfModule>
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		AddEncoding x-test .hxe
+		<Files hash-nomethod-ce.hxe>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-nomethod-ce.hxe") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		debug => [ qr/No SecHashMethod applies to the response body, it is not parsed\./, 1 ],
+		-error => [ qr/not rewritten/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/href="\/page\.php\?id=1"/,
+		-content => qr/crypt=/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-nomethod-ce.hxe",
+	),
+},
+
+# Only SecHashMethodRx HashLocation (a response header, not the body), and a
+# body method only in another location: the page is not parsed either.
+{
+	type => "config",
+	comment => "SecHashEngine (only HashLocation, body method in another location: page not parsed)",
+	conf => qq(
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/html
+		SecContentInjection On
+		SecStreamOutBodyInspection On
+		SecHashEngine On
+		SecHashKey rand KeyOnly
+		SecHashMethodRx HashLocation "\\.php"
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		<Location /hash-elsewhere>
+			SecHashMethodRx HashHref "\\.php"
+		</Location>
+		<Files hash-nomethod-loc.html>
+			ForceType "text/html"
+		</Files>
+	),
+	prerun => sub {
+		open(my $fh, ">:raw", "$ENV{HTDOCS}/hash-nomethod-loc.html") or return 1;
+		print $fh "<html><head><title>s</title></head><body>\n"
+			. "<a href=\"/page.php?id=1\">link</a>\n"
+			. "<p>caf\xe9</p>\n"
+			. "</body></html>\n";
+		close($fh);
+		return 0;
+	},
+	match_log => {
+		debug => [ qr/No SecHashMethod applies to the response body, it is not parsed\./, 1 ],
+		-debug => [ qr/Successfully html parser generated/, 1 ],
+		-error => [ qr/not rewritten/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+		content => qr/\A<html><head><title>s<\/title><\/head><body>\n<a href="\/page\.php\?id=1">link<\/a>\n<p>caf\xe9<\/p>\n<\/body><\/html>\n\z/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/hash-nomethod-loc.html",
 	),
 },
