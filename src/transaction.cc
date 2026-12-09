@@ -64,6 +64,8 @@ using modsecurity::RequestBodyProcessor::XML;
 
 namespace modsecurity {
 
+static constexpr uint64_t kResponseBodyDefaultLimit = 524288;
+
 /**
  * @name    Transaction
  * @brief   Represents the inspection on an entire request.
@@ -1195,18 +1197,19 @@ int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
         return true;
     }
 
-    ms_dbg(9, "Appending response body: " + std::to_string(len + current_size)
-        + " bytes. Limit set to: " +
-        std::to_string(this->m_rules->m_responseBodyLimit.m_value));
+    const uint64_t limit = this->m_rules->m_responseBodyLimit.m_set
+        ? this->m_rules->m_responseBodyLimit.m_value
+        : kResponseBodyDefaultLimit;
 
-    if (this->m_rules->m_responseBodyLimit.m_value > 0
-        && this->m_rules->m_responseBodyLimit.m_value < len + current_size) {
+    ms_dbg(9, "Appending response body: " + std::to_string(len + current_size)
+        + " bytes. Limit set to: " + std::to_string(limit));
+
+    if (limit > 0 && limit < len + current_size) {
         m_variableOutboundDataError.set("1", m_variableOffset);
         ms_dbg(5, "Response body is bigger than the maximum expected.");
         if (this->m_rules->m_responseBodyLimitAction ==
             RulesSet::BodyLimitAction::ProcessPartialBodyLimitAction) {
-            size_t spaceLeft = this->m_rules->m_responseBodyLimit.m_value \
-                - current_size;
+            size_t spaceLeft = limit - current_size;
             this->m_responseBody.write(reinterpret_cast<const char*>(buf),
                 spaceLeft);
             ms_dbg(5, "Response body limit is marked to process partial");

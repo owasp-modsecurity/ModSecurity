@@ -178,7 +178,8 @@ SecResponseBodyAccess On
 #
 SecResponseBodyMimeType text/plain text/html text/xml
 
-# Buffer response bodies of up to 512 KB in length.
+# Buffer response bodies of up to 512 KB in length. This is also the
+# default when SecResponseBodyLimit is not set; 0 removes the limit.
 SecResponseBodyLimit 524288
 
 # What happens when we encounter a response body larger than the configured
