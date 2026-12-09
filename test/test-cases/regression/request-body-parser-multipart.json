@@ -3461,7 +3461,7 @@
       ]
     },
     "expected": {
-      "debug_log": "Multipart: Invalid Content-Disposition header \\(-10\\): form-data; name=\"file\"; filename=\"1.jsp",
+      "debug_log": "Multipart: Invalid Content-Disposition header \\(-10: closing quote not found\\): form-data; name=\"file\"; filename=\"1.jsp",
       "http_code": 403
     },
     "rules": [
@@ -3571,7 +3571,7 @@
     "rules": [
       "SecRuleEngine On",
       "SecRequestBodyAccess On",
-      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Invalid Content-Disposition header (-18)\" \"id:1,phase:2,deny,status:403,log\""
+      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Invalid Content-Disposition header (-18: filename*: invalid percent-encoding)\" \"id:1,phase:2,deny,status:403,log\""
     ]
   },
   {
@@ -3622,7 +3622,7 @@
     "rules": [
       "SecRuleEngine On",
       "SecRequestBodyAccess On",
-      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Invalid Content-Disposition header (-1)\" \"id:1,phase:2,deny,status:403,log\""
+      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Invalid Content-Disposition header (-1: disposition type is not form-data)\" \"id:1,phase:2,deny,status:403,log\""
     ]
   },
   {
