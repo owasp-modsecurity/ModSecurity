@@ -710,6 +710,27 @@ int Transaction::processRequestBody() {
         m_variableInboundDataError.set("0", 0);
     }
 
+    if (requestBodyAccess(m_rules->m_secRequestBodyAccess,
+        m_requestBodyAccess) == false) {
+        if (m_rules->m_secRequestBodyAccess
+            == RulesSetProperties::FalseConfigBoolean) {
+            ms_dbg(4, "Request body processing is disabled");
+        } else {
+            ms_dbg(4, "Request body processing is enabled, but " \
+                "disabled to this transaction due to ctl:requestBodyAccess " \
+                "action");
+        }
+        m_variableReqbodyError.set("0", m_variableOffset);
+        m_variableReqbodyProcessorError.set("0", m_variableOffset);
+        return true;
+    }
+    if (m_rules->m_secRequestBodyAccess
+        == RulesSetProperties::FalseConfigBoolean) {
+        ms_dbg(4, "Request body processing is disabled, but " \
+            "enabled to this transaction due to ctl:requestBodyAccess " \
+            "action");
+    }
+
     /*
      * Process the request body even if there is nothing to be done.
      *
@@ -849,24 +870,6 @@ int Transaction::processRequestBody() {
     } else {
         m_variableReqbodyError.set("0", m_variableOffset);
         m_variableReqbodyProcessorError.set("0", m_variableOffset);
-    }
-
-    if (m_rules->m_secRequestBodyAccess == RulesSetProperties::FalseConfigBoolean) {
-        if (m_requestBodyAccess != RulesSetProperties::TrueConfigBoolean) {
-            ms_dbg(4, "Request body processing is disabled");
-            return true;
-        } else {
-            ms_dbg(4, "Request body processing is disabled, but " \
-                "enabled to this transaction due to ctl:requestBodyAccess " \
-                "action");
-        }
-    } else {
-        if (m_requestBodyAccess == RulesSetProperties::FalseConfigBoolean) {
-            ms_dbg(4, "Request body processing is enabled, but " \
-                "disabled to this transaction due to ctl:requestBodyAccess " \
-                "action");
-            return true;
-        }
     }
 
     /**

@@ -1722,5 +1722,101 @@
       "SecRequestBodyLimit 5",
       "SecAction \"id:1,phase:1,pass,nolog,ctl:requestBodyAccess=Off\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyAccess Off, XML processor - REQBODY_ERROR is 0",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "32"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.0\"?><a>test</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "(?s)\\A(?!.*XML: Initialising parser).*Request body processing is disabled",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess Off",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:1,phase:1,pass,nolog,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@streq 0\" \"id:2,phase:3,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "ctl:requestBodyAccess=Off, XML processor - REQBODY_ERROR is 0",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "32"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.0\"?><a>test</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "(?s)\\A(?!.*XML: Initialising parser).*Request body processing is enabled, but disabled to this transaction due to ctl:requestBodyAccess action",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:1,phase:1,pass,nolog,ctl:requestBodyProcessor=XML,ctl:requestBodyAccess=Off\"",
+      "SecRule REQBODY_ERROR \"!@streq 0\" \"id:2,phase:3,deny,status:403\""
+    ]
   }
 ]
