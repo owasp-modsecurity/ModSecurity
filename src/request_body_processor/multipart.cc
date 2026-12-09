@@ -1284,8 +1284,11 @@ int Multipart::multipart_complete(std::string *error) {
             if (m_is_complete == 0) {
                 ms_dbg_a(m_transaction, 1,
                     "Multipart: Final boundary missing.");
-                // keep the error of the processing step, if there was any
-                if (error->empty()) {
+                /* keep the error of a processing step that failed; a
+                 * non-fatal message (e.g. the upload file limit) does not
+                 * replace this one
+                 */
+                if (m_flag_error == 0 || error->empty()) {
                     error->assign("Multipart: Final boundary missing.");
                 }
                 return false;
@@ -1293,8 +1296,11 @@ int Multipart::multipart_complete(std::string *error) {
         } else {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: No boundaries found in payload.");
-            // keep the error of the processing step, if there was any
-            if (error->empty()) {
+            /* keep the error of a processing step that failed; a
+             * non-fatal message (e.g. the upload file limit) does not
+             * replace this one
+             */
+            if (m_flag_error == 0 || error->empty()) {
                 error->assign("Multipart: No boundaries found in payload.");
             }
             return false;

@@ -3778,5 +3778,64 @@
       "SecRequestBodyAccess On",
       "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Final boundary missing.\" \"id:1,phase:2,deny,status:403,log\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart parser (error message - final boundary missing after the upload file limit)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "146",
+        "Content-Type": "multipart/form-data; boundary=a",
+        "Expect": "100-continue"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--a\r\n",
+        "Content-Disposition: form-data; name=\"f1\"; filename=\"a.txt\"\r\n",
+        "\r\n",
+        "AAA\r\n",
+        "--a\r\n",
+        "Content-Disposition: form-data; name=\"f2\"; filename=\"b.txt\"\r\n",
+        "\r\n",
+        "BBB\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Upload file limit exceeded",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecTmpSaveUploadedFiles On",
+      "SecUploadKeepFiles Off",
+      "SecUploadDir /tmp",
+      "SecUploadFileLimit 1",
+      "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Final boundary missing.\" \"id:1,phase:2,deny,status:403,log\""
+    ]
   }
 ]
