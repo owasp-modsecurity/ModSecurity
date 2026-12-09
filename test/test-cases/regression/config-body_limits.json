@@ -1340,5 +1340,387 @@
       "SecResponseBodyLimitAction Reject",
       "SecResponseBodyLimit 5"
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyLimit not set - default limit applies",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Appending request body: 8 bytes. Limit set to: 134217728",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyLimitAction not set - rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Request body limit is marked to reject the request",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyLimit 5"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyLimitAction not set, engine DetectionOnly - nothing is appended after the limit",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "16"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "12345678",
+        "abcdef",
+        "XY"
+      ],
+      "body_repeat": 1
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "error_log": "body stops at the limit",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine DetectionOnly",
+      "SecRequestBodyLimit 10",
+      "SecRule REQUEST_BODY \"@streq 12345678ab\" \"id:1,phase:2,pass,log,msg:'body stops at the limit'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRuleEngine Off - request body is not buffered",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "(?s)Not appending request body\\. Rule engine disabled\\.(?!.*Appending request body:)",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine Off",
+      "SecRequestBodyLimitAction Reject",
+      "SecRequestBodyLimit 5"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "ctl:ruleEngine=Off - request body is not buffered",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "(?s)Not appending request body\\. Rule engine disabled\\.(?!.*Appending request body:)",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyLimitAction Reject",
+      "SecRequestBodyLimit 5",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleEngine=Off\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyAccess Off - request body is not buffered",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Not appending request body. Request body access is disabled.",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess Off",
+      "SecRequestBodyLimitAction Reject",
+      "SecRequestBodyLimit 5"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyAccess Off, ctl:requestBodyAccess=On - request body is buffered",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Request body limit is marked to reject the request",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess Off",
+      "SecRequestBodyLimitAction Reject",
+      "SecRequestBodyLimit 5",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:requestBodyAccess=On\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecRequestBodyAccess On, ctl:requestBodyAccess=Off - request body is not buffered",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "8"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "POST",
+      "body": [
+        "no need."
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Not appending request body. Request body access is disabled.",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRequestBodyLimitAction Reject",
+      "SecRequestBodyLimit 5",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:requestBodyAccess=Off\""
+    ]
   }
 ]

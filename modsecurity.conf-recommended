@@ -40,7 +40,8 @@ SecRule REQUEST_HEADERS:Content-Type "^application/json" \
 # file uploads then the value given on the first line has to be as large
 # as the largest file you are willing to accept. The second value refers
 # to the size of data, with files excluded. You want to keep that value as
-# low as practical.
+# low as practical. When SecRequestBodyLimit is not set, the limit is
+# 134217728 (128 MB); 0 removes the limit.
 #
 SecRequestBodyLimit 13107200
 SecRequestBodyNoFilesLimit 131072
@@ -48,7 +49,8 @@ SecRequestBodyNoFilesLimit 131072
 # What to do if the request body size is above our configured limit.
 # Keep in mind that this setting will automatically be set to ProcessPartial
 # when SecRuleEngine is set to DetectionOnly mode in order to minimize
-# disruptions when initially deploying ModSecurity.
+# disruptions when initially deploying ModSecurity. Reject is also the
+# default when SecRequestBodyLimitAction is not set.
 #
 SecRequestBodyLimitAction Reject
 
