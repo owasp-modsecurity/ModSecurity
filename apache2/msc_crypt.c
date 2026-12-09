@@ -1307,7 +1307,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
         path_chunk = strchr(link+7,'/');
         if(path_chunk != NULL)  {
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s]", path_chunk+1);
+                msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, path_chunk+1));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -1365,7 +1365,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
             path_chunk = strchr(link+8,'/');
             if(path_chunk != NULL)  {
                 if (msr->txcfg->debuglog_level >= 4)    {
-                    msr_log(msr, 4, "Signing data [%s]", path_chunk+1);
+                    msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, path_chunk+1));
                 }
 
                 if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -1421,7 +1421,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
         }
         else if(*link=='/'){
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s]", link+1);
+                msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, link+1));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -1499,7 +1499,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
             relative_link = relative_uri+1;
 
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s] size %zu", relative_link, strlen(relative_link));
+                msr_log(msr, 4, "Signing data [%s] size %" APR_SIZE_T_FMT, log_escape_nq(msr->mp, relative_link), strlen(relative_link));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)

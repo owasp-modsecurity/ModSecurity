@@ -900,3 +900,91 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=x%0aForged",
 	),
 },
+{
+	type => "misc",
+	comment => "validateHash - line feed in a link is escaped in the signing debug message",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:next "\@validateHash index" "phase:1,deny,status:403,id:500492"
+	),
+	match_log => {
+		debug => [ qr/Signing data \[index\.html\?id=x\\nForged\]\n/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?next=%2Findex.html%3Fid%3Dx%0aForged%26crypt%3Dx",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - line feed in an absolute http link is escaped in the signing debug message",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:next "\@validateHash index" "phase:1,deny,status:403,id:500493"
+	),
+	match_log => {
+		debug => [ qr/Signing data \[index\.html\?id=x\\nForged\]\n/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?next=http%3A%2F%2Fexample.com%2Findex.html%3Fid%3Dx%0aForged%26crypt%3Dx",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - line feed in an absolute https link is escaped in the signing debug message",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:next "\@validateHash index" "phase:1,deny,status:403,id:500494"
+	),
+	match_log => {
+		debug => [ qr/Signing data \[index\.html\?id=x\\nForged\]\n/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?next=https%3A%2F%2Fexample.com%2Findex.html%3Fid%3Dx%0aForged%26crypt%3Dx",
+	),
+},
+{
+	type => "misc",
+	comment => "validateHash - line feed in a relative link is escaped in the signing debug message",
+	conf => qq(
+		SecRuleEngine On
+		SecHashEngine On
+		SecHashKey "thisismykey" KeyOnly
+		SecHashParam crypt
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:next "\@validateHash index" "phase:1,deny,status:403,id:500495"
+	),
+	match_log => {
+		debug => [ qr/Signing data \[index\.html\?id=x\\nForged\] size 22\n/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?next=index.html%3Fid%3Dx%0aForged%26crypt%3Dx",
+	),
+},
