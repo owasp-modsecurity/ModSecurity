@@ -360,15 +360,28 @@ static int msre_op_pcre_limits_exceeded(int rc);
 static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
         const char *my_error_msg, char **error_msg);
 
-/* The options ap_pregcomp() used for @rsub: PCRE2_DUPNAMES always, and
- * AP_REG_DEFAULT (DOTALL, DOLLAR_ENDONLY) */
+/* The options the ap_pregcomp() of each build used for @rsub, so that a
+ * pattern matches as before:
+ * - Apache: httpd's ap_regcomp() (util_pcre.c) adds DUPNAMES, and DOTALL and
+ *   DOLLAR_ENDONLY (AP_REG_DEFAULT, the default of RegexDefaultOptions, on
+ *   httpd releases that have it; RegexDefaultOptions is not applied here);
+ * - IIS and the standalone build: ap_regcomp() in standalone/regex.c adds
+ *   none of them. */
 #ifndef WITH_PCRE
+#if defined(VERSION_IIS) || defined(VERSION_STANDALONE)
+#define RSUB_PCRE_OPTIONS 0
+#else
 #define RSUB_PCRE_OPTIONS (PCRE2_DUPNAMES | PCRE2_DOTALL | PCRE2_DOLLAR_ENDONLY)
+#endif
 #define RSUB_PCRE_CASELESS PCRE2_CASELESS
 #define RSUB_PCRE_NOTEMPTY_ATSTART PCRE2_NOTEMPTY_ATSTART
 #define RSUB_PCRE_NOTEMPTY PCRE2_NOTEMPTY
 #else
+#if defined(VERSION_IIS) || defined(VERSION_STANDALONE)
+#define RSUB_PCRE_OPTIONS 0
+#else
 #define RSUB_PCRE_OPTIONS (PCRE_DUPNAMES | PCRE_DOTALL | PCRE_DOLLAR_ENDONLY)
+#endif
 #define RSUB_PCRE_CASELESS PCRE_CASELESS
 #define RSUB_PCRE_NOTEMPTY_ATSTART PCRE_NOTEMPTY_ATSTART
 #define RSUB_PCRE_NOTEMPTY PCRE_NOTEMPTY

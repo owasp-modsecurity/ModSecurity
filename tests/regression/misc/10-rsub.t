@@ -178,7 +178,9 @@
 		"a secret b",
 	),
 },
-# Parity test: passes without the fix too
+# Parity test: passes without the fix too. Apache only: on IIS and the
+# standalone build duplicate group names do not compile, as with their own
+# ap_pregcomp().
 {
 	type => "misc",
 	comment => "rsub (duplicate group names, as with ap_pregcomp)",
@@ -198,6 +200,31 @@
 			"Content-Type" => "text/plain",
 		],
 		"axbyc",
+	),
+},
+# Parity test: passes without the fix too. On Apache, "." matches a newline
+# and "$" only the very end (httpd's AP_REG_DEFAULT), as ap_pregcomp() did.
+# IIS and the standalone build keep the options of their own ap_pregcomp()
+# (none of the two), which this Apache-only suite cannot run.
+{
+	type => "misc",
+	comment => "rsub (dot matches a newline, dollar only at the very end, as with ap_pregcomp)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecStreamInBodyInspection On
+		SecRule STREAM_INPUT_BODY "\@rsub s/x.y|end\$/-/" "phase:2,pass,nolog,t:none,id:500484"
+		SecRule STREAM_INPUT_BODY "\@rx ^- end\\n\$" "phase:2,deny,status:403,id:500485"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html",
+		[
+			"Content-Type" => "text/plain",
+		],
+		"x\ny end\n",
 	),
 },
 {
