@@ -540,6 +540,11 @@ int modsecIsResponseBodyAccessEnabled(request_rec *r)
  * effect for modsecResponseBodyBufferSize(). modsecProcessResponse() then
  * does not run the phase again.
  *
+ * The IIS module calls this only when response body access is on
+ * (OnSendResponse() returns earlier otherwise), so on IIS
+ * ctl:responseBodyAccess in this phase can turn body inspection off, but
+ * not on.
+ *
  * Returns 0 to go on, or the HTTP status to answer with. In the latter case
  * the connector must not call modsecProcessResponse().
  */

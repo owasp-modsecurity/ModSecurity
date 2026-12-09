@@ -368,14 +368,14 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
  * in order to determine whether output buffering should
  * run or not.
  */
-static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
+static int output_filter_should_run(modsec_rec *msr, request_rec *r, int log_messages) {
     assert(msr != NULL);
     assert(r != NULL);
     char *content_type = NULL;
 
     /* Check configuration. */
     if (msr->txcfg->resbody_access != 1) {
-        if (msr->txcfg->debuglog_level >= 4) {
+        if (log_messages && msr->txcfg->debuglog_level >= 4) {
             msr_log(msr, 4, "Output filter: Response body buffering is not enabled.");
         }
 
@@ -385,7 +385,9 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
     /* Check MIME type. */
 
     if ((msr->txcfg->of_mime_types == NULL)||(msr->txcfg->of_mime_types == NOT_SET_P)) {
-        msr_log(msr, 1, "Output filter: MIME type structures corrupted (internal error).");
+        if (log_messages) {
+            msr_log(msr, 1, "Output filter: MIME type structures corrupted (internal error).");
+        }
         return -1;
     }
 
@@ -421,7 +423,9 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
 
     if (apr_table_get(msr->txcfg->of_mime_types, content_type) != NULL) return 1;
 
-    msr_log(msr, 4, "Output filter: Not buffering response body for unconfigured MIME type \"%s\".", content_type);
+    if (log_messages) {
+        msr_log(msr, 4, "Output filter: Not buffering response body for unconfigured MIME type \"%s\".", content_type);
+    }
 
     return 0;
 }
@@ -434,17 +438,17 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
  * body). output_filter_init() uses it, and so does a connector that buffers
  * the response body itself (the IIS module, through
  * modsecResponseBodyBufferSize()) before it buffers anything; that call
- * passes log_content_length 0, so that the Content-Length messages are
- * logged once, by the filter.
+ * passes log_messages 0, so that the messages of the decision are logged
+ * once, by the filter.
  */
-int output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length) {
+int output_filter_check(modsec_rec *msr, request_rec *r, int log_messages) {
     assert(msr != NULL);
     assert(r != NULL);
     const char *s_content_length = NULL;
     int rc;
 
-    rc = output_filter_should_run(msr, r);
-    if (rc < 0) return -1; /* output_filter_should_run() generates error msg */
+    rc = output_filter_should_run(msr, r, log_messages);
+    if (rc < 0) return -1; /* output_filter_should_run() logs it if log_messages */
     if (rc == 0) return 0;
 
     /* Do not check the output limit if we are willing to
@@ -470,7 +474,7 @@ int output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length)
 
         len = strtol(s_content_length, NULL, 10);
         if ((len == LONG_MIN)||(len == LONG_MAX)||(len < 0)||(len >= RESPONSE_BODY_HARD_LIMIT)) {
-            if (log_content_length) {
+            if (log_messages) {
                 msr_log(msr, 1, "Output filter: Invalid Content-Length: %s", log_escape_nq(r->pool,
                             (char *)s_content_length));
             }
@@ -478,7 +482,7 @@ int output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length)
         }
 
         if (len == 0) {
-            if (log_content_length && msr->txcfg->debuglog_level >= 4) {
+            if (log_messages && msr->txcfg->debuglog_level >= 4) {
                 msr_log(msr, 4, "Output filter: Skipping response since Content-Length is zero.");
             }
 
@@ -486,7 +490,7 @@ int output_filter_check(modsec_rec *msr, request_rec *r, int log_content_length)
         }
 
         if (len > msr->txcfg->of_limit) {
-            if (log_content_length) {
+            if (log_messages) {
                 msr_log(msr, 1, "Output filter: Content-Length (%s) over the limit (%ld).",
                         log_escape_nq(r->pool, (char *)s_content_length), msr->txcfg->of_limit);
             }
