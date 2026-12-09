@@ -120,6 +120,10 @@ FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 #      followed it (broken body, REQBODY_ERROR is also set), or the line
 #      was before the first delimiter (MULTIPART_STRICT_ERROR is also set).
 #
+# Lines after the closing delimiter are not checked, so a "--" line there
+# leaves the variable at 0. Use MULTIPART_DATA_AFTER (MULTIPART_STRICT_ERROR
+# is also set) to catch data after the closing delimiter.
+#
 # This variable does not detect a broken body by itself: eg. a body that is
 # truncated inside ordinary part data, or has no closing delimiter, leaves
 # it at 0. Use REQBODY_ERROR (rule 200002) to catch those.
