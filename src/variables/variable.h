@@ -178,8 +178,18 @@ class VariableMonkeyResolution {
     static inline bool comp(const std::string &a, const std::string &b) {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
-            [](char aa, char bb) {
+            [](unsigned char aa, unsigned char bb) {
             return toupper(aa) == bb;
+        });
+    }
+
+    // Case-insensitive equality; neither side needs to be upper case.
+    static inline bool compCaseless(const std::string &a,
+        const std::string &b) {
+        return a.size() == b.size()
+             && std::equal(a.begin(), a.end(), b.begin(),
+            [](unsigned char aa, unsigned char bb) {
+            return tolower(aa) == tolower(bb);
         });
     }
 
@@ -673,19 +683,17 @@ class Variables : public std::vector<Variable *> {
                 const auto *r = dynamic_cast<const VariableRegex *>(m);
                 if (r) {
                     // m_collectionName is already upper case (see the
-                    // Variable constructor), as in belongsToCollection().
-                    const auto &c = v->getCollection();
-                    if (r->m_collectionName.size() != c.size()
-                        || !std::equal(c.begin(), c.end(),
-                            r->m_collectionName.begin(),
-                            [](unsigned char a, unsigned char b) {
-                                return std::toupper(a) == b;
-                            })) {
+                    // Variable constructor).
+                    if (!VariableMonkeyResolution::comp(v->getCollection(),
+                        r->m_collectionName)) {
                         return false;
                     }
                     return !r->m_r.searchAll(v->getKey()).empty();
                 }
-                return v->getKeyWithCollection() == *m->m_fullName.get();
+                // Collection keys match case-insensitively, as in the
+                // collections themselves (MyEqual) and in the regex branch.
+                return VariableMonkeyResolution::compCaseless(
+                    v->getKeyWithCollection(), *m->m_fullName.get());
             }) != end();
     }
 };
