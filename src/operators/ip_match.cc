@@ -49,7 +49,13 @@ bool IpMatch::evaluate(Transaction *transaction, const std::string &input) {
      * inspection for listed addresses fires only when the part before
      * the NUL is a listed address. The trade-off: a deny-list misses
      * "1\0" + "0.0.0.1", which a backend that drops NUL bytes reads as
-     * 10.0.0.1. @ipMatchFromFile and @ipMatchF inherit this. */
+     * 10.0.0.1. The mirror case of the allow-list fix: a negated rule
+     * that relaxes inspection, such as "!@ipMatch 10.0.0.0/8" with a
+     * skipAfter past the checks for requests that claim an internal
+     * address, now fires for "10.0.0.1\0" and skips those checks,
+     * although such a backend sees 10.0.0.1. One result cannot be right
+     * for both polarities.
+     * @ipMatchFromFile and @ipMatchF inherit this. */
     const size_t nul = input.find('\0');
     if (nul != std::string::npos) {
         ms_dbg_a(transaction, 1, m_op + ": value with a NUL byte is not "
