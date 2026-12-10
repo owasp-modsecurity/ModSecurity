@@ -271,11 +271,11 @@ int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
             if (ovector != NULL) {
                 pcre2_ovector = pcre2_get_ovector_pointer(match_data);
                 if (pcre2_ovector != NULL) {
-                    for (int i = 0; ((i < pcre2_ret) && ((i*2) <= ovecsize)); i++) {
-                        if ((i*2) < ovecsize) {
-                            ovector[2*i] = pcre2_ovector[2*i];
-                            ovector[2*i+1] = pcre2_ovector[2*i+1];
-                        }
+                    /* copy whole pairs only: an odd ovecsize must not
+                     * let the last pair write past ovector[ovecsize - 1] */
+                    for (int i = 0; ((i < pcre2_ret) && ((2*i + 1) < ovecsize)); i++) {
+                        ovector[2*i] = pcre2_ovector[2*i];
+                        ovector[2*i+1] = pcre2_ovector[2*i+1];
                     }
                 }
             }
@@ -295,9 +295,24 @@ int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
      * through a subroutine call in a lookaround (PCRE2 up to 10.46) can
      * report a match that starts after its end. Callers take end - start
      * as the length, so report an empty match where the match ends instead.
+     * Only the whole match (pair 0) is known to invert, but callers also
+     * take a length from every capture pair, so check each returned pair.
+     * rc == 0 means the vector was too small: then check every pair the
+     * library filled (PCRE2 above: every whole pair; legacy pcre_exec():
+     * the first third, the rest is its workspace). Unset pairs are -1/-1
+     * and are left alone.
      */
-    if ((rc >= 0) && (ovector != NULL) && (ovecsize >= 2) && (ovector[0] > ovector[1])) {
-        ovector[0] = ovector[1];
+    if ((rc >= 0) && (ovector != NULL)) {
+#ifndef WITH_PCRE
+        int pairs = (rc > 0) ? rc : (ovecsize / 2);
+#else
+        int pairs = (rc > 0) ? rc : (ovecsize / 3);
+#endif
+        for (int i = 0; (i < pairs) && ((2*i + 1) < ovecsize); i++) {
+            if ((ovector[2*i] >= 0) && (ovector[2*i] > ovector[2*i+1])) {
+                ovector[2*i] = ovector[2*i+1];
+            }
+        }
     }
 
     return rc;
