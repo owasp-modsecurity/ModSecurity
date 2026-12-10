@@ -22,6 +22,7 @@
 #include <iostream>
 #include <unordered_map>
 #include <list>
+#include <algorithm>
 #include <memory>
 #endif
 
@@ -231,7 +232,8 @@ void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
         for (const auto& x : m_map) {
             // case-insensitive, like the MyEqual lookups on m_map
             if (x.first.size() < prefix.size()
-                || !MyEqual()(x.first.substr(0, prefix.size()), prefix)) {
+                || !std::equal(prefix.begin(), prefix.end(), x.first.begin(),
+                    [](char a, char b) { return tolower(a) == tolower(b); })) {
                 continue;
             }
             const auto ret = Utils::regex_search(
