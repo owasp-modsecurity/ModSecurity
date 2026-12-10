@@ -299,8 +299,8 @@ int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
      * take a length from every capture pair, so check each returned pair.
      * rc == 0 means the vector was too small: then check every pair the
      * library filled (PCRE2 above: every whole pair; legacy pcre_exec():
-     * the first third, the rest is its workspace). Unset pairs are -1/-1
-     * and are left alone.
+     * the first two-thirds, the last third is its workspace). Unset pairs
+     * are -1/-1 and are left alone.
      */
     if ((rc >= 0) && (ovector != NULL)) {
 #ifndef WITH_PCRE
