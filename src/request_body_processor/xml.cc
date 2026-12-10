@@ -219,7 +219,17 @@ static std::string parseError(xmlParserCtxtPtr ctx, const std::string &what,
         && std::isspace(static_cast<unsigned char>(detail.back()))) {
         detail.pop_back();
     }
-    detail = utils::string::limitTo(kParseErrorDetailMax, detail);
+    if (detail.size() > kParseErrorDetailMax) {
+        /* Do not cut inside a UTF-8 sequence: step back over
+         * continuation bytes. */
+        size_t cut = kParseErrorDetailMax;
+        while (cut > 0
+            && (static_cast<unsigned char>(detail[cut]) & 0xC0) == 0x80) {
+            cut--;
+        }
+        detail = detail.substr(0, cut) + " ("
+            + std::to_string(detail.size() - cut) + " characters omitted)";
+    }
 
     return "XML: " + what + ": " + detail + " (line " + std::to_string(e->line)
         + ", column " + std::to_string(e->int2) + ")";
