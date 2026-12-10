@@ -121,7 +121,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Variable offset - SESSIONID carries the origin of the last setsid only",
+    "title": "Variable offset - SESSIONID has the origin of a single setsid (control)",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -160,7 +160,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Variable offset - USERID carries the origin of the last setuid only",
+    "title": "Variable offset - USERID has the origin of a single setuid (control)",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
