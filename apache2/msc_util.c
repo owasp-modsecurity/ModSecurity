@@ -113,6 +113,8 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
     apr_size_t i, len, bytes_left;
 
     assert(input != NULL);
+    assert(changed != NULL);
+    assert(out_len != NULL);
 
     *changed = 0;
     *out_len = 0;
