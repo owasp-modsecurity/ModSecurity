@@ -3271,7 +3271,7 @@ static apr_status_t msre_rule_process_normal(msre_rule *rule, modsec_rec *msr) {
                 }
 
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "T (%d) %s: \"%s\"", rc, metadata->name,
+                    msr_log(msr, 9, "T (%d) %s: \"%s\"", tfnchanged, metadata->name,
                         log_escape_nq_ex(mptmp, var->value, var->value_len));
                 }
             }
