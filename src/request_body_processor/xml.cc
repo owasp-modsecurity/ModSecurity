@@ -188,12 +188,22 @@ static std::string parseError(xmlParserCtxtPtr ctx, const std::string &what,
      * end of data in tag X line N") and XML_ERR_DOCUMENT_EMPTY ("Document
      * is empty", or "Start tag expected, '<' not found" after a prolog).
      * Give one text for each, whatever the version. */
-    std::string detail;
-    if ((e->code == XML_ERR_TAG_NOT_FINISHED
-            || e->code == XML_ERR_DOCUMENT_END)
+    const char *open_tag = NULL;
+    if (e->code == XML_ERR_TAG_NOT_FINISHED && e->str1 != NULL) {
+        open_tag = e->str1;
+    }
+#if LIBXML_VERSION < 21300
+    /* The name stack is deprecated from 2.14 on; it is only needed where
+     * XML_ERR_DOCUMENT_END stands for a truncated body. */
+    else if (e->code == XML_ERR_DOCUMENT_END
         && ctx->nameNr > 0 && ctx->name != NULL) {
-        detail = std::string("Premature end of data in tag ")
-            + reinterpret_cast<const char *>(ctx->name);
+        open_tag = reinterpret_cast<const char *>(ctx->name);
+    }
+#endif
+
+    std::string detail;
+    if (open_tag != NULL) {
+        detail = std::string("Premature end of data in tag ") + open_tag;
     } else if (e->code == XML_ERR_DOCUMENT_EMPTY
         || (e->code == XML_ERR_DOCUMENT_END && !root_seen)) {
         detail = "Document is empty or has no root element";
