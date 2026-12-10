@@ -79,7 +79,7 @@
       ]
     },
     "expected": {
-      "error_log": "\\\\x5c\\\\x22Method\\\\x5c\\\\x22 : \\\\x5c\\\\x22GET\\\\x5c\\\\x22, \\\\x5c\\\\x22Protocol\\\\x5c\\\\x22 : \\\\x5c\\\\x22HTTP/1\\.1\\\\x5c\\\\x22",
+      "error_log": "\\\\x22Method\\\\x22 : \\\\x22GET\\\\x22, \\\\x22Protocol\\\\x22 : \\\\x22HTTP/1\\.1\\\\x22",
       "http_code": 200
     },
     "rules": [
@@ -123,7 +123,7 @@
       ]
     },
     "expected": {
-      "error_log": "value=GET\\\\x5c\\\\x5c\\\\x5c'end",
+      "error_log": "value=GET\\\\x5c\\\\x5c'end",
       "http_code": 200
     },
     "rules": [
@@ -167,7 +167,7 @@
       ]
     },
     "expected": {
-      "error_log": "value=GET\\\\x5c\\\\x5c\\\\x5c\\\\x22end",
+      "error_log": "value=GET\\\\x5c\\\\x22end",
       "http_code": 200
     },
     "rules": [
@@ -211,12 +211,188 @@
       ]
     },
     "expected": {
-      "error_log": "prefixGET\\\\\"suffix",
+      "error_log": "prefixGET\"suffix",
       "http_code": 200
     },
     "rules": [
       "SecRuleEngine On",
       "SecRule REQUEST_METHOD \"@unconditionalMatch\" \"phase:1,id:10007,log,pass,msg:prefix%{REQUEST_METHOD}\\\"suffix\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "action list: setvar value with escaped double quotes loads and is unescaped",
+    "url": "https://github.com/coreruleset/traffic-observation-plugin/actions/runs/35602944525/job/106343176175",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/test",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "error_log": "say \\\\x22hi\\\\x22",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_METHOD \"@unconditionalMatch\" \"phase:1,id:10010,pass,log,msg:'test',setvar:'tx.a=say \\\"hi\\\"',logdata:'%{tx.a}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "action list: msg with escaped double quotes",
+    "url": "https://github.com/coreruleset/traffic-observation-plugin/actions/runs/35602944525/job/106343176175",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/test",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "error_log": "msg \"say \"hi\"\"",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_METHOD \"@unconditionalMatch\" \"phase:1,id:10011,pass,log,msg:'say \\\"hi\\\"'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecAction: logdata with escaped double quotes",
+    "url": "https://github.com/coreruleset/traffic-observation-plugin/actions/runs/35602944525/job/106343176175",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/test",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "error_log": "data \"a \\\\x22q\\\\x22 b\"",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"phase:1,id:10012,pass,log,msg:'sa',logdata:'a \\\"q\\\" b'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecAction: escaped backslash becomes one backslash",
+    "url": "https://github.com/coreruleset/traffic-observation-plugin/actions/runs/35602944525/job/106343176175",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 2313
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/test",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "error_log": "data \"a\\\\x5c\\\\x5cb\"",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"phase:1,id:10013,pass,log,msg:'sa',logdata:'a\\\\\\\\b'\""
     ]
   }
 ]

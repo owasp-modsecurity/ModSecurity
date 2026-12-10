@@ -80,6 +80,9 @@ class Driver : public RulesSetProperties {
 
     std::list<yy::location *> loc;
 
+    // true while the action list being scanned is enclosed in double quotes
+    bool actionsDoubleQuoted = false;
+
     std::string buffer;
     RuleWithActions *m_lastRule;
 

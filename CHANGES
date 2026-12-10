@@ -1,3 +1,20 @@
+v3.1.0 - YYYY-MMM-DD (to be released)
+-------------------------------------
+
+  - [fix: unescape \\ and \" in double quoted directive arguments (#3750)]
+    [Inside a double quoted operator parameter or action list, a backslash followed by
+     a double quote or by another backslash now yields the second character, as Apache
+     does for ModSecurity v2 (SecRule ARGS "@contains say \"hi\"" now matches say "hi").
+     Behavior change: a pattern that used \\ to reach the regex engine as two backslashes
+     now reaches it as one. Use \\\\ for a literal backslash in @rx, or write it as \x5c.
+     @rx examples (as written in the rule file -> pattern seen by PCRE):
+       "@rx C:\\Windows"        -> C:\Windows   (\W is a non-word character, not a backslash)
+       "@rx ^\\d+$"             -> ^\d+$        (digits; before it was a literal backslash and d)
+       "@rx C:\\\\Windows"    -> C:\\Windows   (a literal backslash)
+       "@rx ^\\Qa.b\\E$"       -> ^\Qa.b\E$    (quoted literal)
+     Unquoted arguments are not changed.]
+    [PR #3753 - @hakarrr, @airween]
+
 v3.0.17 - 2026-Sep-29
 ---------------------
 
