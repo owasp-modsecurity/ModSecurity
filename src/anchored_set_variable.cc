@@ -132,11 +132,17 @@ void AnchoredSetVariable::resolve(
 void AnchoredSetVariable::resolve(const std::string &key,
     std::vector<const VariableValue *> *l) {
     auto range = this->equal_range(key);
-    // Room first: push_back cannot throw then, so a copy that `new` has
-    // made is never lost.
-    l->reserve(l->size() + std::distance(range.first, range.second));
+    // The copies stay owned by `found` until nothing can throw: a bad_alloc
+    // on any of them adds nothing to `l` and leaks nothing, as in the other
+    // overloads. Unlike them, the values are appended in iteration order.
+    std::vector<std::unique_ptr<VariableValue>> found;
+    found.reserve(std::distance(range.first, range.second));
     for (auto it = range.first; it != range.second; ++it) {
-        l->push_back(new VariableValue(it->second));
+        found.push_back(std::make_unique<VariableValue>(it->second));
+    }
+    l->reserve(l->size() + found.size());
+    for (auto &v : found) {
+        l->push_back(v.release());
     }
 }
 
