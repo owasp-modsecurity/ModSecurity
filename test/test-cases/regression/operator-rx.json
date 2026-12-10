@@ -648,7 +648,8 @@
       ]
     },
     "expected": {
-      "http_code": 200
+      "http_code": 200,
+      "debug_log": "(?:Added regex subexpression TX\\.0: \\n|rx: regex error 'OTHER')"
     },
     "rules": [
       "SecRuleEngine On",

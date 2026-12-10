@@ -629,12 +629,13 @@
       ]
     },
     "expected": {
-      "http_code": 200
+      "http_code": 200,
+      "debug_log": "(?:Added regex subexpression TX\\.2: a\\n|rxGlobal: regex error 'OTHER')"
     },
     "rules": [
       "SecRuleEngine On",
       "SecRule ARGS:a \"@rxGlobal (?<=(?&k))(?(DEFINE)(?<k>\\Ka))\" \"id:4001,phase:2,pass,capture\"",
-      "SecRule &TX:/^[0-9]+$/ \"@gt 3\" \"id:4002,phase:2,deny,status:403\""
+      "SecRule &TX:/^[0-9]+$/ \"!@rx ^(?:0|3)$\" \"id:4002,phase:2,deny,status:403\""
     ]
   },
   {
@@ -671,12 +672,13 @@
       ]
     },
     "expected": {
-      "http_code": 200
+      "http_code": 200,
+      "debug_log": "(?:Added regex subexpression TX\\.0: \\n|rxGlobal: regex error 'OTHER')"
     },
     "rules": [
       "SecRuleEngine On",
       "SecRule ARGS:x \"@rxGlobal %{ARGS.p}\" \"id:4001,phase:2,pass,capture\"",
-      "SecRule &TX:/^[0-9]+$/ \"@gt 1\" \"id:4002,phase:2,deny,status:403\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@rx ^(?:0|1)$\" \"id:4002,phase:2,deny,status:403\"",
       "SecRule TX:0 \"@rx .\" \"id:4003,phase:2,deny,status:403\""
     ]
   },
