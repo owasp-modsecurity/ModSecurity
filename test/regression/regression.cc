@@ -433,6 +433,9 @@ int main(int argc, char **argv)
 #ifdef MODSEC_REGEX_DOLLAR_ENDONLY
     resources.push_back("regex-dollar-endonly");
 #endif
+#ifndef WITH_PCRE
+    resources.push_back("pcre2");
+#endif
 
 #ifdef NO_LOGS
     std::cout << "Test utility cannot work without logging support." \

@@ -174,12 +174,24 @@ std::list<SMatch> Regex::searchAll(const std::string& s) const {
                 break;
             }
             std::string match = std::string(s, start, len);
-            offset = start + len;
             retList.push_front(SMatch(match, start));
 
             if (len == 0) {
                 rc = 0;
                 break;
+            }
+        }
+
+        /* Continue after the whole match (group 0), not after the last
+         * capture group: a capture inside a lookbehind ends before the
+         * match, and restarting there finds the same match forever.
+         * Stop if the match did not move forward.
+         */
+        if (rc > 0) {
+            if (static_cast<size_t>(ovector[1]) <= static_cast<size_t>(offset)) {
+                rc = 0;
+            } else {
+                offset = ovector[1];
             }
         }
     } while (rc > 0);
