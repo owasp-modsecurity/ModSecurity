@@ -1,0 +1,609 @@
+name: IIS installer release
+
+# Builds the ModSecurity IIS module (x64 and x86) and packages both into one MSI
+# installer, the same way as test-ci-windows.yml. The installer is tested with a
+# fresh install and with an upgrade from the last published installer (2.9.7).
+# On a release tag (v2.X.Y) the MSI is attached to the GitHub release of that
+# tag, with a SHA-256 file and a build provenance attestation. See issue #3440.
+
+on:
+  push:
+    # release tags only; test or pre-release tags (v2.X.Y-suffix) do not match
+    tags: ['v2.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # the version is set by hand in two places (apache2/msc_release.h and
+      # iis/installer.wxs); on a tag both must match the tag
+      - name: Compare versions
+        id: version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $h = Get-Content apache2/msc_release.h -Raw
+          $parts = 'MAJOR', 'MINOR', 'MAINT' | ForEach-Object {
+            if ($h -notmatch "#define\s+MODSEC_VERSION_$_\s+`"(\d+)`"") { throw "MODSEC_VERSION_$_ not found" }
+            $Matches[1]
+          }
+          $source = $parts -join '.'
+          $msi = ([xml](Get-Content iis/installer.wxs -Raw)).Wix.Product.Version
+          Write-Host "msc_release.h: $source, installer.wxs: $msi, ref: $env:REF_TYPE $env:REF_NAME"
+          if ($msi -ne $source) {
+            Write-Host "::error::installer.wxs version ($msi) does not match msc_release.h ($source)"
+            exit 1
+          }
+          if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -ne "v$source") {
+            Write-Host "::error::tag $env:REF_NAME does not match msc_release.h ($source)"
+            exit 1
+          }
+          "version=$source" >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: version
+    runs-on: windows-2022
+    # no vcpkg cache, every dependency builds from source
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      # headers and libhttpd.dll of this Apache (apr and apr-util come from
+      # vcpkg); the chocolatey package of a given version contains the Apache
+      # Lounge zip and its checksum
+      - name: Install Apache
+        shell: pwsh
+        run: |
+          $apachePath = "${{ github.workspace }}\apache-${{ matrix.arch }}"
+          $chocoArgs = @('install', 'apache-httpd', '--version', '2.4.55', '-y', '--force', '--no-progress', '-r', "--params='/installLocation:$apachePath /noService'")
+          if ('${{ matrix.arch }}' -eq 'x86') { $chocoArgs += '--forcex86' }
+          choco @chocoArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "APACHE_ROOT=$apachePath\Apache24" >> $env:GITHUB_ENV
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@fb197b72ce45fb24f17bf3f807a388985654d1f2
+        with:
+          msystem: ${{ matrix.arch == 'x86' && 'MINGW32' || 'UCRT64' }}
+          update: true
+          install: >
+            git
+            make
+            autoconf
+            automake
+            libtool
+            ${{ matrix.arch == 'x86' && 'mingw-w64-i686-gcc' || 'mingw-w64-ucrt-x86_64-gcc' }}
+            ${{ matrix.arch == 'x86' && 'mingw-w64-i686-pkg-config' || 'mingw-w64-ucrt-x86_64-pkg-config' }}
+
+      # same as #3611: link the MinGW runtime statically, otherwise the x86
+      # fuzzy.dll needs libgcc_s_dw2-1.dll, which is not installed (#3599)
+      - name: Build ssdeep
+        shell: msys2 {0}
+        run: |
+          MSYS2_WORKSPACE=$(cygpath -u '${{ github.workspace }}')
+          git clone https://github.com/ssdeep-project/ssdeep.git --branch release-2.14.1 --depth 1
+          cd ssdeep
+          # the tag could be moved: check the commit
+          test "$(git rev-parse HEAD)" = c05c1c5555d92542b26500b9c47cac418dba3b8e
+          autoreconf -i
+          ./configure --enable-shared --disable-static CFLAGS="-O3 -static-libgcc"
+          make dll
+          if deps=$(objdump -p fuzzy.dll | grep -iE 'libgcc_s|libwinpthread'); then
+            echo "::error::fuzzy.dll imports the MinGW runtime:"
+            echo "$deps"
+            exit 1
+          fi
+          mkdir -p "${MSYS2_WORKSPACE}/ssdeep-install/"
+          cp -v fuzzy.dll fuzzy.h fuzzy.def "${MSYS2_WORKSPACE}/ssdeep-install/"
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: ${{ matrix.arch }}
+
+      - uses: ammaraskar/msvc-problem-matcher@47189a176388253d16c6f0b79eee6274512b761a # master (2026-09-05)
+
+      # iis/vcpkg.json pins the port versions (builtin-baseline); the runner's
+      # vcpkg checkout may be older than that commit
+      - name: Fetch the vcpkg baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content iis\vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C "$env:VCPKG_INSTALLATION_ROOT" cat-file -e "$baseline^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) { git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet origin $baseline }
+          exit $LASTEXITCODE
+
+      # no vcpkg binary cache on purpose: these binaries are published, and a
+      # restored cache could inject modified dependency packages into them
+      - name: Configure
+        env:
+          VCPKG_BINARY_SOURCES: clear
+          VCPKG_DEFAULT_TRIPLET: ${{ matrix.arch }}-windows
+        run: |
+          $cmakeArch = if ('${{ matrix.arch }}' -eq 'x86') { 'Win32' } else { 'x64' }
+          cmake `
+            -DAPACHE_ROOT="$env:APACHE_ROOT" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DSSDEEP_ROOT="${{ github.workspace }}\ssdeep-install" `
+            -DWITH_SSDEEP=ON `
+            -DWITH_LUA=ON `
+            -DWITH_YAJL=ON `
+            -A $cmakeArch `
+            -S iis -B iis\build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build
+        run: |
+          cmake --build iis\build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # only the DLLs go into the installer, not the import libraries
+      - name: Collect and check DLLs
+        shell: pwsh
+        run: |
+          $out = 'dist\${{ matrix.arch }}'
+          New-Item -ItemType Directory $out -Force | Out-Null
+          Copy-Item iis\build\Release\*.dll $out
+          Get-ChildItem $out | Format-Table Name, Length
+
+          # every DLL may only import system DLLs, the VC++ runtime or another
+          # DLL of the package; anything else would fail to load on a server
+          $system = '^(kernel32|advapi32|user32|gdi32|shell32|ole32|oleaut32|rpcrt4|ws2_32|mswsock|iphlpapi|dnsapi|crypt32|bcrypt|secur32|wldap32|normaliz|userenv|ntdll|shlwapi|version|psapi|msvcrt|ucrtbase|api-ms-win-[a-z0-9-]+)\.dll$'
+          $vcrt = '^(msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?|vcruntime140(_1)?|concrt140)\.dll$'
+          $shipped = Get-ChildItem $out -Filter *.dll | ForEach-Object { $_.Name.ToLower() }
+          $failed = $false
+          foreach ($dll in $shipped) {
+            $deps = dumpbin /nologo /dependents "$out\$dll" |
+              ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -match '^[^\s\\]+\.dll$' }
+            $bad = $deps | Where-Object { $_ -notmatch $system -and $_ -notmatch $vcrt -and $shipped -notcontains $_ }
+            Write-Host "$dll -> $($deps -join ', ')"
+            if ($bad) { Write-Host "::error::$dll imports DLLs that are not in the package: $($bad -join ', ')"; $failed = $true }
+          }
+          if (-not ($shipped -contains 'modsecurityiis.dll')) { Write-Host '::error::ModSecurityIIS.dll was not built'; $failed = $true }
+          if ($failed) { exit 1 }
+
+          # record what went into this build
+          $summary = @("### Dependencies (${{ matrix.arch }})", '', '| | |', '|---|---|')
+          $summary += "| Apache (chocolatey apache-httpd) | $((Get-Item "$env:APACHE_ROOT\bin\libhttpd.dll").VersionInfo.FileVersion) |"
+          $summary += Get-ChildItem iis\build\vcpkg_installed\vcpkg\info\*.list | ForEach-Object {
+            $name, $version, $triplet = $_.BaseName -split '_', 3
+            "| vcpkg $name | $version |"
+          }
+          $summary += '', '| DLL | file version | SHA-256 |', '|---|---|---|'
+          $summary += Get-ChildItem $out -Filter *.dll | ForEach-Object {
+            "| $($_.Name) | $($_.VersionInfo.FileVersion) | $((Get-FileHash $_.FullName).Hash.ToLower()) |"
+          }
+          $summary | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $summary | Write-Host
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: iis-module-${{ matrix.arch }}
+          path: dist/${{ matrix.arch }}/
+          if-no-files-found: error
+
+  package:
+    name: Build MSI
+    needs: [version, build]
+    runs-on: windows-2022
+    env:
+      MSI_NAME: ModSecurityIIS_${{ needs.version.outputs.version }}-64b.msi
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-module-x64
+          path: iis/release/amd64/
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-module-x86
+          path: iis/release/x86/
+
+      # the modules are built with the current MSVC and need its runtime, which
+      # a server does not necessarily have
+      - name: Find VC++ runtime merge modules
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msm = & $vswhere -latest -products * -find 'VC\Redist\MSVC\*\MergeModules\Microsoft_VC143_CRT_x64.msm' | Select-Object -First 1
+          if (-not $msm) { Write-Host '::error::VC143 CRT merge modules not found'; exit 1 }
+          $dir = Split-Path $msm
+          Get-ChildItem $dir -Filter 'Microsoft_VC143_CRT_*.msm' | Format-Table Name, Length
+          "VCREDIST_MSM_DIR=$dir" >> $env:GITHUB_ENV
+
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          if ($env:WIX) { $env:PATH = "$env:WIX\bin;$env:PATH" }
+          function Invoke-Checked { & $args[0] $args[1..($args.Count - 1)]; if ($LASTEXITCODE -ne 0) { throw "$($args[0]) failed ($LASTEXITCODE)" } }
+          # -ag: component GUIDs derived from the target path (not random, as with
+          # -gg), so that a later version shares the components of the installed
+          # one during an upgrade, and the old version's uninstall does not delete
+          # the module files at the same paths (see MajorUpgrade in installer.wxs)
+          Invoke-Checked heat dir iis\release\amd64 -nologo -cg ModSec64Components -dr inetsrv64 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease64 -out iis\ModSec64.wxs
+          Invoke-Checked heat dir iis\release\x86 -nologo -cg ModSec32Components -dr inetsrv32 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease32 -out iis\ModSec32.wxs
+          Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\installer.wxs iis\ModSec64.wxs -arch x64 `
+            -dModSecurityIISRelease64=iis\release\amd64\ -dModSecurityIISRelease32=iis\release\x86\ -dVCRedistMsmDir="$env:VCREDIST_MSM_DIR" -out iis\
+          Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\ModSec32.wxs -arch x86 `
+            -dModSecurityIISRelease32=iis\release\x86\ -out iis\
+          New-Item -ItemType Directory dist -Force | Out-Null
+          Invoke-Checked light -nologo -ext WixUtilExtension -ext WixUIExtension iis\installer.wixobj iis\ModSec32.wixobj iis\ModSec64.wixobj `
+            -out "dist\$env:MSI_NAME"
+          $hash = (Get-FileHash "dist\$env:MSI_NAME" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $env:MSI_NAME" | Out-File "dist\$env:MSI_NAME.sha256" -Encoding ascii -NoNewline
+          Get-ChildItem dist | Format-Table Name, Length
+
+          # for the tests only, not published: the same package with another
+          # ProductCode (candle generates a new one for Product Id="*"), to test
+          # an upgrade from this version
+          New-Item -ItemType Directory iis\next, next -Force | Out-Null
+          Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\installer.wxs -arch x64 `
+            -dModSecurityIISRelease64=iis\release\amd64\ -dModSecurityIISRelease32=iis\release\x86\ -dVCRedistMsmDir="$env:VCREDIST_MSM_DIR" -out iis\next\
+          Invoke-Checked light -nologo -ext WixUtilExtension -ext WixUIExtension iis\next\installer.wixobj iis\ModSec32.wixobj iis\ModSec64.wixobj `
+            -out next\ModSecurityIIS-next.msi
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: iis-msi
+          path: |
+            dist/*.msi
+            dist/*.msi.sha256
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: iis-msi-next
+          path: next/*.msi
+          if-no-files-found: error
+
+  test:
+    name: Test MSI (${{ matrix.scenario }})
+    needs: [version, package]
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        # fresh:          install, check both pools, uninstall; then the 32-bit
+        #                 feature only
+        # upgrade:        install 2.9.7, edit its configuration, point configFile
+        #                 to another file, fail an upgrade on purpose (rollback),
+        #                 then upgrade to the new MSI
+        # upgrade-custom: 2.9.7 in another folder: the upgrade must refuse to
+        #                 run without INSTALLFOLDER, and keep the configuration with
+        #                 it; then an upgrade from this version (enabled="false"),
+        #                 which must find the folder by itself
+        scenario: [fresh, upgrade, upgrade-custom]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # the last installer published before this workflow
+      OLD_MSI_URL: https://github.com/owasp-modsecurity/ModSecurity/releases/download/v2.9.7/ModSecurityIIS_2.9.7-64b-64.msi
+      OLD_MSI_SHA256: 6aadf9473db978d51d2589b4fa2c5f8c9e8fce864bb52449824f95f0f9dcb02f
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-msi
+          path: msi
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-msi-next
+          path: msi-next
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-module-x64
+          path: module/x64
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-module-x86
+          path: module/x86
+
+      - name: Test installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scenario = '${{ matrix.scenario }}'
+          $appcmd = "$env:SystemRoot\System32\inetsrv\appcmd.exe"
+          $inetsrv = @{ x64 = "$env:SystemRoot\System32\inetsrv"; x86 = "$env:SystemRoot\SysWOW64\inetsrv" }
+          $msi = (Get-ChildItem msi\*.msi).FullName
+          $failures = [System.Collections.Generic.List[string]]::new()
+          function Fail($msg) { Write-Host "::error::$msg"; $failures.Add($msg) }
+
+          function Invoke-Msi([string[]] $arguments, [string] $log, [int[]] $expected = @(0, 3010)) {
+            $p = Start-Process msiexec.exe -ArgumentList ($arguments + '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+            Write-Host "msiexec $($arguments -join ' ') -> $($p.ExitCode)"
+            if ($p.ExitCode -notin $expected) {
+              Select-String -Path $log -Pattern 'Return value 3' -Context 30, 0 | Select-Object -First 1 | Out-String | Write-Host
+              throw "msiexec returned $($p.ExitCode), expected $($expected -join ' or ')"
+            }
+            if ($p.ExitCode -eq 3010) { Write-Host '::warning::msiexec requested a reboot (files in use)' }
+            return $p.ExitCode
+          }
+
+          function Get-Products {
+            @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object DisplayName -eq 'ModSecurity IIS')
+          }
+
+          function Test-Product([string] $version, [string] $label) {
+            $products = Get-Products
+            Write-Host "${label}: installed $(($products | ForEach-Object { "$($_.DisplayVersion) $($_.PSChildName)" }) -join '; ')"
+            if ($products.Count -ne 1) { Fail "${label}: expected one installed ModSecurity IIS product, found $($products.Count)" }
+            elseif ($products[0].DisplayVersion -ne $version) { Fail "${label}: installed version is $($products[0].DisplayVersion), expected $version" }
+          }
+
+          function Get-Status([string] $url) {
+            try { (Invoke-WebRequest $url -UseBasicParsing -SkipHttpErrorCheck -TimeoutSec 60).StatusCode } catch { "error: $($_.Exception.Message)" }
+          }
+
+          # $rule: expected status of a request matching the test rule, per port;
+          # -custom: also the rule that is only in the custom configFile
+          function Test-Pools([string] $label, [hashtable] $rule = @{ 80 = 403; 8081 = 403 }, [switch] $custom) {
+            iisreset /restart | Out-Null
+            # site "Default Web Site" (port 80) runs 64-bit, "ModSec32" (port 8081) 32-bit
+            foreach ($port in 80, 8081) {
+              $ok = Get-Status "http://localhost:$port/?msitest=ok"
+              $blocked = Get-Status "http://localhost:$port/?msitest=block"
+              $line = "$label, port ${port}: normal $ok, rule match $blocked"
+              if ($custom) {
+                $c = Get-Status "http://localhost:$port/?msitest=custom"
+                $line += ", custom configFile rule $c"
+                if ($c -ne $rule[$port]) { Fail "$label, port ${port}: request matching the rule of the custom configFile returned $c, expected $($rule[$port])" }
+              }
+              Write-Host $line
+              if ($ok -ne 200) { Fail "$label, port ${port}: normal request returned $ok" }
+              if ($blocked -ne $rule[$port]) { Fail "$label, port ${port}: request matching the test rule returned $blocked, expected $($rule[$port])" }
+            }
+          }
+
+          # $bitness: the modules that must be registered (the others must not be)
+          function Test-Modules([string] $configFile, [string] $label, [string[]] $bitness = @('64', '32'), [string] $enabled = 'true') {
+            $modules = & $appcmd list modules | Out-String
+            foreach ($b in '64', '32') {
+              $m = "ModSecurity IIS (${b}bits)"
+              $registered = $modules -match [regex]::Escape($m)
+              if ($b -in $bitness -and -not $registered) { Fail "${label}: module '$m' is not registered" }
+              if ($b -notin $bitness -and $registered) { Fail "${label}: module '$m' is registered, but its feature is not installed" }
+            }
+            $section = & $appcmd list config -section:system.webServer/ModSecurity | Out-String
+            Write-Host "${label}: $($section.Trim())"
+            if ($section -notmatch "enabled=`"$enabled`"") { Fail "${label}: system.webServer/ModSecurity enabled is not $enabled" }
+            if ($section -notmatch [regex]::Escape("configFile=`"$configFile`"")) { Fail "${label}: configFile is not $configFile" }
+          }
+
+          function Test-EventLog([datetime] $since, [string] $label) {
+            $bad = 'Failed to find the RegisterModule entrypoint|The description for Event ID|The data is the error|dll failed to load'
+            $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match $bad -and $_.ProviderName -match 'IIS|W3SVC|WAS|ModSecurity' }
+            if ($events) {
+              $events | Format-List TimeCreated, ProviderName, Id, Message | Out-String | Write-Host
+              Fail "${label}: module load errors in the event log"
+            }
+          }
+
+          # every DLL of this build is installed, byte for byte (also those with
+          # the same version number as in 2.9.7), and the 2.9.7 leftovers are gone
+          function Test-ModuleFiles([string] $label) {
+            foreach ($arch in 'x64', 'x86') {
+              foreach ($dll in Get-ChildItem "module\$arch" -Filter *.dll) {
+                $installed = Join-Path $inetsrv[$arch] $dll.Name
+                if ((Get-FileHash $installed -ErrorAction SilentlyContinue).Hash -ne (Get-FileHash $dll.FullName).Hash) {
+                  Fail "${label}: $installed is not the $arch build of this run"
+                }
+              }
+              foreach ($old in 'pcre.dll', 'lua5.1.dll', 'zlib1.dll', 'mlogc.exe', 'libapriconv-1.dll') {
+                if (Test-Path (Join-Path $inetsrv[$arch] $old)) { Fail "${label}: $($inetsrv[$arch])\$old of 2.9.7 was not removed" }
+              }
+            }
+          }
+
+          $testRule = 'SecRule ARGS:msitest "@streq block" "id:1000001,phase:1,deny,status:403,log"'
+          $marker = '# msitest: edited after the installation'
+          function Edit-Config([string] $confDir) {
+            Add-Content "$confDir\modsecurity_iis.conf" "`r`nSecRuleEngine On`r`n$testRule`r`n"
+            Add-Content "$confDir\modsecurity.conf" "`r`n$marker`r`n"
+          }
+          function Test-ConfigKept([string] $confDir, [string] $label) {
+            if (-not (Get-Content "$confDir\modsecurity_iis.conf" -Raw).Contains($testRule)) { Fail "${label}: the edited modsecurity_iis.conf was not kept" }
+            if (-not (Get-Content "$confDir\modsecurity.conf" -Raw).Contains($marker)) { Fail "${label}: the edited modsecurity.conf was not kept" }
+            if (Test-Path "$($inetsrv.x64)\ModSecurity-upgrade-section.xml") { Fail "${label}: the saved IIS section was not deleted" }
+          }
+
+          # a second site in a 32-bit application pool
+          & $appcmd add apppool /name:ModSec32 /enable32BitAppOnWin64:true | Out-Null
+          & $appcmd add site /name:ModSec32 /id:9999 /physicalPath:"$env:SystemDrive\inetpub\wwwroot" /bindings:"http/*:8081:" | Out-Null
+          & $appcmd set app "ModSec32/" /applicationPool:ModSec32 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'could not create the 32-bit test site' }
+
+          $confDir = "$env:ProgramFiles\ModSecurity IIS"
+          $folderArg = @()
+          if ($scenario -eq 'upgrade-custom') {
+            $confDir = "$env:SystemDrive\Custom ModSecurity"
+            $folderArg = @("INSTALLFOLDER=`"$confDir`"")
+          }
+          $configFile = "$confDir\modsecurity_iis.conf"
+          $customArg = @{}
+
+          if ($scenario -like 'upgrade*') {
+            Invoke-WebRequest $env:OLD_MSI_URL -OutFile old.msi
+            if ((Get-FileHash old.msi).Hash -ne $env:OLD_MSI_SHA256) { throw '2.9.7 MSI checksum mismatch' }
+            Invoke-Msi (@('/i', 'old.msi') + $folderArg) old-install.log | Out-Null
+            Test-Product '2.9.7' '2.9.7'
+            Edit-Config $confDir
+            if ($scenario -eq 'upgrade-custom') {
+              # for the record: who can create files in a custom folder (inherited
+              # from the drive root), and in inetsrv, where the upgrade saves the
+              # IIS section
+              icacls $confDir | Write-Host
+              icacls $inetsrv.x64 | Write-Host
+            }
+            if ($scenario -eq 'upgrade') {
+              # configFile outside the install folder: the upgrade must keep it
+              $configFile = "$env:SystemDrive\waf\main.conf"
+              New-Item -ItemType Directory (Split-Path $configFile) -Force | Out-Null
+              Set-Content $configFile "SecRuleEngine On`r`n$testRule`r`nSecRule ARGS:msitest `"@streq custom`" `"id:1000002,phase:1,deny,status:403,log`"`r`n"
+              & $appcmd set config -section:system.webServer/ModSecurity "/configFile:$configFile" | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw 'could not set configFile' }
+              $customArg = @{ custom = $true }
+            }
+            # 2.9.7 must enforce the rule, with its module loaded in both worker
+            # processes, as on a live server; otherwise the upgrade test proves little
+            Test-Pools '2.9.7' @customArg
+            if ($failures.Count) { throw '2.9.7 does not work, the upgrade cannot be tested' }
+            $oldDll = (Get-FileHash "$($inetsrv.x64)\ModSecurityIIS.dll").Hash
+
+            if ($scenario -eq 'upgrade') {
+              # a failure after the old version was removed must roll back to a
+              # working 2.9.7 (WIXFAILWHENDEFERRED: WiX's test action that fails at the end)
+              Invoke-Msi '/i', "`"$msi`"", 'WIXFAILWHENDEFERRED=1' rollback.log -expected 1603 | Out-Null
+              if (-not (Select-String -Path rollback.log -Pattern 'Action start .*: RemoveExistingProducts' -Quiet)) { Fail 'rollback: the upgrade failed before RemoveExistingProducts' }
+              # IIS must only be started again after the section and the modules are back
+              $order = Select-String -Path rollback.log -Pattern 'Executing op: CustomActionRollback\(Action=(RollbackStartIIS|RollbackRestoreConf|RollbackRegisterModule64|RollbackRegisterModule32),' |
+                ForEach-Object { $_.Matches[0].Groups[1].Value }
+              Write-Host "rollback order: $($order -join ', ')"
+              if ($order.Count -ne 4 -or $order[-1] -ne 'RollbackStartIIS') { Fail 'rollback: IIS was not started last' }
+              Test-Product '2.9.7' 'after rollback'
+              if ((Get-FileHash "$($inetsrv.x64)\ModSecurityIIS.dll").Hash -ne $oldDll) { Fail 'after rollback: ModSecurityIIS.dll is not the 2.9.7 one' }
+              Test-ConfigKept $confDir 'after rollback'
+              Test-Modules $configFile 'after rollback'
+              Test-Pools 'after rollback' @customArg
+            } else {
+              # without INSTALLFOLDER the configuration is not found: refuse, change nothing
+              Invoke-Msi '/i', "`"$msi`"" refused.log -expected 1603 | Out-Null
+              if (-not (Select-String -Path refused.log -Pattern 'its configuration file modsecurity_iis.conf is not in' -Quiet)) { Fail 'custom folder: the upgrade did not fail with the folder message' }
+              Test-Product '2.9.7' 'after refused upgrade'
+              Test-Pools 'after refused upgrade'
+            }
+          }
+
+          $start = Get-Date
+          # with IIS running (and 2.9.7 loaded): the files must be replaced now, not at a reboot
+          if ((Invoke-Msi (@('/i', "`"$msi`"") + $folderArg) install.log) -eq 3010) { Fail 'install: msiexec requested a reboot' }
+          if ($scenario -eq 'upgrade-custom' -and (Test-Path "$env:ProgramFiles\ModSecurity IIS")) { Fail 'upgrade-custom: the default folder was left behind' }
+          Test-Product $env:VERSION 'after install'
+          if ($scenario -like 'upgrade*') { Test-ConfigKept $confDir 'after upgrade' } else { Edit-Config $confDir }
+          Test-ModuleFiles 'after install'
+          Test-Modules $configFile 'after install'
+          Test-Pools 'after install' @customArg
+          Test-EventLog $start 'after install'
+
+          if ($scenario -eq 'upgrade-custom') {
+            # upgrade from this version: it recorded its folder, so no INSTALLFOLDER
+            # is needed; enabled="false" must be kept
+            & $appcmd set config -section:system.webServer/ModSecurity /enabled:false | Out-Null
+            $before = (Get-Products)[0].PSChildName
+            $nextMsi = (Get-ChildItem msi-next\*.msi).FullName
+            if ((Invoke-Msi '/i', "`"$nextMsi`"" next.log) -eq 3010) { Fail 'upgrade from this version: msiexec requested a reboot' }
+            if (Test-Path "$env:ProgramFiles\ModSecurity IIS") { Fail 'upgrade from this version: the default folder was created' }
+            Test-Product $env:VERSION 'after upgrade from this version'
+            if ((Get-Products)[0].PSChildName -eq $before) { Fail 'upgrade from this version: same product code, this was not an upgrade' }
+            Test-ConfigKept $confDir 'after upgrade from this version'
+            Test-ModuleFiles 'after upgrade from this version'
+            Test-Modules $configFile 'after upgrade from this version' -enabled 'false'
+            Test-Pools 'after upgrade from this version' -rule @{ 80 = 200; 8081 = 200 }
+          }
+
+          # uninstall: the modules and the files must go, IIS must keep working
+          iisreset /stop | Out-Null
+          $product = (Get-Products)[0].PSChildName
+          Invoke-Msi '/x', $product uninstall.log | Out-Null
+          if ((Get-Products).Count -ne 0) { Fail 'uninstall: product is still registered' }
+          if ((& $appcmd list modules | Out-String) -match 'ModSecurity') { Fail 'uninstall: ModSecurity module is still registered' }
+          foreach ($arch in 'x64', 'x86') {
+            $left = Get-ChildItem "module\$arch" -Filter *.dll | Where-Object { Test-Path (Join-Path $inetsrv[$arch] $_.Name) }
+            if ($left) { Fail "uninstall: still in $($inetsrv[$arch]): $($left.Name -join ', ')" }
+          }
+          # the recorded folder is also used by the uninstall
+          if ($scenario -eq 'upgrade-custom' -and (Test-Path "$confDir\modsecurity_iis.conf")) { Fail "uninstall: $confDir\modsecurity_iis.conf was not removed" }
+          iisreset /start | Out-Null
+          foreach ($port in 80, 8081) {
+            $s = Get-Status "http://localhost:$port/"
+            if ($s -ne 200) { Fail "uninstall: port $port returned $s" }
+          }
+
+          if ($scenario -eq 'fresh') {
+            # only the 32-bit feature: the 64-bit module must not be registered, and
+            # the 64-bit pool must keep working without it (not 503)
+            Invoke-Msi '/i', "`"$msi`"", 'ADDLOCAL=DefaultFeature,VCRedist,ModSec32' install32.log | Out-Null
+            Edit-Config $confDir
+            if (Test-Path "$($inetsrv.x64)\ModSecurityIIS.dll") { Fail '32-bit feature only: the 64-bit module was installed' }
+            Test-Modules $configFile '32-bit feature only' -bitness '32'
+            Test-Pools '32-bit feature only' -rule @{ 80 = 200; 8081 = 403 }
+            iisreset /stop | Out-Null
+            Invoke-Msi '/x', (Get-Products)[0].PSChildName uninstall32.log | Out-Null
+            iisreset /start | Out-Null
+            if ((& $appcmd list modules | Out-String) -match 'ModSecurity') { Fail '32-bit feature only, uninstall: ModSecurity module is still registered' }
+          }
+
+          if ($failures.Count) { Write-Host "$($failures.Count) check(s) failed"; exit 1 }
+          Write-Host 'all checks passed'
+
+      - name: Upload msiexec logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: msiexec-logs-${{ matrix.scenario }}
+          path: '*.log'
+          if-no-files-found: ignore
+
+  publish:
+    name: Attach MSI to release
+    needs: test
+    # a workflow_dispatch run only builds and tests, it must not publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-msi
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ModSecurityIIS_*.msi
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l
+          # the release is normally created by hand with the source tarball;
+          # if it does not exist yet, create it as a draft
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "$TAG" --notes "IIS installer built by the release-iis workflow."
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            ModSecurityIIS_*.msi ModSecurityIIS_*.msi.sha256
