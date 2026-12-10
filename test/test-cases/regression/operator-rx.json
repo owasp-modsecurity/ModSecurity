@@ -654,6 +654,7 @@
     "rules": [
       "SecRuleEngine On",
       "SecRule ARGS:x \"@rx %{ARGS.p}\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@rx ^(?:0|1)$\" \"id:4002,phase:2,deny,status:403\"",
       "SecRule TX:0 \"@rx .\" \"id:4003,phase:2,deny,status:403\""
     ]
   }
