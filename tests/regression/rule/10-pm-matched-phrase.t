@@ -197,3 +197,45 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?x=AAB",
 	),
 },
+
+{
+	type => "rule",
+	comment => "pmFromFile matched phrase: phrase after the prefix of a longer listed phrase",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:User-Agent "\@pmFromFile $ENV{SCRIPT_DIR}/op/pmFromFile-02.dat" "id:500611,phase:1,deny,status:403,capture,logdata:'tx0=%{TX.0}'"
+	),
+	match_log => {
+		error => [ qr/Matched phrase "ant-html" at REQUEST_HEADERS:User-Agent\..*\[data "tx0=ant-html"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[ "User-Agent" => "Mozilla/5.0 (compatible; ant-html)" ],
+	),
+},
+
+{
+	type => "rule",
+	comment => "pmFromFile matched phrase: control: no listed phrase in the input",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:User-Agent "\@pmFromFile $ENV{SCRIPT_DIR}/op/pmFromFile-02.dat" "id:500612,phase:1,deny,status:403,capture,logdata:'tx0=%{TX.0}'"
+	),
+	match_log => {
+		-error => [ qr/Matched phrase/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[ "User-Agent" => "Mozilla/5.0 (compatible; other)" ],
+	),
+},
