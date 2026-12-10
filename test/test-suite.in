@@ -16,6 +16,7 @@ TESTS+=test/test-cases/regression/action-expirevar.json
 TESTS+=test/test-cases/regression/action-id.json
 TESTS+=test/test-cases/regression/action-initcol.json
 TESTS+=test/test-cases/regression/action-msg.json
+TESTS+=test/test-cases/regression/action-sanitize.json
 TESTS+=test/test-cases/regression/action-setenv.json
 TESTS+=test/test-cases/regression/action-setrsc.json
 TESTS+=test/test-cases/regression/action-setsid.json

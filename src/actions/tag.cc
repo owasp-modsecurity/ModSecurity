@@ -18,11 +18,14 @@
 #include <iostream>
 #include <string>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "modsecurity/actions/action.h"
 #include "modsecurity/transaction.h"
 #include "modsecurity/rule.h"
 #include "modsecurity/rule_message.h"
+#include "modsecurity/rules_set.h"
 
 #ifdef MSC_DOCUMENTATION
 /**
@@ -58,10 +61,13 @@ std::string Tag::getName(Transaction *transaction) {
 
 
 bool Tag::evaluate(RuleWithActions *rule, Transaction *transaction, RuleMessage &ruleMessage) {
-    std::string tag = getName(transaction);
+    std::vector<RuleMessage::Span> spans;
+    std::string tag = m_string->evaluate(transaction, nullptr,
+        transaction->m_rules->m_sanitizeActionsUsed ? &spans : nullptr);
     ms_dbg_a(transaction, 9, "Rule tag: " + tag);
 
     ruleMessage.m_tags.push_back(tag);
+    ruleMessage.m_tagSpans.push_back(std::move(spans));
 
     return true;
 }
