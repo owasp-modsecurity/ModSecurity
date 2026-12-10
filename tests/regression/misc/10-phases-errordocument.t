@@ -639,6 +639,53 @@
 	),
 },
 
+# ProxyPass ... nocanon sets the same note during translate_name; a proxy:
+# target without [nocanon] is still canonicalized
+{
+	type => "misc",
+	comment => "local ErrorDocument 403 from access control, ProxyPass nocanon does not make proxy: skip canonicalization",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 403 /test2.txt
+		ProxyPass /denied http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt nocanon
+		<Location /denied>
+			Require all denied
+		</Location>
+		SecRule REQUEST_URI_RAW "\@streq /test%2Etxt" "phase:1,pass,log,id:500450,msg:'raw path at the backend'"
+		SecRule REQUEST_URI_RAW "\@streq /test%252Etxt" "phase:1,pass,log,id:500454,msg:'canonical path at the backend'"
+		SecRule ARGS:a "\@streq attack" "phase:2,proxy:'http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test%2Etxt',id:500451"
+	),
+	match_log => {
+		error => [ qr/Access denied using proxy to \(phase 2\).*canonical path at the backend/s, 1 ],
+		-error => [ qr/raw path at the backend/, 1 ],
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/denied/x?a=attack",
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 403 from access control, proxy:[nocanon] still reaches mod_proxy (control)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 403 /test2.txt
+		ProxyPass /denied http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt nocanon
+		<Location /denied>
+			Require all denied
+		</Location>
+		SecRule REQUEST_URI_RAW "\@streq /test%2Etxt" "phase:1,pass,log,id:500452,msg:'raw path at the backend'"
+		SecRule ARGS:a "\@streq attack" "phase:2,proxy:'[nocanon]http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test%2Etxt',id:500453"
+	),
+	match_log => {
+		error => [ qr/Access denied using proxy to \(phase 2\).*raw path at the backend/s, 1 ],
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/denied/x?a=attack",
+	),
+},
+
 # The client's request did not go through mod_unique_id; it gets the id
 # of the redirect
 {

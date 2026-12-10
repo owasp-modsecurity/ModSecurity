@@ -249,13 +249,14 @@ int perform_interception(modsec_rec *msr) {
                      * it, the rules ran against the first request
                      * (hook_request_early() and hook_request_late()), and
                      * proxy:[nocanon] left its note there. mod_proxy reads
-                     * the request served here.
+                     * the request served here. Decide from the action and
+                     * not from the note on the first request: ProxyPass
+                     * ... nocanon sets the same note during translate_name.
                      */
-                    request_rec *rf = msr->r;
-                    while (rf->prev != NULL) {
-                        rf = rf->prev;
-                    }
-                    if ((rf != msr->r)&&(apr_table_get(rf->notes, "proxy-nocanon") != NULL)) {
+                    if ((actionset->intercept_action_rec != NULL)
+                        && (actionset->intercept_action_rec->param != NULL)
+                        && (strncmp(actionset->intercept_action_rec->param, "[nocanon]", 9) == 0))
+                    {
                         apr_table_setn(msr->r->notes, "proxy-nocanon", "1");
                     }
                     msr->r->filename = apr_psprintf(msr->mp, "proxy:%s", actionset->intercept_uri);
