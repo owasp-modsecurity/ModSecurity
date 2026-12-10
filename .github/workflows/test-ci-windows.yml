@@ -153,8 +153,8 @@ jobs:
     - name: Generate MSI files
       shell: pwsh
       run: |
-        heat dir "iis\release\amd64" -cg ModSec64Components -dr inetsrv64 -gg -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease64 -out "iis\ModSec64.wxs"
-        heat dir "iis\release\x86" -cg ModSec32Components -dr inetsrv32 -gg -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease32 -out "iis\ModSec32.wxs"
+        heat dir "iis\release\amd64" -cg ModSec64Components -dr inetsrv64 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease64 -out "iis\ModSec64.wxs"
+        heat dir "iis\release\x86" -cg ModSec32Components -dr inetsrv32 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease32 -out "iis\ModSec32.wxs"
         candle.exe -ext WixUtilExtension -ext WixUIExtension "iis\installer.wxs" "iis\ModSec64.wxs" -arch x64 -dModSecurityIISRelease64="iis\release\amd64\" -dModSecurityIISRelease32="iis\release\x86\" -out iis\
         candle.exe -ext WixUtilExtension -ext WixUIExtension "iis\ModSec32.wxs" -arch x86 -dModSecurityIISRelease32="iis\release\x86\" -out iis\
         light.exe -ext WixUtilExtension -ext WixUIExtension "iis\installer.wixobj" "iis\ModSec32.wixobj" "iis\ModSec64.wixobj" -out "iis\modsecurityiis.msi"

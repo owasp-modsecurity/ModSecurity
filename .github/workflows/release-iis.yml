@@ -70,9 +70,9 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      # libhttpd.dll and the APR DLLs of this Apache go into the MSI; the
-      # chocolatey package of a given version contains the Apache Lounge zip
-      # and its checksum
+      # headers and libhttpd.dll of this Apache (apr and apr-util come from
+      # vcpkg); the chocolatey package of a given version contains the Apache
+      # Lounge zip and its checksum
       - name: Install Apache
         shell: pwsh
         run: |
@@ -259,12 +259,27 @@ jobs:
           "$hash  $env:MSI_NAME" | Out-File "dist\$env:MSI_NAME.sha256" -Encoding ascii -NoNewline
           Get-ChildItem dist | Format-Table Name, Length
 
+          # for the tests only, not published: the same package with another
+          # ProductCode (candle generates a new one for Product Id="*"), to test
+          # an upgrade from this version
+          New-Item -ItemType Directory iis\next, next -Force | Out-Null
+          Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\installer.wxs -arch x64 `
+            -dModSecurityIISRelease64=iis\release\amd64\ -dModSecurityIISRelease32=iis\release\x86\ -dVCRedistMsmDir="$env:VCREDIST_MSM_DIR" -out iis\next\
+          Invoke-Checked light -nologo -ext WixUtilExtension -ext WixUIExtension iis\next\installer.wixobj iis\ModSec32.wixobj iis\ModSec64.wixobj `
+            -out next\ModSecurityIIS-next.msi
+
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: iis-msi
           path: |
             dist/*.msi
             dist/*.msi.sha256
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: iis-msi-next
+          path: next/*.msi
           if-no-files-found: error
 
   test:
@@ -274,11 +289,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # fresh:          install, check both pools, uninstall
-        # upgrade:        install 2.9.7, edit its configuration, fail an upgrade
-        #                 on purpose (rollback), then upgrade to the new MSI
+        # fresh:          install, check both pools, uninstall; then the 32-bit
+        #                 feature only
+        # upgrade:        install 2.9.7, edit its configuration, point configFile
+        #                 to another file, fail an upgrade on purpose (rollback),
+        #                 then upgrade to the new MSI
         # upgrade-custom: 2.9.7 in another folder: the upgrade must refuse to
-        #                 run without INSTALLFOLDER, and keep the configuration with it
+        #                 run without INSTALLFOLDER, and keep the configuration with
+        #                 it; then an upgrade from this version (enabled="false"),
+        #                 which must find the folder by itself
         scenario: [fresh, upgrade, upgrade-custom]
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -290,6 +309,11 @@ jobs:
         with:
           name: iis-msi
           path: msi
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: iis-msi-next
+          path: msi-next
 
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
@@ -339,27 +363,39 @@ jobs:
             try { (Invoke-WebRequest $url -UseBasicParsing -SkipHttpErrorCheck -TimeoutSec 60).StatusCode } catch { "error: $($_.Exception.Message)" }
           }
 
-          function Test-Pools([string] $label) {
+          # $rule: expected status of a request matching the test rule, per port;
+          # -custom: also the rule that is only in the custom configFile
+          function Test-Pools([string] $label, [hashtable] $rule = @{ 80 = 403; 8081 = 403 }, [switch] $custom) {
             iisreset /restart | Out-Null
             # site "Default Web Site" (port 80) runs 64-bit, "ModSec32" (port 8081) 32-bit
             foreach ($port in 80, 8081) {
               $ok = Get-Status "http://localhost:$port/?msitest=ok"
               $blocked = Get-Status "http://localhost:$port/?msitest=block"
-              Write-Host "$label, port ${port}: normal $ok, rule match $blocked"
+              $line = "$label, port ${port}: normal $ok, rule match $blocked"
+              if ($custom) {
+                $c = Get-Status "http://localhost:$port/?msitest=custom"
+                $line += ", custom configFile rule $c"
+                if ($c -ne $rule[$port]) { Fail "$label, port ${port}: request matching the rule of the custom configFile returned $c, expected $($rule[$port])" }
+              }
+              Write-Host $line
               if ($ok -ne 200) { Fail "$label, port ${port}: normal request returned $ok" }
-              if ($blocked -ne 403) { Fail "$label, port ${port}: request matching the test rule returned $blocked, expected 403" }
+              if ($blocked -ne $rule[$port]) { Fail "$label, port ${port}: request matching the test rule returned $blocked, expected $($rule[$port])" }
             }
           }
 
-          function Test-Modules([string] $confDir, [string] $label) {
+          # $bitness: the modules that must be registered (the others must not be)
+          function Test-Modules([string] $configFile, [string] $label, [string[]] $bitness = @('64', '32'), [string] $enabled = 'true') {
             $modules = & $appcmd list modules | Out-String
-            foreach ($m in 'ModSecurity IIS (64bits)', 'ModSecurity IIS (32bits)') {
-              if ($modules -notmatch [regex]::Escape($m)) { Fail "${label}: module '$m' is not registered" }
+            foreach ($b in '64', '32') {
+              $m = "ModSecurity IIS (${b}bits)"
+              $registered = $modules -match [regex]::Escape($m)
+              if ($b -in $bitness -and -not $registered) { Fail "${label}: module '$m' is not registered" }
+              if ($b -notin $bitness -and $registered) { Fail "${label}: module '$m' is registered, but its feature is not installed" }
             }
             $section = & $appcmd list config -section:system.webServer/ModSecurity | Out-String
             Write-Host "${label}: $($section.Trim())"
-            if ($section -notmatch 'enabled="true"') { Fail "${label}: system.webServer/ModSecurity is not enabled" }
-            if ($section -notmatch [regex]::Escape("configFile=`"$confDir\modsecurity_iis.conf`"")) { Fail "${label}: configFile is not $confDir\modsecurity_iis.conf" }
+            if ($section -notmatch "enabled=`"$enabled`"") { Fail "${label}: system.webServer/ModSecurity enabled is not $enabled" }
+            if ($section -notmatch [regex]::Escape("configFile=`"$configFile`"")) { Fail "${label}: configFile is not $configFile" }
           }
 
           function Test-EventLog([datetime] $since, [string] $label) {
@@ -382,7 +418,7 @@ jobs:
                   Fail "${label}: $installed is not the $arch build of this run"
                 }
               }
-              foreach ($old in 'pcre.dll', 'lua5.1.dll', 'zlib1.dll', 'mlogc.exe') {
+              foreach ($old in 'pcre.dll', 'lua5.1.dll', 'zlib1.dll', 'mlogc.exe', 'libapriconv-1.dll') {
                 if (Test-Path (Join-Path $inetsrv[$arch] $old)) { Fail "${label}: $($inetsrv[$arch])\$old of 2.9.7 was not removed" }
               }
             }
@@ -397,6 +433,7 @@ jobs:
           function Test-ConfigKept([string] $confDir, [string] $label) {
             if (-not (Get-Content "$confDir\modsecurity_iis.conf" -Raw).Contains($testRule)) { Fail "${label}: the edited modsecurity_iis.conf was not kept" }
             if (-not (Get-Content "$confDir\modsecurity.conf" -Raw).Contains($marker)) { Fail "${label}: the edited modsecurity.conf was not kept" }
+            if (Test-Path "$confDir\upgrade-iis-section.xml") { Fail "${label}: the saved IIS section was not deleted" }
           }
 
           # a second site in a 32-bit application pool
@@ -411,6 +448,8 @@ jobs:
             $confDir = "$env:SystemDrive\Custom ModSecurity"
             $folderArg = @("INSTALLFOLDER=`"$confDir`"")
           }
+          $configFile = "$confDir\modsecurity_iis.conf"
+          $customArg = @{}
 
           if ($scenario -like 'upgrade*') {
             Invoke-WebRequest $env:OLD_MSI_URL -OutFile old.msi
@@ -418,9 +457,18 @@ jobs:
             Invoke-Msi (@('/i', 'old.msi') + $folderArg) old-install.log | Out-Null
             Test-Product '2.9.7' '2.9.7'
             Edit-Config $confDir
+            if ($scenario -eq 'upgrade') {
+              # configFile outside the install folder: the upgrade must keep it
+              $configFile = "$env:SystemDrive\waf\main.conf"
+              New-Item -ItemType Directory (Split-Path $configFile) -Force | Out-Null
+              Set-Content $configFile "SecRuleEngine On`r`n$testRule`r`nSecRule ARGS:msitest `"@streq custom`" `"id:1000002,phase:1,deny,status:403,log`"`r`n"
+              & $appcmd set config -section:system.webServer/ModSecurity "/configFile:$configFile" | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw 'could not set configFile' }
+              $customArg = @{ custom = $true }
+            }
             # 2.9.7 must enforce the rule, with its module loaded in both worker
             # processes, as on a live server; otherwise the upgrade test proves little
-            Test-Pools '2.9.7'
+            Test-Pools '2.9.7' @customArg
             if ($failures.Count) { throw '2.9.7 does not work, the upgrade cannot be tested' }
             $oldDll = (Get-FileHash "$($inetsrv.x64)\ModSecurityIIS.dll").Hash
 
@@ -432,8 +480,8 @@ jobs:
               Test-Product '2.9.7' 'after rollback'
               if ((Get-FileHash "$($inetsrv.x64)\ModSecurityIIS.dll").Hash -ne $oldDll) { Fail 'after rollback: ModSecurityIIS.dll is not the 2.9.7 one' }
               Test-ConfigKept $confDir 'after rollback'
-              Test-Modules $confDir 'after rollback'
-              Test-Pools 'after rollback'
+              Test-Modules $configFile 'after rollback'
+              Test-Pools 'after rollback' @customArg
             } else {
               # without INSTALLFOLDER the configuration is not found: refuse, change nothing
               Invoke-Msi '/i', "`"$msi`"" refused.log -expected 1603 | Out-Null
@@ -450,9 +498,25 @@ jobs:
           Test-Product $env:VERSION 'after install'
           if ($scenario -like 'upgrade*') { Test-ConfigKept $confDir 'after upgrade' } else { Edit-Config $confDir }
           Test-ModuleFiles 'after install'
-          Test-Modules $confDir 'after install'
-          Test-Pools 'after install'
+          Test-Modules $configFile 'after install'
+          Test-Pools 'after install' @customArg
           Test-EventLog $start 'after install'
+
+          if ($scenario -eq 'upgrade-custom') {
+            # upgrade from this version: it recorded its folder, so no INSTALLFOLDER
+            # is needed; enabled="false" must be kept
+            & $appcmd set config -section:system.webServer/ModSecurity /enabled:false | Out-Null
+            $before = (Get-Products)[0].PSChildName
+            $nextMsi = (Get-ChildItem msi-next\*.msi).FullName
+            if ((Invoke-Msi '/i', "`"$nextMsi`"" next.log) -eq 3010) { Fail 'upgrade from this version: msiexec requested a reboot' }
+            if (Test-Path "$env:ProgramFiles\ModSecurity IIS") { Fail 'upgrade from this version: the default folder was created' }
+            Test-Product $env:VERSION 'after upgrade from this version'
+            if ((Get-Products)[0].PSChildName -eq $before) { Fail 'upgrade from this version: same product code, this was not an upgrade' }
+            Test-ConfigKept $confDir 'after upgrade from this version'
+            Test-ModuleFiles 'after upgrade from this version'
+            Test-Modules $configFile 'after upgrade from this version' -enabled 'false'
+            Test-Pools 'after upgrade from this version' -rule @{ 80 = 200; 8081 = 200 }
+          }
 
           # uninstall: the modules and the files must go, IIS must keep working
           iisreset /stop | Out-Null
@@ -464,10 +528,26 @@ jobs:
             $left = Get-ChildItem "module\$arch" -Filter *.dll | Where-Object { Test-Path (Join-Path $inetsrv[$arch] $_.Name) }
             if ($left) { Fail "uninstall: still in $($inetsrv[$arch]): $($left.Name -join ', ')" }
           }
+          # the recorded folder is also used by the uninstall
+          if ($scenario -eq 'upgrade-custom' -and (Test-Path "$confDir\modsecurity_iis.conf")) { Fail "uninstall: $confDir\modsecurity_iis.conf was not removed" }
           iisreset /start | Out-Null
           foreach ($port in 80, 8081) {
             $s = Get-Status "http://localhost:$port/"
             if ($s -ne 200) { Fail "uninstall: port $port returned $s" }
+          }
+
+          if ($scenario -eq 'fresh') {
+            # only the 32-bit feature: the 64-bit module must not be registered, and
+            # the 64-bit pool must keep working without it (not 503)
+            Invoke-Msi '/i', "`"$msi`"", 'ADDLOCAL=DefaultFeature,VCRedist,ModSec32' install32.log | Out-Null
+            Edit-Config $confDir
+            if (Test-Path "$($inetsrv.x64)\ModSecurityIIS.dll") { Fail '32-bit feature only: the 64-bit module was installed' }
+            Test-Modules $configFile '32-bit feature only' -bitness '32'
+            Test-Pools '32-bit feature only' -rule @{ 80 = 200; 8081 = 403 }
+            iisreset /stop | Out-Null
+            Invoke-Msi '/x', (Get-Products)[0].PSChildName uninstall32.log | Out-Null
+            iisreset /start | Out-Null
+            if ((& $appcmd list modules | Out-String) -match 'ModSecurity') { Fail '32-bit feature only, uninstall: ModSecurity module is still registered' }
           }
 
           if ($failures.Count) { Write-Host "$($failures.Count) check(s) failed"; exit 1 }

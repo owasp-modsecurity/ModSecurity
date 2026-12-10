@@ -22,18 +22,16 @@
                file that was modified after it was installed: edited configuration files are kept,
                unedited ones are updated. No copy of the configuration is made anywhere.
              - The old version's uninstall unregisters the modules and clears the IIS section; the
-               cleanup and the registration of this package run after it.
+               cleanup and the registration of this package run after it. The server-level IIS
+               section (enabled, configFile) is saved before and restored after it (SaveConf,
+               RestoreConf), so that a configFile outside the install folder or enabled="false"
+               is kept.
              - IIS is stopped while the files are replaced (StopIIS/StartIIS).
              - If the upgrade fails, MSI restores the installed version's files, and the Rollback*
-               actions below register its modules again.
+               actions below register its modules and restore the IIS section again.
              AllowSameVersionUpgrades: rebuilds of the same version (e.g. test builds) replace each
              other instead of being installed side by side. -->
         <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
-        <!-- Replace versioned files of the same version too (default "o": only older ones): 2.9.7
-             ships libapriconv-1.dll and libaprutil-1.dll with the same version numbers as this
-             build, but built against other libraries. Unversioned files (the configuration) are
-             not affected by this. -->
-        <Property Id="REINSTALLMODE" Value="emus" />
         <?define ProductName = "ModSecurity IIS" ?>
         <?if $(sys.BUILDARCH) = x64 ?>
         <?define Win64 = "yes" ?>
@@ -53,6 +51,14 @@
             <RegistrySearch Id="ConfigureIISRegistrySearch" Type="raw" Root="HKLM" Key="SOFTWARE\ModSecurity\ModSecurity" Name="ModSecurityConfigureIIS" Win64="no" />
         </Property>
         <?endif?>
+        <!-- The install folder of the installed version, from 2.9.15 on (ModSecCommon writes it).
+             Used for INSTALLFOLDER, unless it is given on the command line: an upgrade keeps the
+             folder without INSTALLFOLDER on the command line, and the uninstall finds it (its
+             appcmd actions run in TARGETDIR, see below). -->
+        <Property Id="PREVIOUSINSTALLFOLDER">
+            <RegistrySearch Id="PreviousInstallFolderSearch" Type="raw" Root="HKLM" Key="SOFTWARE\ModSecurity\ModSecurity" Name="InstallFolder" Win64="$(var.Win64)" />
+        </Property>
+        <SetProperty Id="INSTALLFOLDER" Action="SetInstallFolderPrevious" Value="[PREVIOUSINSTALLFOLDER]" After="AppSearch" Sequence="both">PREVIOUSINSTALLFOLDER AND NOT INSTALLFOLDER</SetProperty>
         <!-- Detect the major version of IIS -->
         <Property Id="IIS">
             <RegistrySearch Id="IISInstalledVersion" Root="HKLM" Key="SOFTWARE\Microsoft\InetStp" Type="raw" Name="MajorVersion" />
@@ -132,7 +138,8 @@
              package installs to (the default folder, or INSTALLFOLDER given on the command line).
              If it is not there, the installed version uses another folder, and the upgrade would
              switch IIS to this package's default configuration (SecRuleEngine DetectionOnly):
-             refuse instead. -->
+             refuse instead. Versions from 2.9.15 on record their folder (PREVIOUSINSTALLFOLDER),
+             and an upgrade from them uses it. -->
         <SetProperty Id="UPGRADECONFDIR" Action="SetUpgradeConfDirGiven" Value="[INSTALLFOLDER]" Before="AppSearch" Sequence="both">INSTALLFOLDER</SetProperty>
         <SetProperty Id="UPGRADECONFDIR" Action="SetUpgradeConfDirDefault" Value="[$(var.PlatformProgramFilesFolder)]ModSecurity IIS\" Before="AppSearch" Sequence="both">NOT INSTALLFOLDER</SetProperty>
         <Property Id="UPGRADECONFFOUND">
@@ -140,7 +147,7 @@
                 <FileSearch Id="UpgradeConfFile" Name="modsecurity_iis.conf" />
             </DirectorySearch>
         </Property>
-        <Condition Message="[ProductName] is installed, but its configuration file modsecurity_iis.conf is not in [UPGRADECONFDIR]. If it is installed in another folder, run the upgrade with that folder, for example: msiexec /i ModSecurityIIS.msi INSTALLFOLDER=&quot;D:\ModSecurity IIS\&quot;"><![CDATA[Installed OR NOT WIX_UPGRADE_DETECTED OR UPGRADECONFFOUND]]></Condition>
+        <Condition Message="[ProductName] is installed, but its configuration file modsecurity_iis.conf is not in [UPGRADECONFDIR]. If it is installed in another folder, run the upgrade with that folder, for example: msiexec /i ModSecurityIIS.msi INSTALLFOLDER=&quot;D:\ModSecurity IIS\&quot;"><![CDATA[Installed OR NOT WIX_UPGRADE_DETECTED OR UPGRADECONFFOUND OR (PREVIOUSINSTALLFOLDER AND INSTALLFOLDER ~= PREVIOUSINSTALLFOLDER)]]></Condition>
         <Condition Message="64-bit operating system was detected, please use the 64-bit installer.">
         <!--    - Defines 64/32-bit ModSecurity IIS module and its dependent DLL file components and IIS configuration Schema directory through conditional compilation. -->
         <?if $(var.Win64) = "yes" ?>
@@ -213,6 +220,7 @@
                 <util:XmlConfig Id="removeAppHostEntry2" File="$(var.ConfigFile)" Action="delete" ElementPath="/configuration/system.webServer" Node="element" VerifyPath="/configuration/system.webServer/ModSecurity" Name="section" On="uninstall" Sequence="2" />
                 <RegistryKey Root="HKLM" Key="SOFTWARE\ModSecurity\ModSecurity" Action="createAndRemoveOnUninstall">
                     <RegistryValue Type="string" Name="ModSecurityConfigureIIS" Value="[IIS_SETUP]" KeyPath="yes" />
+                    <RegistryValue Type="string" Name="InstallFolder" Value="[INSTALLFOLDER]" />
                 </RegistryKey>
             </Component>
         </DirectoryRef>
@@ -222,7 +230,8 @@
                  does not delete the module files at the same paths (see MajorUpgrade). MSI only
                  shares them if the key path is the same as in 2.9.7: libapr-1.dll, which heat
                  therefore leaves out (heat-keyfiles.xslt). The files of 2.9.7 that this version
-                 does not ship any more are removed here. -->
+                 does not ship any more are removed here (libapriconv-1.dll: the apr-util of vcpkg
+                 does not need it). -->
             <Component Id="ModSec64" DiskId="1" Guid="514A81F0-2413-42EF-B19F-E2613125ECE0" Win64="yes" Location="local">
                 <File Id="_64_LIBAPR_1" Name="libapr-1.dll" Source="$(var.ModSecurityIISRelease64)libapr-1.dll" KeyPath="yes" />
                 <util:EventSource Name="ModSecurity" Log="Application" EventMessageFile="[inetsrv64]ModSecurityIIS.dll" />
@@ -230,6 +239,7 @@
                 <RemoveFile Id="Old64Lua" Name="lua5.1.dll" On="install" />
                 <RemoveFile Id="Old64Zlib" Name="zlib1.dll" On="install" />
                 <RemoveFile Id="Old64Mlogc" Name="mlogc.exe" On="install" />
+                <RemoveFile Id="Old64Apriconv" Name="libapriconv-1.dll" On="install" />
             </Component>
         </DirectoryRef>
         <DirectoryRef Id="inetsrv32">
@@ -240,6 +250,7 @@
                 <RemoveFile Id="Old32Lua" Name="lua5.1.dll" On="install" />
                 <RemoveFile Id="Old32Zlib" Name="zlib1.dll" On="install" />
                 <RemoveFile Id="Old32Mlogc" Name="mlogc.exe" On="install" />
+                <RemoveFile Id="Old32Apriconv" Name="libapriconv-1.dll" On="install" />
             </Component>
         </DirectoryRef>
         <DirectoryRef Id="SystemFolderConfigSchema32">
@@ -310,8 +321,9 @@
                 </Control>
                 <Control Id="Browse" Type="PushButton" X="294" Y="210" Width="66" Height="17" Text="!(loc.CustomizeDlgBrowse)">
                     <Publish Event="SelectionBrowse" Value="BrowseDlg">1</Publish>
-                    <Condition Action="hide">Installed</Condition>
-                    <Condition Action="disable">Installed</Condition>
+                    <!-- an upgrade keeps the folder of the installed version -->
+                    <Condition Action="hide">Installed OR WIX_UPGRADE_DETECTED</Condition>
+                    <Condition Action="disable">Installed OR WIX_UPGRADE_DETECTED</Condition>
                 </Control>
                 <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
                     <Publish Event="Reset" Value="0">1</Publish>
@@ -346,11 +358,11 @@
                 <Control Id="Location" Type="Text" X="90" Y="210" Width="200" Height="20" Text="!(loc.CustomizeDlgLocation)">
                     <Subscribe Event="SelectionPath" Attribute="Text" />
                     <Subscribe Event="SelectionPathOn" Attribute="Visible" />
-                    <Condition Action="hide">Installed</Condition>
+                    <Condition Action="hide">Installed OR WIX_UPGRADE_DETECTED</Condition>
                 </Control>
                 <Control Id="LocationLabel" Type="Text" X="25" Y="210" Width="65" Height="10" Text="!(loc.CustomizeDlgLocationLabel)">
                     <Subscribe Event="SelectionPathOn" Attribute="Visible" />
-                    <Condition Action="hide">Installed</Condition>
+                    <Condition Action="hide">Installed OR WIX_UPGRADE_DETECTED</Condition>
                 </Control>
             </Dialog>
             <Dialog Id="RegisterDlg" Width="370" Height="270" Title="!(loc.VerifyReadyDlg_Title)" TrackDiskSpace="yes">
@@ -428,19 +440,27 @@
                  unregisters its modules and clears the IIS section, and has no rollback actions for
                  that. If the upgrade fails, MSI restores the installed version's files, and these
                  register the modules and the section again. Scheduled at the start of the script,
-                 so that they run last during a rollback. -->
+                 so that they run last during a rollback. A module is only registered if its
+                 feature is installed (MigrateFeatures: the features of the installed version):
+                 a module whose DLL is not there makes every worker process of its bitness fail. -->
             <?if $(var.Win64) = "yes" ?>
-            <Custom Action="RollbackRegisterModule64" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="RollbackRegisterModule32" After="RollbackRegisterModule64"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackRegisterModule64" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec64=3]]></Custom>
+            <Custom Action="RollbackRegisterModule32" After="RollbackRegisterModule64"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
             <?else?>
-            <Custom Action="RollbackRegisterModule32" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackRegisterModule32" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
             <?endif?>
-            <Custom Action="RollbackRegisterConf" After="RollbackRegisterModule32"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <!-- Upgrade: the old version's uninstall and Cleanup1 clear the server-level IIS section
+                 (enabled, configFile). Save it before anything changes, restore it after the
+                 registration (RestoreConf), and also during a rollback (RollbackRestoreConf). The
+                 saved file is deleted when the installation is committed, or by the rollback. -->
+            <Custom Action="SaveConf" After="RollbackRegisterModule32"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackRestoreConf" After="SaveConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="CommitDeleteSavedConf" After="RollbackRestoreConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
             <!-- Upgrade: the installed version's modules are loaded in the worker processes, and
                  their DLLs cannot be replaced while IIS runs (they would only be replaced at the next
                  reboot, with IIS failing to load the mix until then). Stop IIS before the files are
                  replaced, start it again at the end, and also during a rollback. -->
-            <Custom Action="RollbackStartIIS" After="RollbackRegisterConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <Custom Action="RollbackStartIIS" After="CommitDeleteSavedConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <Custom Action="StopIIS" After="RollbackStartIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <!-- Upgrade: the uninstall of 2.9.7 runs its appcmd actions in the default install folder,
                  and fails (error 1721) if that folder does not exist, i.e. if it was installed to
@@ -455,17 +475,19 @@
             <Custom Action="Cleanup2" After="Cleanup3"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="Cleanup1" After="Cleanup2"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="RemoveDefaultFolder" After="Cleanup1"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
-            <Custom Action="RollbackInstallModule32" After="RemoveDefaultFolder"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="InstallModule32" After="RollbackInstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackInstallModule32" After="RemoveDefaultFolder"><![CDATA[NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
+            <Custom Action="InstallModule32" After="RollbackInstallModule32"><![CDATA[NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
             <?if $(var.Win64) = "yes" ?>
-            <Custom Action="RollbackInstallModule64" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="InstallModule64" After="RollbackInstallModule64"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="RollbackInstallConf" After="InstallModule64"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackInstallModule64" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP AND &ModSec64=3]]></Custom>
+            <Custom Action="InstallModule64" After="RollbackInstallModule64"><![CDATA[NOT Installed AND IIS_SETUP AND &ModSec64=3]]></Custom>
+            <Custom Action="RollbackInstallConf" After="InstallModule64"><![CDATA[NOT Installed AND IIS_SETUP AND NOT WIX_UPGRADE_DETECTED]]></Custom>
             <?else?>
-            <Custom Action="RollbackInstallConf" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RollbackInstallConf" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP AND NOT WIX_UPGRADE_DETECTED]]></Custom>
             <?endif?>
-            <Custom Action="InstallConf" After="RollbackInstallConf"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="StartIIS" After="InstallConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <!-- a new installation gets the default settings, an upgrade keeps the saved ones -->
+            <Custom Action="InstallConf" After="RollbackInstallConf"><![CDATA[NOT Installed AND IIS_SETUP AND NOT WIX_UPGRADE_DETECTED]]></Custom>
+            <Custom Action="RestoreConf" After="InstallConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="StartIIS" After="RestoreConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <?if $(var.Win64) = "yes" ?>
             <Custom Action="UninstallConf" Before="RemoveFiles"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <Custom Action="UninstallModule32" Before="UninstallConf"><![CDATA[Installed AND IIS_SETUP]]></Custom>
@@ -528,7 +550,17 @@
         <?define AppCmdDir = "[SystemFolder]" ?>
         <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
         <?endif?>
-        <CustomAction Id="RollbackRegisterConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
+        <!-- Upgrade: the server-level system.webServer/ModSecurity section, saved as appcmd XML in
+             the install folder (writable only by those who can change the configuration files
+             there anyway). Restoring clears the section first: "set config -in" only sets the
+             attributes that are in the file. The cmd.exe of the package's bitness, so that the
+             path of appcmd.exe is not redirected. -->
+        <?define SavedConf = "[INSTALLFOLDER]upgrade-iis-section.xml" ?>
+        <?define AppCmd = "$(var.AppCmdDir)inetsrv\appcmd.exe" ?>
+        <CustomAction Id="SaveConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c &quot;&quot;$(var.AppCmd)&quot; list config -section:system.webServer/ModSecurity -xml &gt; &quot;$(var.SavedConf)&quot;&quot;" />
+        <CustomAction Id="RestoreConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c &quot;&quot;$(var.AppCmd)&quot; clear config -section:system.webServer/ModSecurity &amp; &quot;$(var.AppCmd)&quot; set config -in &lt; &quot;$(var.SavedConf)&quot;&quot;" />
+        <CustomAction Id="RollbackRestoreConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c if exist &quot;$(var.SavedConf)&quot; (&quot;$(var.AppCmd)&quot; clear config -section:system.webServer/ModSecurity &amp; &quot;$(var.AppCmd)&quot; set config -in &lt; &quot;$(var.SavedConf)&quot; &amp; del &quot;$(var.SavedConf)&quot;)" />
+        <CustomAction Id="CommitDeleteSavedConf" Execute="commit" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c del &quot;$(var.SavedConf)&quot;" />
         <CustomAction Id="RollbackInstallModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
         <CustomAction Id="StopIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /stop" />
         <CustomAction Id="StartIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /start" />
