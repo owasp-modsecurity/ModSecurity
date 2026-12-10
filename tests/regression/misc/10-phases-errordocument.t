@@ -544,3 +544,145 @@
 		),
 	),
 },
+
+# The rules run with the configuration of the client's URI, not with that
+# of the error document's location
+{
+	type => "misc",
+	comment => "local ErrorDocument (request failed before phase 2, engine off at the error document)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 404 /test.txt
+		<Location /test.txt>
+			SecRuleEngine Off
+		</Location>
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500441"
+	),
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+	},
+	match_response => {
+		-content => qr/TEST/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/no%2Fsuch?a=attack",
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, refused request, engine off at the error document (phase 2)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 400 /test.txt
+		<Location /test.txt>
+			SecRuleEngine Off
+		</Location>
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500442"
+	),
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+	},
+	match_response => {
+		-content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			GET /?a=attack HTTP/1.1
+			Connection: close
+
+		),
+	),
+},
+
+# Actions that write to the request reach the request being served
+{
+	type => "misc",
+	comment => "local ErrorDocument (request failed before phase 2, proxy:[nocanon] reaches mod_proxy)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 404 /test2.txt
+		SecRule REQUEST_URI_RAW "\@streq /test%2Etxt" "phase:1,pass,log,id:500443,msg:'raw path at the backend'"
+		SecRule ARGS:a "\@streq attack" "phase:2,proxy:'[nocanon]http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test%2Etxt',id:500444"
+	),
+	match_log => {
+		error => [ qr/Access denied using proxy to \(phase 2\).*raw path at the backend/s, 1 ],
+	},
+	match_response => {
+		content => qr/^TEST$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/no%2Fsuch?a=attack",
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument (request failed before phase 2, setenv reaches the request being served)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		ErrorDocument 404 /test.txt
+		SecRule ARGS:a "\@streq x" "phase:2,pass,nolog,id:500445,setenv:msc_t=set"
+		SecRule ENV:msc_t "\@streq set" "phase:2,pass,log,id:500446,msg:'env seen by the rules'"
+		SecRule ENV:msc_t "\@streq set" "phase:5,pass,log,id:500447,msg:'env on the request served'"
+	),
+	match_log => {
+		error => [ qr/env seen by the rules.*env on the request served/s, 1 ],
+	},
+	match_response => {
+		content => qr/^TEST$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/no%2Fsuch?a=x",
+	),
+},
+
+# The client's request did not go through mod_unique_id; it gets the id
+# of the redirect
+{
+	type => "misc",
+	comment => "local ErrorDocument 400, refused request, UNIQUE_ID in rules and in the error log",
+	conf => qq(
+		SecRuleEngine On
+		ErrorDocument 400 /test.txt
+		SecRule UNIQUE_ID "\@rx ^.+\$" "phase:1,pass,log,id:500448,msg:'unique id set'"
+	),
+	match_log => {
+		error => [ qr/unique id set.*\[unique_id "[^"]+"\]/, 1 ],
+	},
+	match_response => {
+		content => qr/TEST/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			GET /?a=1 HTTP/1.1
+			Connection: close
+
+		),
+	),
+},
+{
+	type => "misc",
+	comment => "local ErrorDocument 403 from access control, rules run with the configuration of the client's location",
+	conf => qq(
+		SecRuleEngine Off
+		SecRequestBodyAccess On
+		ErrorDocument 403 /test.txt
+		<Location /denied>
+			SecRuleEngine On
+			Require all denied
+		</Location>
+		SecRule ARGS:a "\@streq attack" "phase:2,deny,status:403,log,id:500449"
+	),
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 2\)/, 1 ],
+	},
+	match_response => {
+		-content => qr/TEST/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/denied/x?a=attack",
+	),
+},

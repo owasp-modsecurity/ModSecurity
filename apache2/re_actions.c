@@ -1588,6 +1588,21 @@ static apr_status_t msre_action_setenv_execute(modsec_rec *msr, apr_pool_t *mptm
     char *env_name = NULL, *env_value = NULL;
     char *s = NULL;
     msc_string *env = NULL;
+    request_rec *served = NULL;
+
+    /* In phases 1 and 2 of a request httpd failed before ModSecurity saw
+     * it, msr->r is the request the client sent and the request being
+     * served is its internal redirect (hook_request_late()). The variable
+     * goes to both: rules read ENV from msr->r, the handler of the error
+     * document and phase 5 from the request being served.
+     */
+    assert(msr->r != NULL);
+    served = msr->r;
+    if (msr->phase <= PHASE_REQUEST_BODY) {
+        while (served->next != NULL) {
+            served = served->next;
+        }
+    }
 
     /* Extract the name and the value. */
     /* IMP1 We have a function for this now, parse_name_eq_value? */
@@ -1620,8 +1635,10 @@ static apr_status_t msre_action_setenv_execute(modsec_rec *msr, apr_pool_t *mptm
     /* Execute the requested action. */
     if (env_name != NULL && env_name[0] == '!') {
         /* Delete */
-        assert(msr->r != NULL);
         apr_table_unset(msr->r->subprocess_env, env_name + 1);
+        if (served != msr->r) {
+            apr_table_unset(served->subprocess_env, env_name + 1);
+        }
 
         if (msr->txcfg->debuglog_level >= 9) {
             msr_log(msr, 9, "Unset env variable \"%s\".", env_name);
@@ -1645,6 +1662,9 @@ static apr_status_t msre_action_setenv_execute(modsec_rec *msr, apr_pool_t *mptm
         val_value = log_escape_nul(msr->mp, (const unsigned char *)val->value, val->value_len);
 
         apr_table_set(msr->r->subprocess_env, env_name, val_value);
+        if (served != msr->r) {
+            apr_table_set(served->subprocess_env, env_name, val_value);
+        }
 
         if (msr->txcfg->debuglog_level >= 9) {
             msr_log(msr, 9, "Set env variable \"%s\" to: %s",

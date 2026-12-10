@@ -245,6 +245,19 @@ int perform_interception(modsec_rec *msr) {
                         phase_text,
                         log_escape_nq(msr->mp, actionset->intercept_uri));
                 } else {
+                    /* For a request httpd failed before ModSecurity saw
+                     * it, the rules ran against the first request
+                     * (hook_request_early() and hook_request_late()), and
+                     * proxy:[nocanon] left its note there. mod_proxy reads
+                     * the request served here.
+                     */
+                    request_rec *rf = msr->r;
+                    while (rf->prev != NULL) {
+                        rf = rf->prev;
+                    }
+                    if ((rf != msr->r)&&(apr_table_get(rf->notes, "proxy-nocanon") != NULL)) {
+                        apr_table_setn(msr->r->notes, "proxy-nocanon", "1");
+                    }
                     msr->r->filename = apr_psprintf(msr->mp, "proxy:%s", actionset->intercept_uri);
                     msr->r->proxyreq = PROXYREQ_REVERSE;
                     msr->r->handler = "proxy-server";
@@ -934,6 +947,11 @@ static int hook_request_early(request_rec *r) {
          * not checked against the limits before the body is read.
          */
         apr_table_setn(origr->notes, NOTE_MSR_REFUSED, "1");
+        /* Only the redirect went through mod_unique_id. The rules and the
+         * error log lines run against origr, so give it the same id
+         * (get_env_var() looks at the notes first).
+         */
+        apr_table_setn(origr->notes, "UNIQUE_ID", msr->txid);
     }
 
 #ifdef REQUEST_EARLY
@@ -1032,8 +1050,15 @@ static int hook_request_late(request_rec *r) {
     msr->phase_request_body_complete = 1;
     msr->remote_user = r->user;
 
-    /* Get the second configuration context. */
-    msr->dcfg2 = (directory_config *)ap_get_module_config(r->per_dir_config,
+    /* Get the second configuration context. It belongs to the request
+     * the client sent: for a redirect to a local ErrorDocument (see
+     * above) that is the first request, not the location of the error
+     * document. If httpd failed the first request before its location
+     * walk (refused while read, invalid or %2F path), that is the server
+     * configuration; after it (access control), the configuration of
+     * the client's URI.
+     */
+    msr->dcfg2 = (directory_config *)ap_get_module_config(origr->per_dir_config,
             &security2_module);
 
     /* Create a transaction context. */
