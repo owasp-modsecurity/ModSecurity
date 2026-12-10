@@ -83,6 +83,16 @@ jobs:
 
     - uses: ammaraskar/msvc-problem-matcher@1ebcb382869bfdc2cc645e8a2a43b6d319ea1cc0
 
+    # iis/vcpkg.json pins the port versions (builtin-baseline); the runner's
+    # vcpkg checkout may be older than that commit
+    - name: Fetch the vcpkg baseline
+      shell: pwsh
+      run: |
+        $baseline = (Get-Content iis\vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+        git -C "$env:VCPKG_INSTALLATION_ROOT" cat-file -e "$baseline^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet origin $baseline }
+        exit $LASTEXITCODE
+
     - name: Configure CMake for IIS Module
       env:
         VCPKG_FEATURE_FLAGS: "binarycaching"
