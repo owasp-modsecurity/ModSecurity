@@ -475,63 +475,68 @@
             <Custom Action="UninstallModule32" After="UninstallConf"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <?endif?>
         </InstallExecuteSequence>
+        <!-- All appcmd actions run in TARGETDIR (the root of the system drive), not in INSTALLFOLDER:
+             on uninstall, MSI cannot tell where ModSecCommon was installed (its key path is a
+             registry value) and resolves INSTALLFOLDER to the default folder. If that folder does
+             not exist (installed to another folder), the actions cannot be started (error 1721),
+             and the modules would stay registered after their DLLs were removed. -->
         <!-- Cleanup: older versions left some settings behind. This is needed to remove -->
         <!--          that old stuff before install this brand new version of ModSecurity. -->
         <?if $(var.Win64) = "yes" ?>
-        <CustomAction Id="Cleanup1" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
-        <CustomAction Id="Cleanup2" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
-        <CustomAction Id="Cleanup3" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
-        <CustomAction Id="Cleanup4" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS&quot;" />
-        <CustomAction Id="Cleanup5" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurityIIS&quot;" />
+        <CustomAction Id="Cleanup1" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
+        <CustomAction Id="Cleanup2" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="Cleanup3" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
+        <CustomAction Id="Cleanup4" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS&quot;" />
+        <CustomAction Id="Cleanup5" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurityIIS&quot;" />
         <?else?>
-        <CustomAction Id="Cleanup1" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
-        <CustomAction Id="Cleanup2" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
-        <CustomAction Id="Cleanup3" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
-        <CustomAction Id="Cleanup4" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS&quot;" />
-        <CustomAction Id="Cleanup5" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurityIIS&quot;" />
+        <CustomAction Id="Cleanup1" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
+        <CustomAction Id="Cleanup2" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="Cleanup3" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
+        <CustomAction Id="Cleanup4" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS&quot;" />
+        <CustomAction Id="Cleanup5" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurityIIS&quot;" />
         <?endif?>
         <?if $(var.Win64) = "yes" ?>
-        <CustomAction Id="InstallModule64" Execute="deferred" Impersonate="no" Return="check" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (64bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness64&quot;" />
-        <CustomAction Id="InstallModule32" Execute="deferred" Impersonate="no" Return="check" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\SysWOW64\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness32&quot;" />
+        <CustomAction Id="InstallModule64" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (64bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness64&quot;" />
+        <CustomAction Id="InstallModule32" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\SysWOW64\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness32&quot;" />
         <?else?>
-        <CustomAction Id="InstallModule32" Execute="deferred" Impersonate="no" Return="check" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
+        <CustomAction Id="InstallModule32" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
         <?endif?>
         <?if $(var.Win64) = "yes" ?>
-        <CustomAction Id="UninstallModule32" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
-        <CustomAction Id="UninstallModule64" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
+        <CustomAction Id="UninstallModule32" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="UninstallModule64" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
         <?else?>
-        <CustomAction Id="UninstallModule32" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="UninstallModule32" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
         <?endif?>
         <?if $(var.Win64) = "yes" ?>
-        <CustomAction Id="InstallConf" Execute="deferred" Impersonate="no" Return="check" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
+        <CustomAction Id="InstallConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
         <?else?>
-        <CustomAction Id="InstallConf" Execute="deferred" Impersonate="no" Return="check" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
+        <CustomAction Id="InstallConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
         <?endif?>
         <?if $(var.Win64) = "yes" ?>
-        <CustomAction Id="UninstallConf" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
+        <CustomAction Id="UninstallConf" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
         <?else?>
-        <CustomAction Id="UninstallConf" Execute="deferred" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
+        <CustomAction Id="UninstallConf" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
         <?endif?>
         <!-- Rollback actions (see InstallExecuteSequence). Return="ignore": e.g. a module that is
              already registered must not stop the rollback. -->
         <?if $(var.Win64) = "yes" ?>
         <?define AppCmdDir = "[System64Folder]" ?>
-        <CustomAction Id="RollbackRegisterModule64" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (64bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness64&quot;" />
-        <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\SysWOW64\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness32&quot;" />
-        <CustomAction Id="RollbackInstallModule64" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
+        <CustomAction Id="RollbackRegisterModule64" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (64bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness64&quot;" />
+        <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\SysWOW64\inetsrv\ModSecurityIIS.dll&quot; /preCondition:&quot;bitness32&quot;" />
+        <CustomAction Id="RollbackInstallModule64" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
         <?else?>
         <?define AppCmdDir = "[SystemFolder]" ?>
-        <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
+        <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
         <?endif?>
-        <CustomAction Id="RollbackRegisterConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
-        <CustomAction Id="RollbackInstallModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="RollbackRegisterConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
+        <CustomAction Id="RollbackInstallModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
         <CustomAction Id="StopIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /stop" />
         <CustomAction Id="StartIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /start" />
         <CustomAction Id="RollbackStartIIS" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /start" />
         <CustomAction Id="CreateDefaultFolder" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c if not exist &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS\&quot; mkdir &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS&quot;" />
         <!-- rmdir only removes an empty folder -->
         <CustomAction Id="RemoveDefaultFolder" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c rmdir &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS&quot;" />
-        <CustomAction Id="RollbackInstallConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
+        <CustomAction Id="RollbackInstallConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
         <DirectoryRef Id="TARGETDIR">
             <?if $(var.Win64) = "yes" ?>
             <Merge Id="VCRedist120_64" SourceFile="wix\Microsoft_VC120_CRT_x64.msm" DiskId="1" Language="0" />
