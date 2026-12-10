@@ -271,7 +271,8 @@ void Multipart::validate_quotes(const char *data, char quote)  {
 }
 
 
-int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
+int Multipart::parse_content_disposition(const char *c_d_value, int offset,
+    bool *filename_param_space) {
     const char *p = NULL;
 
     /* accept only what we understand */
@@ -319,6 +320,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
 
         name = std::string(start, (p - start));
 
+        bool space_before_eq = (*p != '=');
         while ((*p == '\t') || (*p == ' ')) {
             p++;
         }
@@ -329,6 +331,11 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
 
         if (*p != '=') {
             return -13;
+        }
+
+        if (space_before_eq
+            && ((name == "filename") || (name == "filename*"))) {
+            *filename_param_space = true;
         }
 
         p++;
@@ -350,6 +357,18 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
                 p++;
             }
             if ((*p != '\'') || (p == start_of_charset)) {
+                /* A double quote where the charset should be (e.g. a quoted
+                 * filename*="UTF-8''...") is a quoting problem; a missing or
+                 * invalid charset alone (e.g. filename*=a.txt) is not.
+                 * A single quote is left out on purpose: in this position
+                 * it is the delimiter after an empty charset (e.g.
+                 * filename*=''a.txt), which is a syntax error, and a
+                 * single-quoted value (filename*='UTF-8''a.txt') cannot be
+                 * told apart from it here.
+                 */
+                if (*p == '"') {
+                    m_flag_invalid_quoting = 1;
+                }
                 return -16; // Must be at least one legit char before ' for start of language
             }
             m_mpp->m_filename_charset.assign(start_of_charset, (p - start_of_charset));
@@ -385,6 +404,10 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
                 } else if (isalnum(static_cast<unsigned char>(*p)) || strchr(attr_char_special, *p)) {
                     p++;
                 } else {
+                    /* a quote in the value, e.g. filename*=UTF-8''"a.txt" */
+                    if ((*p == '"') || (*p == '\'')) {
+                        m_flag_invalid_quoting = 1;
+                    }
                     return -19;
                 }
             }
@@ -402,13 +425,15 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
 
             p++;
             if (*p == '\0') {
-                return -7;
+                m_flag_invalid_quoting = 1;
+                return -7; /* nothing after the opening quote */
             }
 
             while (*p != '\0') {
                 if (*p == '\\') {
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
+                        m_flag_invalid_quoting = 1;
                         return -8;
                     }
                     /* only quote and \ can be escaped */
@@ -435,7 +460,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
                 p++; /* go over the quote at the end */
             } else {
                 m_flag_invalid_quoting = 1;
-                return -15; /* closing quote not found */
+                return -10; /* closing quote not found */
             }
 
         } else {
@@ -520,7 +545,14 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset) {
             } else {
                 if (*p != ';') {
                     p--;
-                    if (*p == '\'' || *p == '\"') {
+                    /* A quote is a quoting problem both before the bad
+                     * character (a quoted value followed by more data, e.g.
+                     * name="a"b) and as the bad character itself (a quote
+                     * after an unquoted value or after whitespace, e.g.
+                     * name=a"b" or name="a" 'b').
+                     */
+                    if (*p == '\'' || *p == '\"'
+                        || p[1] == '\'' || p[1] == '\"') {
                         ms_dbg_a(m_transaction, 9,
                             "Multipart: Invalid quoting detected: " \
                             + std::string(p) + " length " \
@@ -737,7 +769,7 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
 
         error->assign("Multipart: unknown part type: " \
             + std::to_string(m_mpp->m_type));
-        return false;
+        return -1;
     }
 
     /* store the reserved bytes to the multipart
@@ -753,7 +785,7 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
         m_reserve[0] = 0;
     }
 
-    return true;
+    return 1;
 }
 
 
@@ -769,7 +801,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 "Multipart: Nul byte in part headers.");
 
             error->assign("Multipart: Nul byte in part headers.");
-            return false;
+            return -1;
         }
     }
 
@@ -807,13 +839,15 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
             error->assign("Multipart: Part missing " \
                 "Content-Disposition header.");
-            return false;
+            return -1;
         }
         header_value = m_mpp->m_headers.at("Content-Disposition").second;
 
+        bool filename_param_space = false;
         try {
             rc = parse_content_disposition(header_value.c_str(),
-                m_mpp->m_headers.at("Content-Disposition").first);
+                m_mpp->m_headers.at("Content-Disposition").first,
+                &filename_param_space);
         } catch (...) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Unexpected error parsing Content-Disposition header.");
@@ -826,7 +860,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
             error->assign("Multipart: Invalid Content-Disposition header ("
                 + std::to_string(rc) + "): " + header_value);
-            return false;
+            return -1;
         }
 
         if (m_mpp->m_name.empty()) {
@@ -837,26 +871,27 @@ int Multipart::process_part_header(std::string *error, int offset) {
             error->assign("Multipart: Content-Disposition header missing " \
                 "name field.");
 
-            return false;
+            return -1;
+        }
+
+        /* Some parsers use crude methods to extract the name and filename
+         * values from the C-D header. We need to check for the case where they
+         * didn't understand C-D but we did: whitespace between "filename" or
+         * "filename*" and "=". Each parameter is checked on its own, so the
+         * presence of the other one (or of "filename=" somewhere else in the
+         * header, e.g. inside the name value) does not hide it.
+         */
+        if (filename_param_space) {
+            ms_dbg_a(m_transaction, 1,
+                "Multipart: Invalid Content-Disposition " \
+                "header (filename).");
+
+            error->assign("Multipart: Invalid Content-Disposition " \
+                "header (filename).");
+            return -1;
         }
 
         if (!m_mpp->m_filename.empty() || !m_mpp->m_filenameStar.empty()) {
-            /* Some parsers use crude methods to extract the name and filename
-             * values from the C-D header. We need to check for the case where they
-             * didn't understand C-D but we did.
-             *
-             * also we need to check if any of the filename or filename* is present
-             */
-            if (strstr(header_value.c_str(), "filename=") == NULL && strstr(header_value.c_str(), "filename*=") == NULL) {
-                ms_dbg_a(m_transaction, 1,
-                    "Multipart: Invalid Content-Disposition " \
-                    "header (filename).");
-
-                error->assign("Multipart: Invalid Content-Disposition " \
-                    "header (filename).");
-                return false;
-            }
-
             m_mpp->m_type = MULTIPART_FILE;
         } else {
             m_mpp->m_type = MULTIPART_FORMDATA;
@@ -889,7 +924,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
                 error->assign("Multipart: Invalid part header " \
                     "(folding error).");
-                return false;
+                return -1;
             }
 
             /* locate the beginning of data */
@@ -923,7 +958,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 ms_dbg_a(m_transaction, 1, "Multipart: Part header too long.");
 
                 error->assign("Multipart: Part header too long.");
-                return false;
+                return -1;
             }
 
             m_mpp->m_last_header_line = m_mpp->m_last_header_name + ": " + new_value;
@@ -952,7 +987,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
                 error->assign("Multipart: Invalid part header " \
                     "(colon missing): " + std::string(m_buf));
-                return false;
+                return -1;
             }
 
             /* extract header name */
@@ -964,7 +999,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
                 error->assign("Multipart: Invalid part header " \
                     "(header name missing).");
-                 return false;
+                 return -1;
             }
 
             /* check if multipart header contains any invalid characters */
@@ -974,7 +1009,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 ms_dbg_a(m_transaction, 1,
                     "Multipart: Invalid part header (contains invalid character).");
                 error->assign("Multipart: Invalid part header (contains invalid character).");
-                return false;
+                return -1;
             }
 
             /* extract the value value */
@@ -993,7 +1028,9 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 ms_dbg_a(m_transaction, 1,
                     "Multipart: Duplicate part header: " \
                     + header_name + ".");
-                return false;
+                error->assign("Multipart: Duplicate part header: " \
+                    + header_name + ".");
+                return -1;
             }
 
             m_mpp->m_last_header_name.assign(header_name);
@@ -1014,7 +1051,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
         }
     }
 
-    return true;
+    return 1;
 }
 
 
@@ -1259,13 +1296,25 @@ int Multipart::multipart_complete(std::string *error) {
             if (m_is_complete == 0) {
                 ms_dbg_a(m_transaction, 1,
                     "Multipart: Final boundary missing.");
-                error->assign("Multipart: Final boundary missing.");
+                /* keep the error of a processing step that failed; a
+                 * non-fatal message (e.g. the upload file limit) does not
+                 * replace this one
+                 */
+                if (m_flag_error == 0 || error->empty()) {
+                    error->assign("Multipart: Final boundary missing.");
+                }
                 return false;
             }
         } else {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: No boundaries found in payload.");
-            error->assign("Multipart: No boundaries found in payload.");
+            /* keep the error of a processing step that failed; a
+             * non-fatal message (e.g. the upload file limit) does not
+             * replace this one
+             */
+            if (m_flag_error == 0 || error->empty()) {
+                error->assign("Multipart: No boundaries found in payload.");
+            }
             return false;
         }
     }
@@ -1774,6 +1823,7 @@ bool Multipart::process(const std::string& data, std::string *error,
                              * MULTIPART_BUF_SIZE bytes
                              */
                             m_flag_error = 1;
+                            m_flag_invalid_part = 1;
                             ms_dbg_a(m_transaction, 4,
                                 "Multipart: Part header line over " \
                                 + std::to_string(MULTIPART_BUF_SIZE) \
@@ -1786,6 +1836,7 @@ bool Multipart::process(const std::string& data, std::string *error,
 
                         if (process_part_header(error, offset + z) < 0) {
                             m_flag_error = 1;
+                            m_flag_invalid_part = 1;
                             return false;
                         }
 
