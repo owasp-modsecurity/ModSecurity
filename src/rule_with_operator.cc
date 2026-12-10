@@ -48,6 +48,7 @@ namespace modsecurity {
 using operators::Operator;
 using actions::Action;
 using variables::Variable;
+using variables::VariableMonkeyResolution;
 using actions::transformations::None;
 
 
@@ -167,7 +168,7 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                 trans->m_ruleRemoveTargetById.end(),
                 [&, variable, this](const auto &m) -> bool {
                     return m.first == m_ruleId
-                        && variables::VariableMonkeyResolution::compCaseless(
+                        && VariableMonkeyResolution::compCaseless(
                             m.second, *variable->m_fullName.get());
                 }) != trans->m_ruleRemoveTargetById.end()) {
             continue;
@@ -177,7 +178,7 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                     [&, variable, trans, this](
                         const auto &m) -> bool {
                         return containsTag(m.first, trans)
-                            && variables::VariableMonkeyResolution::compCaseless(
+                            && VariableMonkeyResolution::compCaseless(
                                 m.second, *variable->m_fullName.get());
                     }) != trans->m_ruleRemoveTargetByTag.end()) {
             continue;
@@ -262,7 +263,7 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     trans->m_ruleRemoveTargetById.end(),
                     [&, v, this](const auto &m) -> bool {
                         return m.first == m_ruleId
-                            && variables::VariableMonkeyResolution::compCaseless(
+                            && VariableMonkeyResolution::compCaseless(
                                 m.second, v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetById.end()
             ) {
@@ -275,7 +276,7 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     trans->m_ruleRemoveTargetByTag.end(),
                     [&, v, trans, this](const auto &m) -> bool {
                         return containsTag(m.first, trans)
-                            && variables::VariableMonkeyResolution::compCaseless(
+                            && VariableMonkeyResolution::compCaseless(
                                 m.second, v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetByTag.end()
             ) {

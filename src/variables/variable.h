@@ -674,8 +674,23 @@ class VariableRegex : public Variable {
 class Variables : public std::vector<Variable *> {
  public:
     bool contains(const Variable *v) const {
+        // Ignore the key case of a literal name, as the per-value check
+        // below and the whole-target ctl:ruleRemoveTargetById/ByTag
+        // checks in getFinalVars() do. For a persistent collection (IP,
+        // GLOBAL, RESOURCE, SESSION, USER) this is the only check that
+        // can match a literal exclusion: its value keys carry the
+        // compartment. A regex target or exclusion keeps the exact
+        // compare: its full name holds the pattern, and \d and \D are
+        // not the same pattern.
         return std::find_if(begin(), end(),
-            [v](const Variable *m) { return *v == *m; }) != end();
+            [v](const Variable *m) {
+                if (dynamic_cast<const VariableRegex *>(v)
+                    || dynamic_cast<const VariableRegex *>(m)) {
+                    return *v == *m;
+                }
+                return VariableMonkeyResolution::compCaseless(
+                    *v->m_fullName.get(), *m->m_fullName.get());
+            }) != end();
     }
     bool contains(const VariableValue *v) const {
         return std::find_if(begin(), end(),
