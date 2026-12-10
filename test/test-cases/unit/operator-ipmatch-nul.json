@@ -11,21 +11,21 @@
     "name": "ipMatch",
     "param": "192.0.2.0/24",
     "input": "10.0.0.1\\x00x",
-    "ret": 1
+    "ret": 0
   },
   {
     "type": "op",
     "name": "ipMatch",
     "param": "10.0.0.0/8",
     "input": "\\x00",
-    "ret": 1
+    "ret": 0
   },
   {
     "type": "op",
     "name": "ipMatch",
     "param": "10.0.0.0/8",
     "input": "\\x0010.0.0.1",
-    "ret": 1
+    "ret": 0
   },
   {
     "type": "op",

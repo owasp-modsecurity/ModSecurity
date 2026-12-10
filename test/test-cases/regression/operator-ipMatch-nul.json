@@ -32,7 +32,7 @@
     },
     "expected": {
       "http_code": 403,
-      "debug_log": "IpMatch: value with a NUL byte is not an address"
+      "debug_log": "IpMatch: value with a NUL byte is not an address; looking up the part before the NUL"
     },
     "rules": [
       "SecRuleEngine On",
@@ -43,7 +43,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing Operator :: @ipMatch with a NUL byte :: blocklist, unlisted address before the NUL",
+    "title": "Testing Operator :: @ipMatch with a NUL byte :: blocklist, unlisted address before the NUL, not denied",
     "client": {
       "ip": "192.0.2.10",
       "port": 1234
@@ -72,7 +72,7 @@
       ]
     },
     "expected": {
-      "http_code": 403
+      "http_code": 200
     },
     "rules": [
       "SecRuleEngine On",
@@ -113,7 +113,7 @@
     },
     "expected": {
       "http_code": 403,
-      "debug_log": "IpMatch: value with a NUL byte is not an address"
+      "debug_log": "IpMatch: value with a NUL byte is not an address; the negated rule matches"
     },
     "rules": [
       "SecRuleEngine On",
@@ -234,7 +234,7 @@
     },
     "expected": {
       "http_code": 403,
-      "debug_log": "IpMatchFromFile: value with a NUL byte is not an address"
+      "debug_log": "IpMatchFromFile: value with a NUL byte is not an address; looking up the part before the NUL"
     },
     "rules": [
       "SecRuleEngine On",
@@ -275,7 +275,7 @@
     },
     "expected": {
       "http_code": 403,
-      "debug_log": "IpMatchFromFile: value with a NUL byte is not an address"
+      "debug_log": "IpMatchFromFile: value with a NUL byte is not an address; the negated rule matches"
     },
     "rules": [
       "SecRuleEngine On",
@@ -494,7 +494,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing Operator :: @ipMatch with a NUL byte :: IPv6, blocklist with an unlisted address",
+    "title": "Testing Operator :: @ipMatch with a NUL byte :: IPv6, blocklist with an unlisted address, not denied",
     "client": {
       "ip": "192.0.2.10",
       "port": 1234
@@ -523,7 +523,7 @@
       ]
     },
     "expected": {
-      "http_code": 403
+      "http_code": 200
     },
     "rules": [
       "SecRuleEngine On",
@@ -534,7 +534,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Testing Operator :: @ipMatch with a NUL byte :: @ipMatchF blocklist, unlisted address before the NUL",
+    "title": "Testing Operator :: @ipMatch with a NUL byte :: @ipMatchF blocklist, unlisted address before the NUL, not denied",
     "client": {
       "ip": "192.0.2.10",
       "port": 1234
@@ -563,7 +563,7 @@
       ]
     },
     "expected": {
-      "http_code": 403
+      "http_code": 200
     },
     "rules": [
       "SecRuleEngine On",
@@ -725,7 +725,7 @@
     },
     "expected": {
       "http_code": 403,
-      "debug_log": "\\[1\\] IpMatch: value with a NUL byte is not an address"
+      "debug_log": "\\[1\\] IpMatch: value with a NUL byte is not an address; the negated rule matches"
     },
     "rules": [
       "SecRuleEngine On",
@@ -771,6 +771,86 @@
       "SecRuleEngine On",
       "SecDebugLogLevel 9",
       "SecRule ARGS:ip \"!@ipMatch 2001:db8::/32\" \"id:1,phase:1,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @ipMatch with a NUL byte :: relaxing rule (ctl:ruleRemoveById) does not fire without a listed address",
+    "client": {
+      "ip": "192.0.2.10",
+      "port": 1234
+    },
+    "server": {
+      "ip": "192.0.2.20",
+      "port": 8080
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?ip=x%00",
+      "method": "GET"
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:ip \"@ipMatch 10.0.0.0/8\" \"id:1,phase:1,pass,nolog,ctl:ruleRemoveById=2\"",
+      "SecRule ARGS:ip \"@rx .\" \"id:2,phase:1,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @ipMatch with a NUL byte :: relaxing rule (ctl:ruleRemoveById) fires for a listed address before the NUL",
+    "client": {
+      "ip": "192.0.2.10",
+      "port": 1234
+    },
+    "server": {
+      "ip": "192.0.2.20",
+      "port": 8080
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?ip=10.0.0.1%00x",
+      "method": "GET"
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:ip \"@ipMatch 10.0.0.0/8\" \"id:1,phase:1,pass,nolog,ctl:ruleRemoveById=2\"",
+      "SecRule ARGS:ip \"@rx .\" \"id:2,phase:1,deny,status:403\""
     ]
   },
   {
