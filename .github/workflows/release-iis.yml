@@ -433,7 +433,7 @@ jobs:
           function Test-ConfigKept([string] $confDir, [string] $label) {
             if (-not (Get-Content "$confDir\modsecurity_iis.conf" -Raw).Contains($testRule)) { Fail "${label}: the edited modsecurity_iis.conf was not kept" }
             if (-not (Get-Content "$confDir\modsecurity.conf" -Raw).Contains($marker)) { Fail "${label}: the edited modsecurity.conf was not kept" }
-            if (Test-Path "$confDir\upgrade-iis-section.xml") { Fail "${label}: the saved IIS section was not deleted" }
+            if (Test-Path "$($inetsrv.x64)\ModSecurity-upgrade-section.xml") { Fail "${label}: the saved IIS section was not deleted" }
           }
 
           # a second site in a 32-bit application pool
@@ -457,6 +457,13 @@ jobs:
             Invoke-Msi (@('/i', 'old.msi') + $folderArg) old-install.log | Out-Null
             Test-Product '2.9.7' '2.9.7'
             Edit-Config $confDir
+            if ($scenario -eq 'upgrade-custom') {
+              # for the record: who can create files in a custom folder (inherited
+              # from the drive root), and in inetsrv, where the upgrade saves the
+              # IIS section
+              icacls $confDir | Write-Host
+              icacls $inetsrv.x64 | Write-Host
+            }
             if ($scenario -eq 'upgrade') {
               # configFile outside the install folder: the upgrade must keep it
               $configFile = "$env:SystemDrive\waf\main.conf"
@@ -477,6 +484,11 @@ jobs:
               # working 2.9.7 (WIXFAILWHENDEFERRED: WiX's test action that fails at the end)
               Invoke-Msi '/i', "`"$msi`"", 'WIXFAILWHENDEFERRED=1' rollback.log -expected 1603 | Out-Null
               if (-not (Select-String -Path rollback.log -Pattern 'Action start .*: RemoveExistingProducts' -Quiet)) { Fail 'rollback: the upgrade failed before RemoveExistingProducts' }
+              # IIS must only be started again after the section and the modules are back
+              $order = Select-String -Path rollback.log -Pattern 'Executing op: CustomActionRollback\(Action=(RollbackStartIIS|RollbackRestoreConf|RollbackRegisterModule64|RollbackRegisterModule32),' |
+                ForEach-Object { $_.Matches[0].Groups[1].Value }
+              Write-Host "rollback order: $($order -join ', ')"
+              if ($order.Count -ne 4 -or $order[-1] -ne 'RollbackStartIIS') { Fail 'rollback: IIS was not started last' }
               Test-Product '2.9.7' 'after rollback'
               if ((Get-FileHash "$($inetsrv.x64)\ModSecurityIIS.dll").Hash -ne $oldDll) { Fail 'after rollback: ModSecurityIIS.dll is not the 2.9.7 one' }
               Test-ConfigKept $confDir 'after rollback'

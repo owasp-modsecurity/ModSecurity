@@ -442,12 +442,15 @@
                  register the modules and the section again. Scheduled at the start of the script,
                  so that they run last during a rollback. A module is only registered if its
                  feature is installed (MigrateFeatures: the features of the installed version):
-                 a module whose DLL is not there makes every worker process of its bitness fail. -->
+                 a module whose DLL is not there makes every worker process of its bitness fail.
+                 RollbackStartIIS comes first, so that during a rollback IIS is only started again
+                 after the modules and the section are back (see StopIIS below). -->
+            <Custom Action="RollbackStartIIS" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <?if $(var.Win64) = "yes" ?>
-            <Custom Action="RollbackRegisterModule64" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec64=3]]></Custom>
+            <Custom Action="RollbackRegisterModule64" After="RollbackStartIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec64=3]]></Custom>
             <Custom Action="RollbackRegisterModule32" After="RollbackRegisterModule64"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
             <?else?>
-            <Custom Action="RollbackRegisterModule32" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
+            <Custom Action="RollbackRegisterModule32" After="RollbackStartIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP AND &ModSec32=3]]></Custom>
             <?endif?>
             <!-- Upgrade: the old version's uninstall and Cleanup1 clear the server-level IIS section
                  (enabled, configFile). Save it before anything changes, restore it after the
@@ -459,9 +462,9 @@
             <!-- Upgrade: the installed version's modules are loaded in the worker processes, and
                  their DLLs cannot be replaced while IIS runs (they would only be replaced at the next
                  reboot, with IIS failing to load the mix until then). Stop IIS before the files are
-                 replaced, start it again at the end, and also during a rollback. -->
-            <Custom Action="RollbackStartIIS" After="CommitDeleteSavedConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
-            <Custom Action="StopIIS" After="RollbackStartIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+                 replaced, start it again at the end, and also during a rollback (RollbackStartIIS,
+                 above). -->
+            <Custom Action="StopIIS" After="CommitDeleteSavedConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <!-- Upgrade: the uninstall of 2.9.7 runs its appcmd actions in the default install folder,
                  and fails (error 1721) if that folder does not exist, i.e. if it was installed to
                  another folder. Create the folder for it, and remove it again if it is still empty. -->
@@ -550,14 +553,16 @@
         <?define AppCmdDir = "[SystemFolder]" ?>
         <CustomAction Id="RollbackRegisterModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
         <?endif?>
-        <!-- Upgrade: the server-level system.webServer/ModSecurity section, saved as appcmd XML in
-             the install folder (writable only by those who can change the configuration files
-             there anyway). Restoring clears the section first: "set config -in" only sets the
-             attributes that are in the file. The cmd.exe of the package's bitness, so that the
-             path of appcmd.exe is not redirected. -->
-        <?define SavedConf = "[INSTALLFOLDER]upgrade-iis-section.xml" ?>
+        <!-- Upgrade: the server-level system.webServer/ModSecurity section, saved as appcmd XML.
+             It is read back as SYSTEM and applied to IIS, so it is kept in inetsrv, where only
+             Administrators and SYSTEM can create files, not in the install folder: a custom folder
+             (e.g. directly under the system drive) may let users create files in it. A file left
+             over from an interrupted upgrade is deleted before saving. Restoring clears the
+             section first: "set config -in" only sets the attributes that are in the file. The
+             cmd.exe of the package's bitness, so that the path of appcmd.exe is not redirected. -->
+        <?define SavedConf = "$(var.AppCmdDir)inetsrv\ModSecurity-upgrade-section.xml" ?>
         <?define AppCmd = "$(var.AppCmdDir)inetsrv\appcmd.exe" ?>
-        <CustomAction Id="SaveConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c &quot;&quot;$(var.AppCmd)&quot; list config -section:system.webServer/ModSecurity -xml &gt; &quot;$(var.SavedConf)&quot;&quot;" />
+        <CustomAction Id="SaveConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c &quot;del /f /q &quot;$(var.SavedConf)&quot; 2&gt;nul &amp; &quot;$(var.AppCmd)&quot; list config -section:system.webServer/ModSecurity -xml &gt; &quot;$(var.SavedConf)&quot;&quot;" />
         <CustomAction Id="RestoreConf" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c &quot;&quot;$(var.AppCmd)&quot; clear config -section:system.webServer/ModSecurity &amp; &quot;$(var.AppCmd)&quot; set config -in &lt; &quot;$(var.SavedConf)&quot;&quot;" />
         <CustomAction Id="RollbackRestoreConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c if exist &quot;$(var.SavedConf)&quot; (&quot;$(var.AppCmd)&quot; clear config -section:system.webServer/ModSecurity &amp; &quot;$(var.AppCmd)&quot; set config -in &lt; &quot;$(var.SavedConf)&quot; &amp; del &quot;$(var.SavedConf)&quot;)" />
         <CustomAction Id="CommitDeleteSavedConf" Execute="commit" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)cmd.exe&quot; /d /c del &quot;$(var.SavedConf)&quot;" />
