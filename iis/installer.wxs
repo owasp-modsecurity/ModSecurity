@@ -219,10 +219,13 @@
         <DirectoryRef Id="inetsrv64">
             <!-- ModSec64 and ModSec32 keep the GUIDs of 2.9.7, whose module files were in these
                  components: shared with the installed version during an upgrade, so its uninstall
-                 does not delete the module files at the same paths (see MajorUpgrade). The files of
-                 2.9.7 that this version does not ship any more are removed here. -->
+                 does not delete the module files at the same paths (see MajorUpgrade). MSI only
+                 shares them if the key path is the same as in 2.9.7: libapr-1.dll, which heat
+                 therefore leaves out (heat-keyfiles.xslt). The files of 2.9.7 that this version
+                 does not ship any more are removed here. -->
             <Component Id="ModSec64" DiskId="1" Guid="514A81F0-2413-42EF-B19F-E2613125ECE0" Win64="yes" Location="local">
-                <util:EventSource Name="ModSecurity" Log="Application" EventMessageFile="[inetsrv64]ModSecurityIIS.dll" KeyPath="yes" />
+                <File Id="_64_LIBAPR_1" Name="libapr-1.dll" Source="$(var.ModSecurityIISRelease64)libapr-1.dll" KeyPath="yes" />
+                <util:EventSource Name="ModSecurity" Log="Application" EventMessageFile="[inetsrv64]ModSecurityIIS.dll" />
                 <RemoveFile Id="Old64Pcre" Name="pcre.dll" On="install" />
                 <RemoveFile Id="Old64Lua" Name="lua5.1.dll" On="install" />
                 <RemoveFile Id="Old64Zlib" Name="zlib1.dll" On="install" />
@@ -231,7 +234,8 @@
         </DirectoryRef>
         <DirectoryRef Id="inetsrv32">
             <Component Id="ModSec32" DiskId="1" Guid="$(var.ModSec32Guid)" Win64="no" Location="local">
-                <util:EventSource Name="ModSecurity" Log="Application" EventMessageFile="[inetsrv32]ModSecurityIIS.dll" KeyPath="yes" />
+                <File Id="_32_LIBAPR_1" Name="libapr-1.dll" Source="$(var.ModSecurityIISRelease32)libapr-1.dll" KeyPath="yes" />
+                <util:EventSource Name="ModSecurity" Log="Application" EventMessageFile="[inetsrv32]ModSecurityIIS.dll" />
                 <RemoveFile Id="Old32Pcre" Name="pcre.dll" On="install" />
                 <RemoveFile Id="Old32Lua" Name="lua5.1.dll" On="install" />
                 <RemoveFile Id="Old32Zlib" Name="zlib1.dll" On="install" />

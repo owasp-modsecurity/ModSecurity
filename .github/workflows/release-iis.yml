@@ -246,10 +246,10 @@ jobs:
           # -gg), so that a later version shares the components of the installed
           # one during an upgrade, and the old version's uninstall does not delete
           # the module files at the same paths (see MajorUpgrade in installer.wxs)
-          Invoke-Checked heat dir iis\release\amd64 -nologo -cg ModSec64Components -dr inetsrv64 -ag -sreg -srd -var var.ModSecurityIISRelease64 -out iis\ModSec64.wxs
-          Invoke-Checked heat dir iis\release\x86 -nologo -cg ModSec32Components -dr inetsrv32 -ag -sreg -srd -var var.ModSecurityIISRelease32 -out iis\ModSec32.wxs
+          Invoke-Checked heat dir iis\release\amd64 -nologo -cg ModSec64Components -dr inetsrv64 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease64 -out iis\ModSec64.wxs
+          Invoke-Checked heat dir iis\release\x86 -nologo -cg ModSec32Components -dr inetsrv32 -ag -sreg -srd -t iis\heat-keyfiles.xslt -var var.ModSecurityIISRelease32 -out iis\ModSec32.wxs
           Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\installer.wxs iis\ModSec64.wxs -arch x64 `
-            -dModSecurityIISRelease64=iis\release\amd64\ -dVCRedistMsmDir="$env:VCREDIST_MSM_DIR" -out iis\
+            -dModSecurityIISRelease64=iis\release\amd64\ -dModSecurityIISRelease32=iis\release\x86\ -dVCRedistMsmDir="$env:VCREDIST_MSM_DIR" -out iis\
           Invoke-Checked candle -nologo -ext WixUtilExtension -ext WixUIExtension iis\ModSec32.wxs -arch x86 `
             -dModSecurityIISRelease32=iis\release\x86\ -out iis\
           New-Item -ItemType Directory dist -Force | Out-Null
