@@ -40,6 +40,7 @@ static void msc_xml_on_start_elementns(
     char *newpath = apr_pstrcat(msr->mp, xml_parser_state->currpath, ".", (char *)localname, NULL);
     xml_parser_state->currpath = newpath;
     xml_parser_state->currpathbufflen += taglen + 1; // +1 for the '.' character here too
+    xml_parser_state->root_seen = 1;
 
     int *new_stack_item = (int *)apr_array_push(xml_parser_state->has_child_stack);
     *new_stack_item = 0;
@@ -85,7 +86,9 @@ static void msc_xml_on_end_elementns(
                         );
             }
             msr->msc_reqbody_error = 1;
-            msr->xml->xml_error = apr_psprintf(msr->mp, "More than %ld ARGS (GET + XML)", msr->txcfg->arguments_limit);
+            msr->xml->xml_error = apr_psprintf(msr->mp,
+                "XML: Failed to parse document for ARGS: more than %ld ARGS (GET + XML), "
+                "SecArgumentsLimit reached.", msr->txcfg->arguments_limit);
             if (msr->xml->parsing_ctx_arg != NULL) {
                 xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
             }
@@ -203,29 +206,91 @@ int xml_init(modsec_rec *msr, char **error_msg) {
     return 1;
 }
 
+/* Longest libxml2 detail kept in the message. The text can quote element,
+ * attribute and entity names taken from the request. */
+#define XML_PARSE_ERROR_DETAIL_MAX 256
+
 /**
  * Build the error message from libxml2's last error on the context, so the
- * actual reason ("Extra content at the end of the document", a tag mismatch,
- * ...) reaches REQBODY_ERROR_MSG and the logs instead of a fixed string.
- * Falls back to "XML: <what>." when libxml2 has no message.
+ * actual reason (a tag mismatch, an undefined entity, ...) reaches
+ * REQBODY_ERROR_MSG and the logs instead of a fixed string. The text is the
+ * same as in libmodsecurity v3.
  * xmlCtxtGetLastError() keeps working under XML_PARSE_NOERROR.
+ *
+ * Falls back to "XML: <what>." when libxml2 has no error to report. A
+ * warning (level below XML_ERR_ERROR) does not explain a failure: it can be
+ * left over from earlier in the document, so it is not used either.
+ *
+ * root_seen says whether the parser reached a root element; the caller
+ * reads it before the context is freed.
  */
-static char *xml_parse_error(modsec_rec *msr, xmlParserCtxtPtr ctx, const char *what) {
+static char *xml_parse_error(modsec_rec *msr, xmlParserCtxtPtr ctx,
+    const char *what, int root_seen) {
     const xmlError *e = (ctx != NULL) ? xmlCtxtGetLastError(ctx) : NULL;
+    const char *open_tag = NULL;
     char *detail;
-    size_t len;
+    size_t len, i;
 
     assert(msr != NULL);
     assert(what != NULL);
 
-    if (e == NULL || e->message == NULL || e->message[0] == '\0') {
+    if (e == NULL || e->level < XML_ERR_ERROR
+        || e->message == NULL || e->message[0] == '\0') {
         return apr_psprintf(msr->mp, "XML: %s.", what);
     }
 
-    detail = apr_pstrdup(msr->mp, e->message);
+    /* A body that ends inside an element, and a body with no element at
+     * all, are reported differently across libxml2 versions: before 2.13
+     * both are XML_ERR_DOCUMENT_END, "Extra content at the end of the
+     * document"; later versions use XML_ERR_TAG_NOT_FINISHED ("Premature
+     * end of data in tag X line N") and XML_ERR_DOCUMENT_EMPTY ("Document
+     * is empty", or "Start tag expected, '<' not found" after a prolog).
+     * Give one text for each, whatever the version. */
+    if (e->code == XML_ERR_TAG_NOT_FINISHED && e->str1 != NULL) {
+        open_tag = e->str1;
+    }
+#if LIBXML_VERSION < 21300
+    /* The name stack is deprecated from 2.14 on; it is only needed where
+     * XML_ERR_DOCUMENT_END stands for a truncated body. */
+    else if (e->code == XML_ERR_DOCUMENT_END
+        && ctx->nameNr > 0 && ctx->name != NULL) {
+        open_tag = (const char *)ctx->name;
+    }
+#endif
+
+    if (open_tag != NULL) {
+        detail = apr_pstrcat(msr->mp, "Premature end of data in tag ",
+            open_tag, NULL);
+    } else if (e->code == XML_ERR_DOCUMENT_EMPTY
+        || (e->code == XML_ERR_DOCUMENT_END && !root_seen)) {
+        detail = apr_pstrdup(msr->mp,
+            "Document is empty or has no root element");
+    } else {
+        detail = apr_pstrdup(msr->mp, e->message);
+    }
+
+    /* Some messages span lines (libxml2 2.9's "Input is not proper UTF-8,
+     * indicate encoding !\nBytes: ..."); keep the result on one line. */
     len = strlen(detail);
+    for (i = 0; i < len; i++) {
+        if (detail[i] == '\n' || detail[i] == '\r') {
+            detail[i] = ' ';
+        }
+    }
     while (len > 0 && isspace((unsigned char)detail[len - 1])) {
         detail[--len] = '\0';
+    }
+
+    if (len > XML_PARSE_ERROR_DETAIL_MAX) {
+        /* Do not cut inside a UTF-8 sequence: step back over
+         * continuation bytes. */
+        size_t cut = XML_PARSE_ERROR_DETAIL_MAX;
+        while (cut > 0 && ((unsigned char)detail[cut] & 0xC0) == 0x80) {
+            cut--;
+        }
+        detail[cut] = '\0';
+        detail = apr_psprintf(msr->mp, "%s (%lu characters omitted)",
+            detail, (unsigned long)(len - cut));
     }
 
     return apr_psprintf(msr->mp, "XML: %s: %s (line %d, column %d)",
@@ -302,7 +367,9 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
             xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0);
             if (msr->xml->parsing_ctx->wellFormed != 1) {
                 *error_msg = xml_parse_error(msr, msr->xml->parsing_ctx,
-                    "Failed to parse document");
+                    "Failed to parse document",
+                    msr->xml->parsing_ctx->myDoc != NULL
+                    && xmlDocGetRootElement(msr->xml->parsing_ctx->myDoc) != NULL);
                 return -1;
             }
         }
@@ -315,7 +382,8 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
                 }
                 else {
                     *error_msg = xml_parse_error(msr, msr->xml->parsing_ctx_arg,
-                        "Failed to parse document for ARGS");
+                        "Failed to parse document for ARGS",
+                        msr->xml->xml_parser_state->root_seen);
                 }
                 return -1;
             }
@@ -349,7 +417,9 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             msr->xml->doc = msr->xml->parsing_ctx->myDoc;
             if (msr->xml->well_formed != 1) {
                 *error_msg = xml_parse_error(msr, msr->xml->parsing_ctx,
-                    "Failed to parse document");
+                    "Failed to parse document",
+                    msr->xml->doc != NULL
+                    && xmlDocGetRootElement(msr->xml->doc) != NULL);
             }
 
             /* Clean up everything else. */
@@ -366,11 +436,14 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_OFF) {
             if (xmlParseChunk(msr->xml->parsing_ctx_arg, NULL, 0, 1) != 0) {
                 if (msr->xml->xml_error) {
+                    /* includes SecArgumentsLimit: xmlStopParser() records
+                     * no error of its own */
                     *error_msg = msr->xml->xml_error;
                 }
                 else {
                     *error_msg = xml_parse_error(msr, msr->xml->parsing_ctx_arg,
-                        "Failed to parse document for ARGS");
+                        "Failed to parse document for ARGS",
+                        msr->xml->xml_parser_state->root_seen);
                 }
                 xmlFreeParserCtxt(msr->xml->parsing_ctx_arg);
                 msr->xml->parsing_ctx_arg = NULL;

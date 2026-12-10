@@ -33,6 +33,7 @@ struct msc_xml_parser_state {
     size_t               currpathbufflen;
     size_t               currvalbufflen;
     apr_pool_t         * mp;
+    int                  root_seen;          /* an element was started */
 };
 
 typedef struct msc_xml_parser_state msc_xml_parser_state;
