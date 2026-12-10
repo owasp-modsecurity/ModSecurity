@@ -7,8 +7,19 @@
     lightArgs: 
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
-    <Product Id="22B04FDB-9BAB-46B0-87B8-A39544ECECD3" Name="ModSecurity IIS" Language="1033" Version="2.9.15" Manufacturer="ModSecurity" UpgradeCode="82F09489-1678-4C38-ADCB-08C3757653DB">
+    <!-- Id="*": every build gets a new ProductCode, so that a newer package is a major upgrade
+         of the installed one (same UpgradeCode). Up to 2.9.7 the ProductCode was fixed
+         (22B04FDB-9BAB-46B0-87B8-A39544ECECD3), and a newer package could not be installed over
+         an older one. -->
+    <Product Id="*" Name="ModSecurity IIS" Language="1033" Version="2.9.15" Manufacturer="ModSecurity" UpgradeCode="82F09489-1678-4C38-ADCB-08C3757653DB">
         <Package Description="ModSecurityISS" Comments="none" InstallerVersion="405" Compressed="yes" InstallPrivileges="elevated" InstallScope="perMachine" />
+        <!-- Remove the installed version before installing this one (inside the same transaction,
+             so a failed upgrade rolls back to the installed version). The old version's uninstall
+             unregisters the IIS modules and removes its files; this package registers the modules
+             again, and BackupConfig/RestoreConfig below keep the configuration files.
+             AllowSameVersionUpgrades: rebuilds of the same version (e.g. test builds) replace each
+             other instead of being installed side by side. -->
+        <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
         <?define ProductName = "ModSecurity IIS" ?>
         <?if $(sys.BUILDARCH) = x64 ?>
         <?define Win64 = "yes" ?>
@@ -98,7 +109,8 @@
         <!-- Define installation conditions -->
         <Condition Message="This setup requires IIS 7.0, 8.0 or 10.0. If that's the case, please ensure that the installer is running as administrator or try running it from the 'Apps and features' or 'Add/Remove Programs' menu"><![CDATA[(IIS="#7") OR (IIS="#8") OR (IIS="#10")]]></Condition>
         <!-- Version 2.7.5 had an uninstall issue that leaves some files behind. Asking the user to manually hash this out. -->
-        <Condition Message="A older version of ModSecurityIIS was found in your computer. Please complete uninstall by removing the following file: [FILEEXISTS]. You may have to remove ModSecurity module from IIS, use the IIS Manager to do so."><![CDATA[(NOT FILEEXISTS) OR (Installed)]]></Condition>
+        <!-- During a major upgrade the files belong to the installed version, which is removed first. -->
+        <Condition Message="A older version of ModSecurityIIS was found in your computer. Please complete uninstall by removing the following file: [FILEEXISTS]. You may have to remove ModSecurity module from IIS, use the IIS Manager to do so."><![CDATA[(NOT FILEEXISTS) OR (Installed) OR (WIX_UPGRADE_DETECTED)]]></Condition>
         <Condition Message="64-bit operating system was detected, please use the 64-bit installer.">
         <!--    - Defines 64/32-bit ModSecurity IIS module and its dependent DLL file components and IIS configuration Schema directory through conditional compilation. -->
         <?if $(var.Win64) = "yes" ?>
@@ -214,6 +226,14 @@
             <?else?>
             <MergeRef Id="VCRedist110_32" />
             <MergeRef Id="VCRedist120_32" />
+            <?endif?>
+            <?ifdef VCRedistMsmDir ?>
+            <!-- Visual C++ 2015-2022 runtime, needed by modules built with current MSVC.
+                 Pass -dVCRedistMsmDir=<VC\Redist\MSVC\x.y.z\MergeModules> to candle. -->
+            <?if $(var.Win64) = "yes" ?>
+            <MergeRef Id="VCRedist143_64" />
+            <?endif?>
+            <MergeRef Id="VCRedist143_32" />
             <?endif?>
         </Feature>
         <?if $(var.Win64) = "yes" ?>
@@ -355,11 +375,15 @@
         </InstallUISequence>
         <InstallExecuteSequence>
             <Custom Action="SetIISConfigure" Before="AppSearch">NOT Installed</Custom>
-            <Custom Action="Cleanup1" After="InstallInitialize"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="Cleanup2" Before="Cleanup1"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="Cleanup3" Before="Cleanup2"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="Cleanup4" Before="Cleanup3"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="Cleanup5" Before="Cleanup4"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <!-- RemoveExistingProducts (MajorUpgrade, right after InstallInitialize) must come
+                 before any deferred action, so the cleanup runs after it, in the same order as before. -->
+            <Custom Action="Cleanup5" After="RemoveExistingProducts"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="Cleanup4" After="Cleanup5"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="Cleanup3" After="Cleanup4"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="Cleanup2" After="Cleanup3"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="Cleanup1" After="Cleanup2"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="BackupConfig" Before="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <Custom Action="RestoreConfig" After="InstallFiles"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <?if $(var.Win64) = "yes" ?>
             <Custom Action="InstallModule32" Before="InstallFinalize"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="InstallModule64" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
@@ -374,6 +398,15 @@
             <Custom Action="UninstallModule32" After="UninstallConf"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <?endif?>
         </InstallExecuteSequence>
+        <!-- Major upgrade: the installed version's uninstall deletes modsecurity.conf and
+             modsecurity_iis.conf, edited or not. BackupConfig copies them before that happens, and
+             RestoreConfig puts them back over the default files of this package, so an upgrade keeps
+             the existing configuration. The copies stay in ProgramData as a backup.
+             BackupConfig is immediate (before InstallInitialize), because nothing that writes to the
+             install script may come before RemoveExistingProducts; it only reads the install folder and
+             writes to ProgramData. -->
+        <CustomAction Id="BackupConfig" Execute="immediate" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c (if not exist &quot;[CommonAppDataFolder]ModSecurity IIS\upgrade-backup&quot; mkdir &quot;[CommonAppDataFolder]ModSecurity IIS\upgrade-backup&quot;) &amp; for %f in (modsecurity.conf modsecurity_iis.conf) do if exist &quot;[INSTALLFOLDER]%f&quot; copy /y &quot;[INSTALLFOLDER]%f&quot; &quot;[CommonAppDataFolder]ModSecurity IIS\upgrade-backup\%f&quot;" />
+        <CustomAction Id="RestoreConfig" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c for %f in (modsecurity.conf modsecurity_iis.conf) do if exist &quot;[CommonAppDataFolder]ModSecurity IIS\upgrade-backup\%f&quot; copy /y &quot;[CommonAppDataFolder]ModSecurity IIS\upgrade-backup\%f&quot; &quot;[INSTALLFOLDER]%f&quot;" />
         <!-- Cleanup: older versions left some settings behind. This is needed to remove -->
         <!--          that old stuff before install this brand new version of ModSecurity. -->
         <?if $(var.Win64) = "yes" ?>
@@ -420,6 +453,12 @@
             <?else?>
             <Merge Id="VCRedist120_32" SourceFile="wix\Microsoft_VC120_CRT_x86.msm" DiskId="1" Language="0" />
             <Merge Id="VCRedist110_32" SourceFile="wix\Microsoft_VC110_CRT_x86.msm" DiskId="1" Language="0" />
+            <?endif?>
+            <?ifdef VCRedistMsmDir ?>
+            <?if $(var.Win64) = "yes" ?>
+            <Merge Id="VCRedist143_64" SourceFile="$(var.VCRedistMsmDir)\Microsoft_VC143_CRT_x64.msm" DiskId="1" Language="0" />
+            <?endif?>
+            <Merge Id="VCRedist143_32" SourceFile="$(var.VCRedistMsmDir)\Microsoft_VC143_CRT_x86.msm" DiskId="1" Language="0" />
             <?endif?>
         </DirectoryRef>
     </Product>
