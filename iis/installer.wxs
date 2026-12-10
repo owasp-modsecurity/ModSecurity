@@ -23,6 +23,7 @@
                unedited ones are updated. No copy of the configuration is made anywhere.
              - The old version's uninstall unregisters the modules and clears the IIS section; the
                cleanup and the registration of this package run after it.
+             - IIS is stopped while the files are replaced (StopIIS/StartIIS).
              - If the upgrade fails, MSI restores the installed version's files, and the Rollback*
                actions below register its modules again.
              AllowSameVersionUpgrades: rebuilds of the same version (e.g. test builds) replace each
@@ -431,6 +432,16 @@
             <Custom Action="RollbackRegisterModule32" After="InstallInitialize"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
             <?endif?>
             <Custom Action="RollbackRegisterConf" After="RollbackRegisterModule32"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
+            <!-- Upgrade: the installed version's modules are loaded in the worker processes, and
+                 their DLLs cannot be replaced while IIS runs (they would only be replaced at the next
+                 reboot, with IIS failing to load the mix until then). Stop IIS before the files are
+                 replaced, start it again at the end, and also during a rollback. -->
+            <Custom Action="RollbackStartIIS" After="RollbackRegisterConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <Custom Action="StopIIS" After="RollbackStartIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <!-- Upgrade: the uninstall of 2.9.7 runs its appcmd actions in the default install folder,
+                 and fails (error 1721) if that folder does not exist, i.e. if it was installed to
+                 another folder. Create the folder for it, and remove it again if it is still empty. -->
+            <Custom Action="CreateDefaultFolder" After="StopIIS"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <!-- RemoveExistingProducts runs after InstallExecute (MajorUpgrade); the cleanup and the
                  registration run after it, so that the installed version's uninstall still finds
                  its modules. Each registration has a rollback action that undoes it. -->
@@ -439,7 +450,8 @@
             <Custom Action="Cleanup3" After="Cleanup4"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="Cleanup2" After="Cleanup3"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="Cleanup1" After="Cleanup2"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
-            <Custom Action="RollbackInstallModule32" After="Cleanup1"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="RemoveDefaultFolder" After="Cleanup1"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <Custom Action="RollbackInstallModule32" After="RemoveDefaultFolder"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="InstallModule32" After="RollbackInstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <?if $(var.Win64) = "yes" ?>
             <Custom Action="RollbackInstallModule64" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
@@ -449,6 +461,7 @@
             <Custom Action="RollbackInstallConf" After="InstallModule32"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <?endif?>
             <Custom Action="InstallConf" After="RollbackInstallConf"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
+            <Custom Action="StartIIS" After="InstallConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
             <?if $(var.Win64) = "yes" ?>
             <Custom Action="UninstallConf" Before="RemoveFiles"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <Custom Action="UninstallModule32" Before="UninstallConf"><![CDATA[Installed AND IIS_SETUP]]></Custom>
@@ -508,6 +521,12 @@
         <?endif?>
         <CustomAction Id="RollbackRegisterConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; set config /section:&quot;system.webServer/ModSecurity&quot; /&quot;enabled:true&quot; /&quot;configFile:[INSTALLFOLDER]modsecurity_iis.conf&quot;" />
         <CustomAction Id="RollbackInstallModule32" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
+        <CustomAction Id="StopIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /stop" />
+        <CustomAction Id="StartIIS" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /start" />
+        <CustomAction Id="RollbackStartIIS" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)iisreset.exe&quot; /start" />
+        <CustomAction Id="CreateDefaultFolder" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c if not exist &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS\&quot; mkdir &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS&quot;" />
+        <!-- rmdir only removes an empty folder -->
+        <CustomAction Id="RemoveDefaultFolder" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c rmdir &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS&quot;" />
         <CustomAction Id="RollbackInstallConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="INSTALLFOLDER" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
         <DirectoryRef Id="TARGETDIR">
             <?if $(var.Win64) = "yes" ?>

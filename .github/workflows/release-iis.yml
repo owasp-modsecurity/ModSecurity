@@ -444,7 +444,9 @@ jobs:
           }
 
           $start = Get-Date
-          Invoke-Msi (@('/i', "`"$msi`"") + $folderArg) install.log | Out-Null
+          # with IIS running (and 2.9.7 loaded): the files must be replaced now, not at a reboot
+          if ((Invoke-Msi (@('/i', "`"$msi`"") + $folderArg) install.log) -eq 3010) { Fail 'install: msiexec requested a reboot' }
+          if ($scenario -eq 'upgrade-custom' -and (Test-Path "$env:ProgramFiles\ModSecurity IIS")) { Fail 'upgrade-custom: the default folder was left behind' }
           Test-Product $env:VERSION 'after install'
           if ($scenario -like 'upgrade*') { Test-ConfigKept $confDir 'after upgrade' } else { Edit-Config $confDir }
           Test-ModuleFiles 'after install'
