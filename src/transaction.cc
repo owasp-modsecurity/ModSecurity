@@ -252,27 +252,46 @@ int Transaction::processConnection(const char *client, int cPort,
 
 
 bool Transaction::extractArguments(const std::string &orig,
-    const std::string& buf, size_t offset) {
-    char sep1 = '&';
-    if (m_rules->m_secArgumentSeparator.m_set) {
-        sep1 = m_rules->m_secArgumentSeparator.m_value.at(0);
-    }
-    const auto key_value_sets = utils::string::ssplit(buf, sep1);
+    const std::string &buf, size_t offset) {
+    char sep = '&';
 
-    for (const auto &t : key_value_sets) {
-        const auto sep2 = '=';
-        auto [key, value] = utils::string::ssplit_pair(t, sep2);
+    if (m_rules->m_secArgumentSeparator.m_set) {
+        sep = m_rules->m_secArgumentSeparator.m_value.at(0);
+    }
+
+    std::string_view remaining(buf);
+
+    while (!remaining.empty()) {
+        const auto end = remaining.find(sep);
+        const auto argument = remaining.substr(0, end);
+        const auto eq = argument.find('=');
+
+        std::string key(argument.substr(0, eq));
+        std::string value;
+
+        if (eq != std::string_view::npos) {
+            value.assign(argument.substr(eq + 1));
+        }
 
         int invalid_count;
+
         utils::urldecode_nonstrict_inplace(key, invalid_count);
+        const bool invalid_key = invalid_count > 0;
+
         utils::urldecode_nonstrict_inplace(value, invalid_count);
 
-        if (invalid_count > 0) {
+        if (invalid_key || invalid_count > 0) {
             m_variableUrlEncodedError.set("1", m_variableOffset);
         }
 
         addArgument(orig, key, value, offset);
-        offset = offset + t.size() + 1;
+
+        if (end == std::string_view::npos) {
+            break;
+        }
+
+        offset += end + 1;
+        remaining.remove_prefix(end + 1);
     }
 
     return true;
