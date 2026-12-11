@@ -57,9 +57,7 @@ struct MyEqual {
 class MultipartPartTmpFile {
  public:
      explicit MultipartPartTmpFile(Transaction *transaction)
-        : m_transaction(transaction),
-        m_tmp_file_fd(0),
-        m_delete(false)
+        : m_transaction(transaction)
     { }
 
     ~MultipartPartTmpFile();
@@ -73,16 +71,17 @@ class MultipartPartTmpFile {
     const std::string& getFilename() const {return m_tmp_file_name;}
     void setDelete() {m_delete = true;}
 
-    bool isValid() const {return ((m_tmp_file_fd != 0) && (!m_tmp_file_name.empty()));}
+    bool isValid() const {return ((m_tmp_file_fd >= 0) && (!m_tmp_file_name.empty()));}
 
     void Open();
     void Close();
 
  private:
     Transaction *m_transaction;
-    int m_tmp_file_fd;
+    int m_tmp_file_fd = -1;
     std::string m_tmp_file_name;
-    bool m_delete; // whether to delete when transaction is done
+    bool m_tmp_file_created = false;
+    bool m_delete = false; // whether to delete when transaction is done
 };
 
 
