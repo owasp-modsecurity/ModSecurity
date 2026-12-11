@@ -27,6 +27,7 @@ TESTS+=test/test-cases/regression/action-tnf-base64.json
 TESTS+=test/test-cases/regression/action-xmlns.json
 TESTS+=test/test-cases/regression/auditlog.json
 TESTS+=test/test-cases/regression/collection-case-insensitive.json
+TESTS+=test/test-cases/regression/collection-isolation-between-cases.json
 TESTS+=test/test-cases/regression/collection-lua.json
 TESTS+=test/test-cases/regression/collection-regular_expression_selection.json
 TESTS+=test/test-cases/regression/collection-resource.json
