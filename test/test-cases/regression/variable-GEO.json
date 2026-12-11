@@ -2,6 +2,53 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "title": "Testing Operators :: @geoLookup rejects hostnames [GeoIP]",
+    "resource": "geoip",
+    "client": {
+      "ip": "64.17.254.216",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?key=value&key=other_value",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "GeoIP: Expected a numeric IPv4 address\\.",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecGeoLookupDb test-cases/data/geo/GeoIPCity.dat",
+      "SecRule REQUEST_HEADERS:Host \"@geoLookup\" \"id:1,deny,status:403,t:none\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
     "title": "Testing Variables :: GEO:LONGITUDE [GeoIP]",
     "resource": "geoip",
     "client": {
