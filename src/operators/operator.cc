@@ -150,36 +150,30 @@ bool Operator::evaluateInternal(Transaction *transaction,
 }
 
 
-/**
- * Returns the operator's custom match message, or builds the legacy message.
- * Keep this representation independent of textual log escaping: it is also
- * serialized as the JSON audit log's match value. RuleMessage::log applies
- * optional quote and backslash escaping when producing textual output.
- *
- * @param t Transaction used to evaluate macro-expanded operator parameters.
- * @param key Matched variable name, including its collection.
- * @param value Matched variable value before transformations.
- * @return Custom or generated match description in the legacy representation.
- */
+// The generated description is shared by textual and JSON audit logs. Escape
+// quotes only in dynamic components, preserving fixed text and custom messages.
 std::string Operator::resolveMatchMessage(Transaction *t,
     std::string key, std::string value) {
     std::string ret = m_match_message;
 
     if (ret.empty() == true) {
+        key = utils::string::escapeQuotes(utils::string::toHexIfNeeded(key));
+        // Keep the legacy control escaping and omission count before expanding
+        // quotes, so truncation cannot split a newly generated \x22.
+        value = utils::string::escapeQuotes(utils::string::limitTo(100,
+            utils::string::toHexIfNeeded(value)));
         if (m_couldContainsMacro == false) {
             ret = "Matched \"Operator `" + m_op + "' with parameter `" +
                 utils::string::limitTo(200, m_param) +
-                "' against variable `" + utils::string::toHexIfNeeded(key) + "' (Value: `" +
-                utils::string::limitTo(100,
-                    utils::string::toHexIfNeeded(value)) + \
+                "' against variable `" + key + "' (Value: `" +
+                value + \
                 "' )";
         } else {
             std::string p(m_string->evaluate(t));
             ret = "Matched \"Operator `" + m_op + "' with parameter `" +
-                utils::string::limitTo(200, p) +
-                "' against variable `" + utils::string::toHexIfNeeded(key) + "' (Value: `" +
-                utils::string::limitTo(100,
-                    utils::string::toHexIfNeeded(value)) +
+                utils::string::escapeQuotes(utils::string::limitTo(200, p)) +
+                "' against variable `" + key + "' (Value: `" +
+                value +
                 "' )";
         }
     }
