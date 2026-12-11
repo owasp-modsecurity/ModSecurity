@@ -24,6 +24,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <mutex>
 
 #include "src/utils/geo_lookup.h"
 #if WITH_MAXMIND
@@ -42,6 +43,12 @@ GeoLookup::~GeoLookup() {
 
 
 void GeoLookup::cleanUp() {
+    std::unique_lock lock(m_databaseMutex);
+    closeDatabase();
+}
+
+
+void GeoLookup::closeDatabase() {
 #ifdef WITH_MAXMIND
     if (m_version == VERSION_MAXMIND) {
         MMDB_close(&mmdb);
@@ -60,64 +67,44 @@ void GeoLookup::cleanUp() {
 bool GeoLookup::setDataBase(const std::string& filePath,
     std::string *err) {
 #ifdef WITH_MAXMIND
-    std::string intMax;
-#endif
-#ifdef WITH_GEOIP
-    std::string intGeo;
-#endif
-
-#ifdef WITH_MAXMIND
-    int status = MMDB_open(filePath.c_str(), MMDB_MODE_MMAP, &mmdb);
-    if (status != MMDB_SUCCESS) {
-        intMax.assign("libMaxMind: Can't open: " + std::string(MMDB_strerror(status)) + ".");
-    } else {
+    MMDB_s replacement;
+    int status = MMDB_open(filePath.c_str(), MMDB_MODE_MMAP, &replacement);
+    if (status == MMDB_SUCCESS) {
+        std::unique_lock lock(m_databaseMutex);
+        closeDatabase();
+        mmdb = replacement;
         m_version = VERSION_MAXMIND;
+        return true;
     }
 #endif
 
 #ifdef WITH_GEOIP
-    if (m_version == NOT_LOADED) {
-        m_gi = GeoIP_open(filePath.c_str(), GEOIP_MEMORY_CACHE);
-        if (m_gi == NULL) {
-            intGeo.append("GeoIP: Can't open: " + filePath + ".");
-        } else {
-            m_version = VERSION_GEOIP;
-        }
+    GeoIP *replacementGeoIP = GeoIP_open(filePath.c_str(), GEOIP_MEMORY_CACHE);
+    if (replacementGeoIP) {
+        std::unique_lock lock(m_databaseMutex);
+        closeDatabase();
+        m_gi = replacementGeoIP;
+        m_version = VERSION_GEOIP;
+        return true;
     }
 #endif
 
-    if (m_version == NOT_LOADED) {
-        err->assign("Can't open:  " + filePath + ". ");
-        err->append("Support enabled for:");
+    err->assign("Could not open GeoIP database: " + filePath + ".");
 #ifdef WITH_MAXMIND
-        err->append(" libMaxMind");
+    err->append(" libMaxMind: ");
+    err->append(MMDB_strerror(status));
 #endif
 #ifdef WITH_GEOIP
-        err->append(" GeoIP");
+    err->append(" libGeoIP could not open the file.");
 #endif
-        err->append(".");
-
-#ifdef WITH_MAXMIND
-        if (!intMax.empty()) {
-            err->append(" " + intMax);
-        }
-#endif
-#ifdef WITH_GEOIP
-        if (!intGeo.empty()) {
-            err->append(" " + intGeo);
-        }
-#endif
-
-        return false;
-    }
-
-    return true;
+    return false;
 }
 
 
 bool GeoLookup::lookup(const std::string& target, Transaction *trans,
     std::function<bool(int, const std::string &)> debug) const {
 
+    std::shared_lock lock(m_databaseMutex);
     if (m_version == NOT_LOADED) {
         if (debug) {
             debug(4, "Database is not open. " \
