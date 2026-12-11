@@ -13,6 +13,9 @@
 */
 
 #include <assert.h>
+#ifndef WIN32
+#include <arpa/inet.h>
+#endif
 #include "msc_geo.h"
 
 
@@ -205,7 +208,6 @@ static void create_segments(geo_db *geo) {
 
 static int db_open(directory_config *dcfg, char **error_msg)
 {
-    char errstr[1024];
     apr_pool_t *mp = dcfg->mp;
     geo_db *geo = dcfg->geo;
     apr_status_t rc;
@@ -263,17 +265,15 @@ int geo_init(directory_config *dcfg, const char *dbfn, char **error_msg)
 /**
  * Perform geographical lookup on target.
  */
-int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, char **error_msg)
+int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, apr_size_t target_len, char **error_msg)
 {
     assert(msr != NULL);
     assert(georec != NULL);
     assert(target != NULL);
     assert(error_msg != NULL);
-    apr_sockaddr_t *addr;
+    struct in_addr address;
     long ipnum = 0;
-    char *targetip = NULL;
     geo_db *geo = msr->txcfg->geo;
-    char errstr[1024];
     unsigned char buf[2* GEO_MAX_RECORD_LEN];
     const int reclen = 3; /* Algorithm needs changed if this changes */
     apr_size_t nbytes;
@@ -304,24 +304,17 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, char **erro
         msr_log(msr, 9, "GEO: Looking up \"%s\".", log_escape(msr->mp, target));
     }
 
-    /* NOTE: This only works with ipv4 */
-    if ((rc = apr_sockaddr_info_get(&addr, target, APR_INET, 0, 0, msr->mp)) != APR_SUCCESS) {
-
-        *error_msg = apr_psprintf(msr->mp, "Geo lookup for \"%s\" failed: %s", log_escape(msr->mp, target), apr_strerror(rc, errstr, 1024));
+    if (memchr(target, '\0', target_len) != NULL ||
+        inet_pton(AF_INET, target, &address) != 1) {
+        *error_msg = apr_pstrdup(msr->mp, "Geo lookup requires a numeric IPv4 address.");
         msr_log(msr, 4, "%s", *error_msg);
         return 0;
     }
-    if ((rc = apr_sockaddr_ip_get(&targetip, addr)) != APR_SUCCESS) {
-        *error_msg = apr_psprintf(msr->mp, "Geo lookup for \"%s\" failed: %s", log_escape(msr->mp, target), apr_strerror(rc, errstr, 1024));
-        msr_log(msr, 4, "%s", *error_msg);
-        return 0;
-    };
 
-    /* Why is this in host byte order? */
-    ipnum = ntohl(addr->sa.sin.sin_addr.s_addr);
+    ipnum = ntohl(address.s_addr);
 
     if (msr->txcfg->debuglog_level >= 9) {
-        msr_log(msr, 9, "GEO: Using address \"%s\" (0x%08lx). %lu", targetip, ipnum, ipnum);
+        msr_log(msr, 9, "GEO: Using address \"%s\" (0x%08lx). %lu", target, ipnum, ipnum);
     }
 
     msr_global_mutex_lock(msr, msr->modsecurity->geo_lock, "Geo lookup");
