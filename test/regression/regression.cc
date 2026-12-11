@@ -433,6 +433,11 @@ int main(int argc, char **argv)
 #ifdef MODSEC_REGEX_DOLLAR_ENDONLY
     resources.push_back("regex-dollar-endonly");
 #endif
+    /* (*plb:...) and the other alphabetic assertions need PCRE2 10.34 */
+#if !defined(WITH_PCRE) && \
+    (PCRE2_MAJOR > 10 || (PCRE2_MAJOR == 10 && PCRE2_MINOR >= 34))
+    resources.push_back("pcre2");
+#endif
 
 #ifdef NO_LOGS
     std::cout << "Test utility cannot work without logging support." \
