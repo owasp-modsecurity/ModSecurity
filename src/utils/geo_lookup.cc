@@ -115,6 +115,15 @@ bool GeoLookup::setDataBase(const std::string& filePath,
 }
 
 
+#ifdef WITH_MAXMIND
+static bool hasMaxMindField(int status, const MMDB_entry_data_s& entry,
+    uint32_t expectedType) {
+    return status == MMDB_SUCCESS && entry.has_data &&
+        entry.type == expectedType;
+}
+#endif
+
+
 bool GeoLookup::lookup(const std::string& target, Transaction *trans,
     std::function<bool(int, const std::string &)> debug) const {
 
@@ -151,93 +160,67 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 
         if (!r.found_entry) {
             return false;
-        } else {
-            MMDB_entry_data_s entry_data;
-
-            int status = MMDB_get_value(&r.entry, &entry_data,
-                "country", "iso_code", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("COUNTRY_CODE",
-                    std::string(entry_data.utf8_string,
-                        entry_data.data_size), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "country", "names", "en", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("COUNTRY_NAME",
-                    std::string(entry_data.utf8_string,
-                        entry_data.data_size), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "continent", "names", "en", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("COUNTRY_CONTINENT",
-                    std::string(entry_data.utf8_string,
-                        entry_data.data_size), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "city", "names", "en", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("CITY",
-                    std::string(entry_data.utf8_string,
-                        entry_data.data_size), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "postal", "code", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("POSTAL_CODE",
-                    std::string(entry_data.utf8_string,
-                        entry_data.data_size), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "location", "latitude", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("LATITUDE",
-                    std::to_string(entry_data.double_value), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                "location", "longitude", NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("LONGITUDE",
-                    std::to_string(entry_data.double_value), 0);
-            }
-
-            /*
-            status = MMDB_get_value(&r.entry, &entry_data,
-                NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("COUNTRY_CODE3",
-                    std::string(entry_data.utf8_string), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("REGION",
-                    std::string(entry_data.utf8_string), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("DMA_CODE",
-                    std::string(entry_data.utf8_string), 0);
-            }
-
-            status = MMDB_get_value(&r.entry, &entry_data,
-                NULL);
-            if (status == MMDB_SUCCESS && entry_data.has_data) {
-                trans->m_variableGeo.set("AREA_CODE",
-                    std::string(entry_data.utf8_string), 0);
-            }
-            */
         }
+        if (!trans) {
+            return true;
+        }
+
+        MMDB_entry_data_s entry_data;
+
+        int status = MMDB_get_value(&r.entry, &entry_data,
+            "country", "iso_code", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
+            trans->m_variableGeo.set("COUNTRY_CODE",
+                std::string(entry_data.utf8_string,
+                    entry_data.data_size), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "country", "names", "en", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
+            trans->m_variableGeo.set("COUNTRY_NAME",
+                std::string(entry_data.utf8_string,
+                    entry_data.data_size), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "continent", "names", "en", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
+            trans->m_variableGeo.set("COUNTRY_CONTINENT",
+                std::string(entry_data.utf8_string,
+                    entry_data.data_size), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "city", "names", "en", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
+            trans->m_variableGeo.set("CITY",
+                std::string(entry_data.utf8_string,
+                    entry_data.data_size), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "postal", "code", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
+            trans->m_variableGeo.set("POSTAL_CODE",
+                std::string(entry_data.utf8_string,
+                    entry_data.data_size), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "location", "latitude", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_DOUBLE)) {
+            trans->m_variableGeo.set("LATITUDE",
+                std::to_string(entry_data.double_value), 0);
+        }
+
+        status = MMDB_get_value(&r.entry, &entry_data,
+            "location", "longitude", NULL);
+        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_DOUBLE)) {
+            trans->m_variableGeo.set("LONGITUDE",
+                std::to_string(entry_data.double_value), 0);
+        }
+
     }
 #endif
 
