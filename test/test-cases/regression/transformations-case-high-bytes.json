@@ -1,0 +1,80 @@
+[
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "t:lowercase does not report a change for a high byte it leaves alone (multiMatch evaluates once)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost"
+      },
+      "uri": "/?a=%C3%A9",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {},
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rx .\" \"id:1,phase:1,pass,t:none,t:lowercase,multiMatch,setvar:tx.n=+1\"",
+      "SecRule TX:n \"@eq 1\" \"id:2,phase:1,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "version_max": 0,
+    "title": "t:uppercase does not report a change for a high byte it leaves alone (multiMatch evaluates once)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost"
+      },
+      "uri": "/?a=%C3%89",
+      "method": "GET",
+      "http_version": 1.1,
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {},
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rx .\" \"id:1,phase:1,pass,t:none,t:uppercase,multiMatch,setvar:tx.n=+1\"",
+      "SecRule TX:n \"@eq 1\" \"id:2,phase:1,deny,status:403\""
+    ]
+  }
+]

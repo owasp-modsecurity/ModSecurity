@@ -292,12 +292,14 @@ inline std::string toCaseHelper(std::string str, Operation op) { // cppcheck-sup
 
 
 inline std::string tolower(std::string str) { // cppcheck-suppress passedByValue ; copied value is used for in-place transformation
-    return toCaseHelper(str, ::tolower);
+    return toCaseHelper(str, [](unsigned char c) {
+        return static_cast<char>(::tolower(c)); });
 }
 
 
 inline std::string toupper(std::string str) { // cppcheck-suppress passedByValue ; copied value is used for in-place transformation
-    return toCaseHelper(str, ::toupper);
+    return toCaseHelper(str, [](unsigned char c) {
+        return static_cast<char>(::toupper(c)); });
 }
 
 

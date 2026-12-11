@@ -142,7 +142,8 @@ class KeyExclusionString : public KeyExclusion {
         return a.size() == m_key.size() && std::equal(a.begin(), a.end(),
             m_key.begin(),
             [](char aa, char bb) {
-                return static_cast<char>(toupper(aa)) == static_cast<char>(bb);
+                return static_cast<char>(
+                    toupper(static_cast<unsigned char>(aa))) == bb;
             });
     }
 
@@ -177,7 +178,8 @@ class VariableMonkeyResolution {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
             [](char aa, char bb) {
-            return toupper(aa) == bb;
+            return static_cast<char>(
+                toupper(static_cast<unsigned char>(aa))) == bb;
         });
     }
 
@@ -614,7 +616,8 @@ class Variable : public VariableMonkeyResolution {
              && std::equal(m_collectionName.begin(), m_collectionName.end(),
                            var->m_collectionName.begin(),
             [](char aa, char bb) {
-            return toupper(aa) == bb;
+            return static_cast<char>(
+                toupper(static_cast<unsigned char>(aa))) == bb;
         });
     }
 

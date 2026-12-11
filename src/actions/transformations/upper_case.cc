@@ -25,8 +25,9 @@ namespace modsecurity::actions::transformations {
 
 
 bool UpperCase::transform(std::string &value, const Transaction *trans) const {
-    return LowerCase::convert(value, [](auto c)
-                              { return std::toupper(c); });
+    return LowerCase::convert(value, [](char c) {
+        return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    });
 }
 
 
