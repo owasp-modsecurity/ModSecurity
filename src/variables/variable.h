@@ -178,7 +178,8 @@ class VariableMonkeyResolution {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
             [](char aa, char bb) {
-            return toupper(aa) == bb;
+            return static_cast<char>(
+                toupper(static_cast<unsigned char>(aa))) == bb;
         });
     }
 
