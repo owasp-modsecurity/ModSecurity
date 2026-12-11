@@ -409,6 +409,9 @@ int main(int argc, char **argv)
     int test_number = 0;
 #endif
 
+#if defined(WITH_GEOIP) && defined(WITH_MAXMIND)
+    resources.emplace_back("geoip-and-maxmind");
+#endif
 #if defined(WITH_GEOIP) or defined(WITH_MAXMIND)
     resources.push_back("geoip-or-maxmind");
 #endif
