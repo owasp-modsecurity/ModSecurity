@@ -410,7 +410,7 @@ int main(int argc, char **argv)
 #endif
 
 #if defined(WITH_GEOIP) && defined(WITH_MAXMIND)
-    resources.push_back("geoip-and-maxmind");
+    resources.emplace_back("geoip-and-maxmind");
 #endif
 #if defined(WITH_GEOIP) or defined(WITH_MAXMIND)
     resources.push_back("geoip-or-maxmind");
