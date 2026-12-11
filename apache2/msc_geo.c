@@ -208,6 +208,7 @@ static void create_segments(geo_db *geo) {
 
 static int db_open(directory_config *dcfg, char **error_msg)
 {
+    char errstr[1024];
     apr_pool_t *mp = dcfg->mp;
     geo_db *geo = dcfg->geo;
     apr_status_t rc;
@@ -262,6 +263,116 @@ int geo_init(directory_config *dcfg, const char *dbfn, char **error_msg)
     return db_open(dcfg, error_msg);
 }
 
+/* The caller holds the GeoIP database lock. */
+static int read_city_record(modsec_rec *msr, geo_db *geo, geo_rec *georec,
+    unsigned int rec_val, int reclen, const char *target, char **error_msg)
+{
+    int field_len = 0;
+    int rec_offset = 0;
+    int remaining = GEO_CITY_RECORD_LEN;
+    unsigned char cbuf[GEO_CITY_RECORD_LEN];
+    apr_off_t seekto = rec_val + (2 * reclen - 1) * geo->ctry_offset;
+    apr_size_t nbytes;
+    int country;
+    double dtmp;
+    int itmp;
+
+    apr_file_seek(geo->db, APR_SET, &seekto);
+    /* TODO: check rc */
+    apr_file_read_full(geo->db, &cbuf, sizeof(cbuf), &nbytes);
+
+    country = cbuf[0];
+    if ((country <= 0) || (country > GEO_COUNTRY_LAST)) {
+        *error_msg = apr_psprintf(msr->mp, "No geo data for \"%s\" (country %d).", log_escape(msr->mp, target), country);
+        msr_log(msr, 4, "%s", *error_msg);
+        return 0;
+    }
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: rec=\"%s\"", log_escape_raw(msr->mp, cbuf, sizeof(cbuf)));
+    }
+
+    /* Country */
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: country=\"%.*s\"", (1*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf)));
+    }
+    georec->country_code = geo_country_code[country];
+    georec->country_code3 = geo_country_code3[country];
+    georec->country_name = geo_country_name[country];
+    georec->country_continent = geo_country_continent[country];
+    rec_offset++;
+    remaining -= rec_offset;
+
+    /* Region */
+    field_len = field_length((const char *)cbuf+rec_offset, remaining);
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: region=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    georec->region = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
+    rec_offset += field_len + 1;
+    remaining -= field_len + 1;
+
+    /* City */
+    field_len = field_length((const char *)cbuf+rec_offset, remaining);
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: city=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    georec->city = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
+    rec_offset += field_len + 1;
+    remaining -= field_len + 1;
+
+    /* Postal Code */
+    field_len = field_length((const char *)cbuf+rec_offset, remaining);
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: postal_code=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    georec->postal_code = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
+    rec_offset += field_len + 1;
+    remaining -= field_len + 1;
+
+    /* Latitude */
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: latitude=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    dtmp = cbuf[rec_offset] +
+           (cbuf[rec_offset+1] << 8) +
+           (cbuf[rec_offset+2] << 16);
+    georec->latitude = dtmp/10000 - 180;
+    rec_offset += 3;
+    remaining -= 3;
+
+
+    /* Longitude */
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: longitude=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    dtmp = cbuf[rec_offset] +
+          (cbuf[rec_offset+1] << 8) +
+          (cbuf[rec_offset+2] << 16);
+    georec->longitude = dtmp/10000 - 180;
+    rec_offset += 3;
+    remaining -= 3;
+
+    /* dma/area codes are in city rev1 and US only */
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "GEO: dma/area=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
+    }
+    if (geo->dbtype == GEO_CITY_DATABASE_1
+        && georec->country_code[0] == 'U'
+        && georec->country_code[1] == 'S')
+    {
+        /* DMA Code */
+        itmp = cbuf[rec_offset] +
+              (cbuf[rec_offset+1] << 8) +
+              (cbuf[rec_offset+2] << 16);
+        georec->dma_code = itmp / 1000;
+        georec->area_code = itmp % 1000;
+        rec_offset += 6;
+        remaining -= 6;
+    }
+
+    return 1;
+}
+
 /**
  * Perform geographical lookup on target.
  */
@@ -272,18 +383,15 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, apr_size_t 
     assert(target != NULL);
     assert(error_msg != NULL);
     struct in_addr address;
-    long ipnum = 0;
+    unsigned long ipnum;
     geo_db *geo = msr->txcfg->geo;
     unsigned char buf[2* GEO_MAX_RECORD_LEN];
     const int reclen = 3; /* Algorithm needs changed if this changes */
     apr_size_t nbytes;
     unsigned int rec_val = 0;
     apr_off_t seekto = 0;
-    int rc;
     int country = 0;
     int level;
-    double dtmp;
-    int itmp;
 
     *error_msg = NULL;
 
@@ -324,11 +432,11 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, apr_size_t 
         seekto = 2 * reclen * rec_val;
         apr_file_seek(geo->db, APR_SET, &seekto);
         /* TODO: check rc */
-        rc = apr_file_read_full(geo->db, &buf, (2 * reclen), &nbytes);
+        apr_file_read_full(geo->db, &buf, (2 * reclen), &nbytes);
 
         /* NOTE: This is hard-coded for size 3 records */
         /* Left */
-        if ((ipnum & (1 << level)) == 0) {
+        if ((ipnum & (1UL << level)) == 0) {
             rec_val =   (buf[3*0 + 0] << (0*8)) +
                         (buf[3*0 + 1] << (1*8)) +
                         (buf[3*0 + 2] << (2*8));
@@ -369,107 +477,9 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, apr_size_t 
         georec->country_name = geo_country_name[country];
         georec->country_continent = geo_country_continent[country];
     }
-    else {
-        int field_len = 0;
-        int rec_offset = 0;
-        int remaining = GEO_CITY_RECORD_LEN;
-        unsigned char cbuf[GEO_CITY_RECORD_LEN];
-
-        seekto = rec_val + (2 * reclen - 1) * geo->ctry_offset;
-        apr_file_seek(geo->db, APR_SET, &seekto);
-        /* TODO: check rc */
-        rc = apr_file_read_full(geo->db, &cbuf, sizeof(cbuf), &nbytes);
-
-        country = cbuf[0];
-        if ((country <= 0) || (country > GEO_COUNTRY_LAST)) {
-            *error_msg = apr_psprintf(msr->mp, "No geo data for \"%s\" (country %d).", log_escape(msr->mp, target), country);
-            msr_log(msr, 4, "%s", *error_msg);
-            msr_global_mutex_unlock(msr, msr->modsecurity->geo_lock, "Geo Lookup");
-            return 0;
-        }
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: rec=\"%s\"", log_escape_raw(msr->mp, cbuf, sizeof(cbuf)));
-        }
-
-        /* Country */
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: country=\"%.*s\"", (1*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf)));
-        }
-        georec->country_code = geo_country_code[country];
-        georec->country_code3 = geo_country_code3[country];
-        georec->country_name = geo_country_name[country];
-        georec->country_continent = geo_country_continent[country];
-        rec_offset++;
-        remaining -= rec_offset;
-
-        /* Region */
-        field_len = field_length((const char *)cbuf+rec_offset, remaining);
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: region=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        georec->region = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
-        rec_offset += field_len + 1;
-        remaining -= field_len + 1;
-
-        /* City */
-        field_len = field_length((const char *)cbuf+rec_offset, remaining);
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: city=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        georec->city = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
-        rec_offset += field_len + 1;
-        remaining -= field_len + 1;
-
-        /* Postal Code */
-        field_len = field_length((const char *)cbuf+rec_offset, remaining);
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: postal_code=\"%.*s\"", ((field_len+1)*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        georec->postal_code = apr_pstrmemdup(msr->mp, (const char *)cbuf+rec_offset, (remaining));
-        rec_offset += field_len + 1;
-        remaining -= field_len + 1;
-
-        /* Latitude */
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: latitude=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        dtmp = cbuf[rec_offset] +
-               (cbuf[rec_offset+1] << 8) +
-               (cbuf[rec_offset+2] << 16);
-        georec->latitude = dtmp/10000 - 180;
-        rec_offset += 3;
-        remaining -= 3;
-
-
-        /* Longitude */
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: longitude=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        dtmp = cbuf[rec_offset] +
-              (cbuf[rec_offset+1] << 8) +
-              (cbuf[rec_offset+2] << 16);
-        georec->longitude = dtmp/10000 - 180;
-        rec_offset += 3;
-        remaining -= 3;
-
-        /* dma/area codes are in city rev1 and US only */
-        if (msr->txcfg->debuglog_level >= 9) {
-            msr_log(msr, 9, "GEO: dma/area=\"%.*s\"", (3*4), log_escape_raw(msr->mp, cbuf, sizeof(cbuf))+(rec_offset*4));
-        }
-        if (geo->dbtype == GEO_CITY_DATABASE_1
-            && georec->country_code[0] == 'U'
-            && georec->country_code[1] == 'S')
-        {
-            /* DMA Code */
-            itmp = cbuf[rec_offset] +
-                  (cbuf[rec_offset+1] << 8) +
-                  (cbuf[rec_offset+2] << 16);
-            georec->dma_code = itmp / 1000;
-            georec->area_code = itmp % 1000;
-            rec_offset += 6;
-            remaining -= 6;
-        }
-
+    else if (!read_city_record(msr, geo, georec, rec_val, reclen, target, error_msg)) {
+        msr_global_mutex_unlock(msr, msr->modsecurity->geo_lock, "Geo Lookup");
+        return 0;
     }
 
     *error_msg = apr_psprintf(msr->mp, "Geo lookup for \"%s\" succeeded.", log_escape(msr->mp, target));
