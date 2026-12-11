@@ -118,6 +118,10 @@ bool GeoLookup::setDataBase(const std::string& filePath,
 bool GeoLookup::lookup(const std::string& target, Transaction *trans,
     std::function<bool(int, const std::string &)> debug) const {
 
+    if (trans) {
+        trans->m_variableGeo.unset();
+    }
+
     if (m_version == NOT_LOADED) {
         if (debug) {
             debug(4, "Database is not open. " \
