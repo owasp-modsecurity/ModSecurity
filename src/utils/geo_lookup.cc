@@ -119,9 +119,9 @@ bool GeoLookup::setDataBase(const std::string& filePath,
 #ifdef WITH_MAXMIND
 static void populateMaxMindGeo(MMDB_entry_s& record, Transaction& trans) {
     struct Field {
-        const char *name;
-        uint32_t type;
-        std::array<const char *, 4> path;
+        const char *name = nullptr;
+        uint32_t type = 0;
+        std::array<const char *, 4> path{};
     };
     static constexpr std::array<Field, 7> fields = {{
         {"COUNTRY_CODE", MMDB_DATA_TYPE_UTF8_STRING, {"country", "iso_code"}},
