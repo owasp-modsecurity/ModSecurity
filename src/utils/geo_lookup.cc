@@ -20,6 +20,7 @@
 #else
 #include <WinSock2.h>
 #endif
+#include <array>
 #include <string>
 
 #include <fstream>
@@ -117,11 +118,12 @@ bool GeoLookup::setDataBase(const std::string& filePath,
 
 #ifdef WITH_MAXMIND
 static void populateMaxMindGeo(MMDB_entry_s& record, Transaction& trans) {
-    static const struct {
+    struct Field {
         const char *name;
         uint32_t type;
-        const char *path[4];
-    } fields[] = {
+        std::array<const char *, 4> path;
+    };
+    static constexpr std::array<Field, 7> fields = {{
         {"COUNTRY_CODE", MMDB_DATA_TYPE_UTF8_STRING, {"country", "iso_code"}},
         {"COUNTRY_NAME", MMDB_DATA_TYPE_UTF8_STRING, {"country", "names", "en"}},
         {"COUNTRY_CONTINENT", MMDB_DATA_TYPE_UTF8_STRING, {"continent", "names", "en"}},
@@ -129,11 +131,11 @@ static void populateMaxMindGeo(MMDB_entry_s& record, Transaction& trans) {
         {"POSTAL_CODE", MMDB_DATA_TYPE_UTF8_STRING, {"postal", "code"}},
         {"LATITUDE", MMDB_DATA_TYPE_DOUBLE, {"location", "latitude"}},
         {"LONGITUDE", MMDB_DATA_TYPE_DOUBLE, {"location", "longitude"}},
-    };
+    }};
 
     for (const auto& field : fields) {
         MMDB_entry_data_s entry;
-        int status = MMDB_aget_value(&record, &entry, field.path);
+        int status = MMDB_aget_value(&record, &entry, field.path.data());
         if (status != MMDB_SUCCESS || !entry.has_data || entry.type != field.type) {
             continue;
         }
