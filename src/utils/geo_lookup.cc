@@ -266,13 +266,6 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
                 trans->m_variableGeo.set("COUNTRY_CONTINENT",
                     std::string(gir->continent_code), 0);
             }
-            if (gir->country_code && gir->region) {
-                const char *region = GeoIP_region_name_by_code(gir->country_code,
-                    gir->region);
-                if (region) {
-                    trans->m_variableGeo.set("REGION", std::string(region), 0);
-                }
-            }
             if (gir->city) {
                 trans->m_variableGeo.set("CITY", std::string(gir->city), 0);
             }
@@ -295,6 +288,14 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
             if (gir->area_code) {
                 trans->m_variableGeo.set("AREA_CODE",
                     std::to_string(gir->area_code), 0);
+            }
+        }
+
+        if (trans && gir->country_code && gir->region) {
+            const char *region = GeoIP_region_name_by_code(gir->country_code,
+                gir->region);
+            if (region) {
+                trans->m_variableGeo.set("REGION", std::string(region), 0);
             }
         }
 
