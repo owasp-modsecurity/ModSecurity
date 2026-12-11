@@ -15,9 +15,13 @@
 
 #include "src/request_body_processor/xml.h"
 
+#include <algorithm>
+#include <cctype>
 #include <list>
 #include <iostream>
 #include <string>
+
+#include "src/utils/string.h"
 
 
 namespace modsecurity {
@@ -60,6 +64,7 @@ class MSCSAXHandler {
 
             XMLNodes* xml_data = static_cast<XMLNodes*>(ctx);
             xml_data->nodes.push_back(std::make_shared<NodeData>());
+            xml_data->root_seen = true;
             xml_data->node_depth++;
             // FIXME - later if we want to check the depth of XML tree
             /* if (max_depth > 0 && max_depth > xml_data->node_depth) {
@@ -90,6 +95,7 @@ class MSCSAXHandler {
                 // this means the number of arguments reached the limit
                 if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
 		        && xml_data->parsing_ctx_arg != NULL) {
+                    xml_data->args_limit_reached = true;
                     xmlStopParser(xml_data->parsing_ctx_arg);
                 }
             }
@@ -149,6 +155,84 @@ extern "C" {
         MSCSAXHandler* handler = static_cast<MSCSAXHandler*>(userData);
         handler->onCharacters(userData, ch, len);
     }
+}
+
+
+/* Longest libxml2 detail kept in REQBODY_ERROR_MSG. The text can quote
+ * element, attribute and entity names taken from the request. */
+static const int kParseErrorDetailMax = 256;
+
+/* Build the error text from libxml2's last error on this context, so the
+ * actual parse failure (a tag mismatch, an undefined entity, ...) reaches
+ * REQBODY_ERROR_MSG and the debug log instead of a fixed string.
+ * xmlCtxtGetLastError() keeps working under XML_PARSE_NOERROR.
+ *
+ * Falls back to "XML: <what>." when libxml2 has no error to report. A
+ * warning (level below XML_ERR_ERROR) does not explain a failure: it can be
+ * left over from earlier in the document, so it is not used either.
+ *
+ * root_seen says whether the parser reached a root element; the caller
+ * reads it before the context is freed. */
+static std::string parseError(xmlParserCtxtPtr ctx, const std::string &what,
+    bool root_seen) {
+    const xmlError *e = (ctx != NULL) ? xmlCtxtGetLastError(ctx) : NULL;
+    if (e == NULL || e->level < XML_ERR_ERROR
+        || e->message == NULL || *e->message == '\0') {
+        return "XML: " + what + ".";
+    }
+
+    /* A body that ends inside an element, and a body with no element at
+     * all, are reported differently across libxml2 versions: before 2.13
+     * both are XML_ERR_DOCUMENT_END, "Extra content at the end of the
+     * document"; later versions use XML_ERR_TAG_NOT_FINISHED ("Premature
+     * end of data in tag X line N") and XML_ERR_DOCUMENT_EMPTY ("Document
+     * is empty", or "Start tag expected, '<' not found" after a prolog).
+     * Give one text for each, whatever the version. */
+    const char *open_tag = NULL;
+    if (e->code == XML_ERR_TAG_NOT_FINISHED && e->str1 != NULL) {
+        open_tag = e->str1;
+    }
+#if LIBXML_VERSION < 21300
+    /* The name stack is deprecated from 2.14 on; it is only needed where
+     * XML_ERR_DOCUMENT_END stands for a truncated body. */
+    else if (e->code == XML_ERR_DOCUMENT_END
+        && ctx->nameNr > 0 && ctx->name != NULL) {
+        open_tag = reinterpret_cast<const char *>(ctx->name);
+    }
+#endif
+
+    std::string detail;
+    if (open_tag != NULL) {
+        detail = std::string("Premature end of data in tag ") + open_tag;
+    } else if (e->code == XML_ERR_DOCUMENT_EMPTY
+        || (e->code == XML_ERR_DOCUMENT_END && !root_seen)) {
+        detail = "Document is empty or has no root element";
+    } else {
+        detail = e->message;
+    }
+
+    /* Some messages span lines (libxml2 2.9's "Input is not proper UTF-8,
+     * indicate encoding !\nBytes: ..."); keep the result on one line. */
+    std::replace(detail.begin(), detail.end(), '\n', ' ');
+    std::replace(detail.begin(), detail.end(), '\r', ' ');
+    while (!detail.empty()
+        && std::isspace(static_cast<unsigned char>(detail.back()))) {
+        detail.pop_back();
+    }
+    if (detail.size() > kParseErrorDetailMax) {
+        /* Do not cut inside a UTF-8 sequence: step back over
+         * continuation bytes. */
+        size_t cut = kParseErrorDetailMax;
+        while (cut > 0
+            && (static_cast<unsigned char>(detail[cut]) & 0xC0) == 0x80) {
+            cut--;
+        }
+        detail = detail.substr(0, cut) + " ("
+            + std::to_string(detail.size() - cut) + " characters omitted)";
+    }
+
+    return "XML: " + what + ": " + detail + " (line " + std::to_string(e->line)
+        + ", column " + std::to_string(e->int2) + ")";
 }
 
 XML::XML(Transaction *transaction)
@@ -339,6 +423,13 @@ bool XML::complete(std::string *error) {
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
+            std::string parse_error;
+            if (m_data.well_formed != 1) {
+                parse_error = parseError(m_data.parsing_ctx,
+                    "Failed to parse document",
+                    m_data.doc != NULL
+                    && xmlDocGetRootElement(m_data.doc) != NULL);
+            }
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(m_data.parsing_ctx);
@@ -347,8 +438,8 @@ bool XML::complete(std::string *error) {
                 + std::to_string(m_data.well_formed) + ").");
 
             if (m_data.well_formed != 1) {
-                error->assign("XML: Failed to parse document.");
-                ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
+                error->assign(parse_error);
+                ms_dbg_a(m_transaction, 4, *error);
                 freeArgsParserCtx();
                 return false;
             }
@@ -362,13 +453,26 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0) {
+            int rc = xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1);
+            if (rc != 0) {
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
+                } else if (rc == XML_ERR_USER_STOP
+                    || m_data.xml_parser_state->args_limit_reached) {
+                    /* onEndElement() stopped the parser: xmlStopParser()
+                     * records no error, so libxml2's last error is
+                     * unrelated to the stop. */
+                    error->assign("XML: Failed to parse document for ARGS: "
+                        "more than "
+                        + std::to_string(
+                            m_transaction->m_rules->m_argumentsLimit.m_value)
+                        + " ARGS (GET + XML), SecArgumentsLimit reached.");
+                } else {
+                    error->assign(parseError(m_data.parsing_ctx_arg,
+                        "Failed to parse document for ARGS",
+                        m_data.xml_parser_state->root_seen));
                 }
-                else {
-                    error->assign("XML: Failed to parse document for ARGS.");
-                }
+                ms_dbg_a(m_transaction, 4, *error);
                 freeArgsParserCtx();
                 return false;
             }
