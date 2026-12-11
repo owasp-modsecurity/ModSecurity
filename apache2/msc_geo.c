@@ -430,9 +430,13 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, apr_size_t 
     for (level = 31; level >= 0; level--) {
         /* Read the record */
         seekto = 2 * reclen * rec_val;
-        apr_file_seek(geo->db, APR_SET, &seekto);
-        /* TODO: check rc */
-        apr_file_read_full(geo->db, &buf, (2 * reclen), &nbytes);
+        if (apr_file_seek(geo->db, APR_SET, &seekto) != APR_SUCCESS ||
+            apr_file_read_full(geo->db, &buf, 2 * reclen, &nbytes) != APR_SUCCESS) {
+            *error_msg = apr_pstrdup(msr->mp, "Could not read the GeoIP database index.");
+            msr_log(msr, 4, "%s", *error_msg);
+            msr_global_mutex_unlock(msr, msr->modsecurity->geo_lock, "Geo Lookup");
+            return 0;
+        }
 
         /* NOTE: This is hard-coded for size 3 records */
         /* Left */
