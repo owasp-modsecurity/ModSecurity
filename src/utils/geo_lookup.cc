@@ -116,10 +116,34 @@ bool GeoLookup::setDataBase(const std::string& filePath,
 
 
 #ifdef WITH_MAXMIND
-static bool hasMaxMindField(int status, const MMDB_entry_data_s& entry,
-    uint32_t expectedType) {
-    return status == MMDB_SUCCESS && entry.has_data &&
-        entry.type == expectedType;
+static void populateMaxMindGeo(MMDB_entry_s& record, Transaction& trans) {
+    static const struct {
+        const char *name;
+        uint32_t type;
+        const char *path[4];
+    } fields[] = {
+        {"COUNTRY_CODE", MMDB_DATA_TYPE_UTF8_STRING, {"country", "iso_code"}},
+        {"COUNTRY_NAME", MMDB_DATA_TYPE_UTF8_STRING, {"country", "names", "en"}},
+        {"COUNTRY_CONTINENT", MMDB_DATA_TYPE_UTF8_STRING, {"continent", "names", "en"}},
+        {"CITY", MMDB_DATA_TYPE_UTF8_STRING, {"city", "names", "en"}},
+        {"POSTAL_CODE", MMDB_DATA_TYPE_UTF8_STRING, {"postal", "code"}},
+        {"LATITUDE", MMDB_DATA_TYPE_DOUBLE, {"location", "latitude"}},
+        {"LONGITUDE", MMDB_DATA_TYPE_DOUBLE, {"location", "longitude"}},
+    };
+
+    for (const auto& field : fields) {
+        MMDB_entry_data_s entry;
+        int status = MMDB_aget_value(&record, &entry, field.path);
+        if (status != MMDB_SUCCESS || !entry.has_data || entry.type != field.type) {
+            continue;
+        }
+        if (field.type == MMDB_DATA_TYPE_UTF8_STRING) {
+            trans.m_variableGeo.set(field.name,
+                std::string(entry.utf8_string, entry.data_size), 0);
+        } else {
+            trans.m_variableGeo.set(field.name, std::to_string(entry.double_value), 0);
+        }
+    }
 }
 #endif
 
@@ -165,62 +189,7 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
             return true;
         }
 
-        MMDB_entry_data_s entry_data;
-
-        int status = MMDB_get_value(&r.entry, &entry_data,
-            "country", "iso_code", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
-            trans->m_variableGeo.set("COUNTRY_CODE",
-                std::string(entry_data.utf8_string,
-                    entry_data.data_size), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "country", "names", "en", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
-            trans->m_variableGeo.set("COUNTRY_NAME",
-                std::string(entry_data.utf8_string,
-                    entry_data.data_size), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "continent", "names", "en", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
-            trans->m_variableGeo.set("COUNTRY_CONTINENT",
-                std::string(entry_data.utf8_string,
-                    entry_data.data_size), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "city", "names", "en", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
-            trans->m_variableGeo.set("CITY",
-                std::string(entry_data.utf8_string,
-                    entry_data.data_size), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "postal", "code", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_UTF8_STRING)) {
-            trans->m_variableGeo.set("POSTAL_CODE",
-                std::string(entry_data.utf8_string,
-                    entry_data.data_size), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "location", "latitude", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_DOUBLE)) {
-            trans->m_variableGeo.set("LATITUDE",
-                std::to_string(entry_data.double_value), 0);
-        }
-
-        status = MMDB_get_value(&r.entry, &entry_data,
-            "location", "longitude", NULL);
-        if (hasMaxMindField(status, entry_data, MMDB_DATA_TYPE_DOUBLE)) {
-            trans->m_variableGeo.set("LONGITUDE",
-                std::to_string(entry_data.double_value), 0);
-        }
-
+        populateMaxMindGeo(r.entry, *trans);
     }
 #endif
 
