@@ -278,14 +278,10 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
                 trans->m_variableGeo.set("POSTAL_CODE",
                     std::string(gir->postal_code), 0);
             }
-            if (gir->latitude) {
-                trans->m_variableGeo.set("LATITUDE",
-                    std::to_string(gir->latitude), 0);
-            }
-            if (gir->longitude) {
-                trans->m_variableGeo.set("LONGITUDE",
-                    std::to_string(gir->longitude), 0);
-            }
+            trans->m_variableGeo.set("LATITUDE",
+                std::to_string(gir->latitude), 0);
+            trans->m_variableGeo.set("LONGITUDE",
+                std::to_string(gir->longitude), 0);
             if (gir->metro_code) {
                 trans->m_variableGeo.set("DMA_CODE",
                     std::to_string(gir->metro_code), 0);
