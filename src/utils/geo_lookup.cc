@@ -243,6 +243,17 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 
 #ifdef WITH_GEOIP
     if (m_version == VERSION_GEOIP) {
+        if (m_gi->databaseType == GEOIP_COUNTRY_EDITION) {
+            const char *countryCode = GeoIP_country_code_by_addr(m_gi, target.c_str());
+            if (!countryCode) {
+                return false;
+            }
+            if (trans) {
+                trans->m_variableGeo.set("COUNTRY_CODE", countryCode, 0);
+            }
+            return true;
+        }
+
         GeoIPRecord *gir;
         gir = GeoIP_record_by_name(m_gi, target.c_str());
         if (gir == NULL) {
