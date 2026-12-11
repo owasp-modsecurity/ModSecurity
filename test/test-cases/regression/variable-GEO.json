@@ -2,6 +2,19 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "title": "Testing GEO database replacement rejects an unsupported legacy database",
+    "resource": "geoip",
+    "expected": {
+      "parser_error": "Unsupported legacy GeoIP database edition: test-cases/data/geo/README.txt"
+    },
+    "rules": [
+      "SecGeoLookupDb test-cases/data/geo/GeoIPCity.dat",
+      "SecGeoLookupDb test-cases/data/geo/README.txt"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
     "title": "Testing GEO database replacement from MaxMind to legacy GeoIP",
     "resource": "geoip-and-maxmind",
     "client": {
