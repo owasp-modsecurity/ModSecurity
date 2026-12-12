@@ -1,10 +1,12 @@
 {
+  "builtin-baseline": "5c8b3700af43c3ea5f3f8ddc864ad5dd5b9f372e",
   "dependencies": [
     "curl",
     "libxml2",
     "lua",
     "pcre2",
     "yajl",
-    "apr"
+    "apr",
+    "apr-util"
   ]
 }
