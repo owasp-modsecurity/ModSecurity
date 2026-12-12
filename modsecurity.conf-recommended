@@ -109,6 +109,15 @@ SecPcreMatchLimitRecursion 1000
 #
 # MSC_PCRE_LIMITS_EXCEEDED: PCRE match limits were exceeded.
 # MSC_PCRE_ERROR: a regular expression failed to compile or execute.
+# MSC_MULTIPART_FILENAME_MISMATCH: a multipart part carries both filename and
+#   filename*, and the two values differ. Both values are added to FILES and
+#   MULTIPART_FILENAME, but backends pick different ones (e.g. PHP uses
+#   filename). This is not an internal error, and it does not set
+#   MULTIPART_STRICT_ERROR. Some clients (e.g. .NET HttpClient) send an
+#   RFC 2047 encoded filename next to filename* for non-ASCII names, which
+#   sets this flag. To allow those uploads, exclude only this flag:
+#
+#   SecRuleUpdateTargetById 200005 "!TX:MSC_MULTIPART_FILENAME_MISMATCH"
 #
 SecRule TX:/^MSC_/ "!@streq 0" \
     "id:'200005',phase:2,t:none,log,deny,msg:'ModSecurity internal error flagged: %{MATCHED_VAR_NAME}'"

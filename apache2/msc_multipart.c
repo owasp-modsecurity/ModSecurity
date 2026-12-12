@@ -421,13 +421,16 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
 
         /* Backends disagree on which of filename and filename* they use
          * (PHP takes filename, RFC 2231 decoders take filename*). Both
-         * are inspected; flag the part when they differ.
+         * are inspected; set TX:MSC_MULTIPART_FILENAME_MISMATCH when they
+         * differ. The flag is not part of MULTIPART_STRICT_ERROR; rule
+         * 200005 in modsecurity.conf-recommended blocks on it.
          */
         if (msr->mpd->mpp->filename != NULL && msr->mpd->mpp->filename_star != NULL
             && strcmp(msr->mpd->mpp->filename, msr->mpd->mpp->filename_star) != 0)
         {
-            msr->mpd->flag_invalid_part = 1;
-            msr_log(msr, 4, "Multipart: Warning: filename and filename* differ: %s / %s.",
+            msre_op_set_tx_flag(msr, "MSC_MULTIPART_FILENAME_MISMATCH");
+            msr_log(msr, 4, "Multipart: Warning: filename and filename* differ: %s / %s. "
+                "Set TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.",
                 log_escape_nq(msr->mp, msr->mpd->mpp->filename),
                 log_escape_nq(msr->mp, msr->mpd->mpp->filename_star));
         }
