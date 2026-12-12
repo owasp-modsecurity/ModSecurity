@@ -232,9 +232,10 @@ RegexResult Regex::searchOneMatch(const std::string& s, std::vector<SMatchCaptur
             continue;
         }
         if (end < start) {
-            // \K reached through a subroutine call in a lookaround can
-            // report a match that starts after its end; take it as an
-            // empty match where it ends
+            // \K in a lookaround (directly with legacy PCRE and PCRE2
+            // before 10.38, through a subroutine call up to PCRE2 10.46)
+            // can report a match that starts after its end; take it as
+            // an empty match where it ends
             start = end;
         }
         size_t len = end - start;
@@ -315,9 +316,10 @@ RegexResult Regex::searchGlobal(const std::string& s, std::vector<SMatchCapture>
             size_t matchStart = ovector[0];
             size_t matchEnd = ovector[1];
             if (matchEnd < matchStart) {
-                // \K reached through a subroutine call in a lookaround can
-                // report a match that starts after its end; take it as an
-                // empty match where it ends
+                // \K in a lookaround (directly with legacy PCRE and PCRE2
+                // before 10.38, through a subroutine call up to PCRE2 10.46)
+                // can report a match that starts after its end; take it as
+                // an empty match where it ends
                 matchStart = matchEnd;
             }
             const size_t matchLen = matchEnd - matchStart;
