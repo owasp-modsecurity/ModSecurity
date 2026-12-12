@@ -635,13 +635,17 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
 
     // A part can carry both filename and filename*. Backends disagree on
     // which one they use (PHP takes filename, RFC 2231 decoders take
-    // filename*), so expose both and flag the part when they differ.
+    // filename*), so expose both, and set TX:MSC_MULTIPART_FILENAME_MISMATCH
+    // when they differ. The flag is not part of MULTIPART_STRICT_ERROR; rule
+    // 200005 in modsecurity.conf-recommended blocks on it.
     if (!m_mpp->m_filenameStar.empty() && !m_mpp->m_filename.empty()
         && m_mpp->m_filenameStar != m_mpp->m_filename) {
-        m_flag_invalid_part = 1;
+        m_transaction->m_collections.m_tx_collection->storeOrUpdateFirst(
+            "MSC_MULTIPART_FILENAME_MISMATCH", "1");
         ms_dbg_a(m_transaction, 4, "Multipart: Warning: filename and " \
             "filename* differ: " + m_mpp->m_filename + " / " \
-            + m_mpp->m_filenameStar + ".");
+            + m_mpp->m_filenameStar + ". Set " \
+            "TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.");
         m_transaction->m_variableMultipartFileName.set(m_mpp->m_name,
             m_mpp->m_filename, m_mpp->m_filenameOffset);
     }
