@@ -13,6 +13,10 @@
  *
  */
 
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <string>
 
 #include "modsecurity/rules_set_properties.h"
@@ -29,7 +33,6 @@ namespace modsecurity {
 void ConfigUnicodeMap::loadConfig(std::string f, double configCodePage,
     RulesSetProperties *driver, std::string *errg) {
     char *buf = NULL;
-    char *hmap = NULL;
     const char *p = NULL;
     char *savedptr = NULL;
     int found = 0;
@@ -58,30 +61,25 @@ void ConfigUnicodeMap::loadConfig(std::string f, double configCodePage,
         length = file_stream.tellg();
         file_stream.seekg (0, file_stream.beg);
     } else {
-        std::stringstream ss;
-        ss << "Failed to open the unicode map file from: " << f << " ";
-        errg->assign(ss.str());
+        errg->assign("Failed to open the unicode map file from: " + f + " ");
         return;
     }
 
     if (length <= 0) {
-        std::stringstream ss;
-        ss << "Failed to open the unicode map file from: " << f << " ";
-        errg->assign(ss.str());
+        errg->assign("Failed to open the unicode map file from: " + f + " ");
         return;
     }
 
     buf = new char[length+1];
-    if (!buf) {
-        std::stringstream ss;
-        ss << "Failed to open the unicode map file from: " << f << " ";
-        errg->assign(ss.str());
+    file_stream.read(buf, length);
+
+    if (!file_stream) {
+        delete[] buf;
+        errg->assign("Failed to read the unicode map file from: " + f + " ");
         return;
     }
 
-    memset(buf, '\0', (sizeof(char)*(length+1)));
-
-    file_stream.read(buf, length);
+    buf[length] = '\0';
     file_stream.close();
 
     p = strtok_r(buf, CODEPAGE_SEPARATORS, &savedptr);
@@ -94,19 +92,22 @@ void ConfigUnicodeMap::loadConfig(std::string f, double configCodePage,
         }
 
         if (found == 1 && (strchr(p,':') != NULL))   {
-            char *mapping = strdup(p);
             processing = 1;
 
-            if (mapping != NULL) {
-                const char *ucode = strtok_r(mapping, ":", &hmap);
-                int code = strtol(ucode, nullptr, 16);
-                int map = strtol(hmap, nullptr, 16);
-                if (code >= 0 && code <= 65535)    {
-                    driver->m_unicodeMapTable.m_unicodeMapTable->change(code, map);
-                }
+            char *end;
+            long code = strtol(p, &end, 16);
 
-                free(mapping);
-                mapping = NULL;
+            if (end != p && *end == ':') {
+                const char *start = end + 1;
+                long map = strtol(start, &end, 16);
+
+                if (end != start && *end == '\0'
+                    && code >= 0 && code <= 65535
+                    && map >= 0 && map <= 255)
+                {
+                    driver->m_unicodeMapTable.m_unicodeMapTable->change(
+                        static_cast<int>(code), static_cast<int16_t>(map));
+                }
             }
         }
 

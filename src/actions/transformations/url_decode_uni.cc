@@ -15,29 +15,58 @@
 
 #include "url_decode_uni.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
 #include "modsecurity/rules_set.h"
+#include "modsecurity/transaction.h"
 #include "src/utils/string.h"
 
 using namespace modsecurity::utils::string;
 
 namespace modsecurity::actions::transformations {
 
+static inline bool find_first_special(std::string_view value, std::size_t &first_special) {
+    const std::size_t pct_pos = value.find('%');
 
-/**
- *
- * IMP1 Assumes NUL-terminated
- */
+    // Only characters before pct_pos can appear earlier than pct_pos.
+    const std::size_t search_end = (pct_pos == std::string_view::npos) ? value.size() : pct_pos;
+    const std::size_t plus_pos = value.substr(0, search_end).find('+');
+
+    if (plus_pos != std::string_view::npos) {
+        first_special = plus_pos;
+        return true;
+    }
+
+    if (pct_pos != std::string_view::npos) {
+        first_special = pct_pos;
+        return true;
+    }
+
+    return false;
+}
+
 static inline bool inplace(std::string &value,
     const Transaction *t) {
+    std::size_t first_special = 0;
+    // Skip the fast path for short strings where its overhead outweighs the benefit.
+    if (value.size() >= 32) {
+        if (!find_first_special(value, first_special)) {
+            return false;
+        }
+    }
+
     bool changed = false;
     auto d = reinterpret_cast<unsigned char*>(value.data());
     const unsigned char *input = d;
     const auto input_len = value.length();
 
-    std::string::size_type i, count, fact, j, xv;
-    int hmap = -1;
+    std::string::size_type i;
 
-    i = count = 0;
+    i = first_special;
+    d += first_special;
     while (i < input_len) {
         if (input[i] == '%') {
             if ((i + 1 < input_len) &&
@@ -51,33 +80,21 @@ static inline bool inplace(std::string &value,
                         (VALID_HEX(input[i + 4])) &&
                         (VALID_HEX(input[i + 5]))) {
 
-                        fact = 1;
+                        int16_t hmap = -1;
 
                         if (t
                             && t->m_rules->m_unicodeMapTable.m_set == true
                             && t->m_rules->m_unicodeMapTable.m_unicodeMapTable != NULL
                             && t->m_rules->m_unicodeMapTable.m_unicodeCodePage > 0)  {
 
-                            int Code = 0;
+                            unsigned int code =
+                                (static_cast<unsigned int>(xsingle2c(input + i + 2)) << 12) |
+                                (static_cast<unsigned int>(xsingle2c(input + i + 3)) << 8) |
+                                (static_cast<unsigned int>(xsingle2c(input + i + 4)) << 4) |
+                                xsingle2c(input + i + 5);
 
-                            for (j = 5; j >= 2; j--) {
-                                if (isxdigit((input[i+j]))) {
-                                    if (input[i+j] >= 97) {
-                                        xv = (input[i+j] - 97) + 10;
-                                    } else if (input[i+j] >= 65)  {
-                                        xv = (input[i+j] - 65) + 10;
-                                    } else {
-                                        xv = (input[i+j]) - 48;
-                                    }
-                                    Code += (xv * fact);
-                                    fact *= 16;
-                                }
-                            }
-
-                            if (Code >= 0 && Code <= 65535)  {
-                                RulesSet *r = t->m_rules;
-                                hmap = r->m_unicodeMapTable.m_unicodeMapTable->at(Code);
-                            }
+                            // code is guaranteed to be between 0 and 65535
+                            hmap = t->m_rules->m_unicodeMapTable.m_unicodeMapTable->at(code);
                         }
 
                         if (hmap != -1)  {
@@ -128,7 +145,6 @@ static inline bool inplace(std::string &value,
                     } else {
                         /* Not a valid encoding, skip this % */
                         *d++ = input[i++];
-                        count++;
                     }
                 } else {
                     /* Not enough bytes available, skip this % */
@@ -147,8 +163,6 @@ static inline bool inplace(std::string &value,
             i++;
         }
     }
-
-    *d = '\0';
 
     value.resize(d - input);
     return changed;
