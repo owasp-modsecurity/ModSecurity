@@ -144,7 +144,10 @@ endmacro()
 include_package(yajl HAVE_YAJL)
 include_package(libxml2 HAVE_LIBXML2)
 include_package(lua HAVE_LUA)
-include_package(CURL HAVE_CURL)
+if(HAVE_CURL)
+  # Windows uses CURLSSLOPT_NATIVE_CA, introduced in libcurl 7.71.0.
+  find_package(CURL 7.71.0 REQUIRED)
+endif()
 include_package(lmdb HAVE_LMDB)
 include_package(maxminddb HAVE_MAXMIND)
 
