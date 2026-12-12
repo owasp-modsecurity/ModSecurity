@@ -94,7 +94,8 @@ class Regex {
 
 #ifndef WITH_PCRE
     pcre2_code *m_pc;
-    int m_pcje;
+    int m_pcje = -1;
+    uint32_t m_requiredPairs = 1;
 #else
     pcre *m_pc = nullptr;
     pcre_extra *m_pce = nullptr;
