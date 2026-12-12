@@ -35,7 +35,9 @@
 #include <pcre.h>
 #endif
 #include <curl/curl.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -139,6 +141,7 @@ static int                    checkpoint_interval = 60;
 static apr_time_t             checkpoint_time_last = 0;
 static const char            *collector_root = NULL;
 static apr_table_t           *conf = NULL;
+static long                   connect_timeout = 15;
 static const char            *console_uri = NULL;
 static apr_array_header_t    *curl_handles = NULL;
 static int                    current_workers = 0;
@@ -168,9 +171,10 @@ static apr_pool_t            *thread_pool = NULL;
 static apr_pool_t            *recv_pool = NULL;
 static apr_array_header_t    *queue = NULL;
 static const char            *queue_path = NULL;
-static int                    ssl_validation = 0;
-static int                    tlsprotocol = 1;
-static curl_version_info_data* curlversion = NULL;
+static int                    ssl_validation = 1;
+static const char            *tls_ca_file = NULL;
+static int                    tlsprotocol = 2;
+static long                   transfer_timeout = 60;
 /* static apr_time_t             queue_time = 0; */
 static int                    running = 0;
 static const char            *sensor_password = NULL;
@@ -778,6 +782,27 @@ static void read_configuration(void)
 }
 
 
+static long read_timeout(const char *name, long default_seconds)
+{
+    const char *value = apr_table_get(conf, name);
+    char *end;
+    long seconds;
+
+    if (value == NULL) return default_seconds;
+
+    errno = 0;
+    seconds = strtol(value, &end, 10);
+    if (errno == ERANGE || end == value || *end != '\0' || seconds <= 0 ||
+        seconds > LONG_MAX / 1000) {
+        error_log(LOG_ERROR, NULL, "%s must be a positive timeout in seconds.",
+                  name);
+        logc_shutdown(1);
+    }
+
+    return seconds;
+}
+
+
 /**
  * Initialize the configuration.
  */
@@ -822,25 +847,18 @@ static void init_configuration(void)
         startup_delay = atoi(s);
     }
 
-    /* TLS Protocol - TLSv1(0) TLSv1.1(1) TLSv1.2(2) (SSLv3 not supported) */
+    /* TLS minimum: TLSv1.0 (0), TLSv1.1 (1), or TLSv1.2 (2). */
     s = apr_table_get(conf, "TLSProtocol");
     if (s != NULL) {
-    	int num = atoi(s);
-    	switch (num) {
-    	case 0:
-    		tlsprotocol = 0;
-    		break;
-    	case 1:
-    		tlsprotocol = 1;
-    		break;
-    	case 2:
-    		tlsprotocol = 2;
-    		break;
-    	default:
-    		tlsprotocol = 2; /* Default is TLSv1.2 */
-    	}
+        char *end;
+        long protocol = strtol(s, &end, 10);
+        if (end != s && *end == '\0' && protocol >= 0 && protocol <= 2) {
+            tlsprotocol = (int)protocol;
+        }
     }
-    curlversion = curl_version_info(CURLVERSION_NOW);
+
+    connect_timeout = read_timeout("ConnectTimeout", connect_timeout);
+    transfer_timeout = read_timeout("TransferTimeout", transfer_timeout);
 
     if ( startup_delay > 0 ) {
         error_log(LOG_NOTICE, NULL,
@@ -857,7 +875,9 @@ static void init_configuration(void)
     error_log(LOG_DEBUG2, NULL, "ErrorLogLevel=%d", error_log_level);
     error_log(LOG_DEBUG2, NULL, "StartupDelay=%d", startup_delay);
     error_log(LOG_DEBUG2, NULL, "TLSProtocol=%d", tlsprotocol);
-    error_log(LOG_DEBUG2, NULL, "cURL version=%s",  curlversion->version);
+    error_log(LOG_DEBUG2, NULL, "cURL version=%s", curl_version());
+    error_log(LOG_DEBUG2, NULL, "ConnectTimeout=%ld", connect_timeout);
+    error_log(LOG_DEBUG2, NULL, "TransferTimeout=%ld", transfer_timeout);
 
     s = apr_table_get(conf, "CheckpointInterval");
     if (s != NULL) {
@@ -869,15 +889,17 @@ static void init_configuration(void)
     s = apr_table_get(conf, "InsecureNoCheckCert");
     if (s != NULL) {
         int num = atoi(s);
-        if (num)
-        {
-            ssl_validation = 0;
-        }
-        else
-        {
-            ssl_validation = 1;
-        }
+        ssl_validation = (num == 0);
         error_log(LOG_DEBUG2, NULL, "InsecureNoCheckCert=%d", num);
+    }
+
+    s = apr_table_get(conf, "TLSCAFile");
+    if (s != NULL) {
+        tls_ca_file = file_path(s);
+        if (tls_ca_file == NULL) {
+            error_log(LOG_ERROR, NULL, "Unable to resolve TLSCAFile.");
+            logc_shutdown(1);
+        }
     }
 
     s = apr_table_get(conf, "QueuePath");
@@ -1207,6 +1229,58 @@ static int curl_debugfunction(CURL *curl, curl_infotype infotype,
 }
 
 
+#define MLOGC_CURL_OPTION_FAILED(curl, res, option, value) \
+    (((res) = curl_easy_setopt(curl, option, value)) != CURLE_OK)
+
+static CURLcode configure_curl_handle(CURL *curl)
+{
+    static const long tls_versions[] = {
+        CURL_SSLVERSION_TLSv1_0,
+        CURL_SSLVERSION_TLSv1_1,
+        CURL_SSLVERSION_TLSv1_2
+    };
+    /* A libcurl build without TLS still supports plain HTTP collectors. */
+    const int supports_tls = (curl_version_info(CURLVERSION_NOW)->features &
+                              CURL_VERSION_SSL) != 0;
+    CURLcode res;
+
+    if (MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_UPLOAD, 1L) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_URL, console_uri) ||
+#if LIBCURL_VERSION_NUM >= 0x075500
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_PROTOCOLS_STR,
+                                 supports_tls ? "http,https" : "http") ||
+#else
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_PROTOCOLS,
+                                 (long)CURLPROTO_HTTP |
+                                 (supports_tls ? (long)CURLPROTO_HTTPS : 0L)) ||
+#endif
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_FOLLOWLOCATION, 0L) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_HTTPAUTH, (long)CURLAUTH_BASIC) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_CONNECTTIMEOUT, connect_timeout) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_TIMEOUT, transfer_timeout) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_NOSIGNAL, 1L) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_HEADER, 1L) ||
+        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_WRITEFUNCTION, curl_writefunction)) {
+        return res;
+    }
+
+    if (supports_tls &&
+        (MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSL_VERIFYPEER,
+                                  ssl_validation ? 1L : 0L) ||
+         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSL_VERIFYHOST,
+                                  ssl_validation ? 2L : 0L) ||
+         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSLVERSION,
+                                  tls_versions[tlsprotocol]) ||
+         (tls_ca_file != NULL &&
+          MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_CAINFO, tls_ca_file)))) {
+        return res;
+    }
+
+    return CURLE_OK;
+}
+
+#undef MLOGC_CURL_OPTION_FAILED
+
 /**
  * Initialise the necessary resources and structures.
  */
@@ -1216,8 +1290,6 @@ static void logc_init(void)
     apr_status_t rc = 0;
     const char *errptr = NULL;
     int i, erroffset;
-    /* cURL major, minor and patch version */
-    short cmaj, cmin, cpat = 0;
 #ifndef WITH_PCRE
     int pcre2_errorcode = 0;
     PCRE2_SIZE pcre2_erroffset = 0;
@@ -1261,68 +1333,23 @@ static void logc_init(void)
 
     /* Initialise a number of Curl handles. */
     for(i = 0; i < max_connections; i++) {
-        CURL *curl = NULL;
+        CURL *curl = curl_easy_init();
+        CURLcode res;
 
-        /* Create cURL handle. */
-        curl = curl_easy_init();
-
-        /* Pre-configure the handle. */
-        curl_easy_setopt(curl, CURLOPT_UPLOAD, TRUE);
-        curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, (char *)NULL);
-        curl_easy_setopt(curl, CURLOPT_URL, console_uri);
-        curl_easy_setopt(curl, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-
-        if (ssl_validation)
-        {
-            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1);
-            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 1);
-        }
-        else
-        {
-            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, FALSE);
-            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0);
+        if (curl == NULL) {
+            error_log(LOG_ERROR, NULL, "Unable to create cURL handle.");
+            logc_shutdown(1);
         }
 
-
-        /* Seems like CURL_SSLVERSION_TLSv1_2 is not supported on libcurl
-         * < v7.34.0
-         *
-         * version_num is a 24 bit number created like this:
-         * <8 bits major number> | <8 bits minor number> | <8 bits patch number>.
-         */
-        switch (tlsprotocol) {
-        case 0:
-        	curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_0);
-        	break;
-        case 1:
-        	curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_1);
-        	break;
-        case 2:
-        	curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
-        	break;
-        default:
-        	curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
-        	break;
+        res = configure_curl_handle(curl);
+        if (res != CURLE_OK) {
+            error_log(LOG_ERROR, NULL, "Unable to configure cURL handle: %s",
+                      curl_easy_strerror(res));
+            curl_easy_cleanup(curl);
+            logc_shutdown(1);
         }
-        cmaj = curlversion->version_num >> 16;
-        cmin = (curlversion->version_num & 0x00ff00) >> 8;
-        cpat = (curlversion->version_num & 0x0000ff);
-        /* If cURL version < v7.34.0, use TLS v1.x */
-        if (cmaj <= 7 && cmin < 34) {
-        	curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1);
-        }
-
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15);
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, TRUE);
-        curl_easy_setopt(curl, CURLOPT_HEADER, TRUE);
-
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_writefunction);
 
         *(CURL **)apr_array_push(curl_handles) = curl;
-    }
-
-    if (cmaj <= 7 && cmin < 34) {
-    	error_log(LOG_DEBUG2, NULL, "TLSv1.2 is unsupported in cURL %d.%d.%d",  cmaj, cmin, cpat);
     }
 
 #ifndef WITH_PCRE
