@@ -26,6 +26,10 @@ if (defined $ARGV[0]) {
     done();
 }
 
+if (system($TEST, '-t', 'curl-write') != 0) {
+    quit(1, 'Remote download write callback tests failed.');
+}
+
 for my $type (sort @TYPES) {
     my $dir = "$SCRIPTDIR/$type";
     my @cfg = ();

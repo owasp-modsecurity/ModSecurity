@@ -19,6 +19,10 @@
 
 #ifdef WITH_CURL
 #include <curl/curl.h>
+#include <apr_uri.h>
+
+#define MSC_REMOTE_DOWNLOAD_CONNECT_TIMEOUT 15L
+#define MSC_REMOTE_DOWNLOAD_TOTAL_TIMEOUT 60L
 #endif
 
 #include <apu.h>
@@ -261,7 +265,7 @@ const char *msc_remote_invoke_cmd(const command_rec *cmd, cmd_parms *parms,
  * @param error_msg pointer an char pointer, filled is something went wrong.
  *
  * @retval n>=0 everything went fine.
- * @retval n<-1 Something wrong happened, further details on error_msg.
+ * @retval n<0 Something wrong happened, further details on error_msg or the warning log.
  *         n=-2 Download failed, but operation should not be aborted.
  *         n=-3 ModSecurity was not compiled with curl support.
  *
@@ -269,135 +273,154 @@ const char *msc_remote_invoke_cmd(const command_rec *cmd, cmd_parms *parms,
 int msc_remote_download_content(apr_pool_t *mp, const char *uri, const char *key,
     struct msc_curl_memory_buffer_t *chunk, char **error_msg)
 {
-#ifdef WITH_CURL
-    CURL *curl;
-    CURLcode res;
-
-    char id[(APR_SHA1_DIGESTSIZE*2) + 1];
-    char *apr_id = NULL;
-    char *beacon_str = NULL;
-    char *beacon_apr = NULL;
-    int beacon_str_len = 0;
-    int ret = 0;
-
+    chunk->memory = NULL;
     chunk->size = 0;
 
+#ifdef WITH_CURL
+    CURL *curl = NULL;
+    CURLcode res;
+    struct curl_slist *headers = NULL;
+    const char *request_headers[3];
+    size_t i;
+    char id[(APR_SHA1_DIGESTSIZE*2) + 1];
+    char *beacon_str;
+    int beacon_str_len;
+    const char *failure = NULL;
+    long http_status = 0;
+#ifdef WIN32
+    char ca_bundle[2049];
+    char *filename;
+    DWORD ca_bundle_len;
+#endif
+
+    /* Pair libcurl's global state with the configuration pool lifetime (#3590). */
+    if (modsecurity_curl_global_init(mp) != 0) {
+        failure = "Unable to initialise libcurl";
+        goto failed;
+    }
+    curl = curl_easy_init();
+    if (curl == NULL) {
+        failure = "Unable to create a libcurl handle";
+        goto failed;
+    }
+
+    /* Successful responses with an empty body still return a valid string. */
+    chunk->memory = malloc(1);
+    if (chunk->memory == NULL) {
+        failure = "Unable to allocate the response buffer";
+        goto failed;
+    }
+    chunk->memory[0] = '\0';
+
     memset(id, '\0', sizeof(id));
-    if (msc_status_engine_unique_id(id))
-    {
+    if (msc_status_engine_unique_id(id)) {
         sprintf(id, "no unique id");
     }
-
-    apr_id = apr_psprintf(mp, "ModSec-unique-id: %s", id);
-
-    /* Without this, curl_easy_init() initialises libcurl on its own and
-     * nothing ever cleans that up (#3590). */
-    modsecurity_curl_global_init(mp);
-    curl = curl_easy_init();
+    request_headers[0] = apr_psprintf(mp, "ModSec-unique-id: %s", id);
 
     beacon_str_len = msc_beacon_string(NULL, 0);
-
-    beacon_str = malloc(sizeof(char) * beacon_str_len + 1);
-    if (beacon_str == NULL)
-    {
-        beacon_str = "Failed to retrieve beacon string";
-        beacon_apr = apr_psprintf(mp, "ModSec-status: %s", beacon_str);
-    }
-    else
-    {
+    beacon_str = apr_palloc(mp, beacon_str_len);
+    if (beacon_str != NULL) {
         msc_beacon_string(beacon_str, beacon_str_len);
-        beacon_apr = apr_psprintf(mp, "ModSec-status: %s", beacon_str);
-        free(beacon_str);
+    }
+    request_headers[1] = apr_psprintf(mp, "ModSec-status: %s",
+        beacon_str != NULL ? beacon_str : "Failed to retrieve beacon string");
+    request_headers[2] = key != NULL ? apr_psprintf(mp, "ModSec-key: %s", key) : NULL;
+
+    for (i = 0; i < (key != NULL ? 3U : 2U); i++) {
+        struct curl_slist *next = request_headers[i] != NULL ?
+            curl_slist_append(headers, request_headers[i]) : NULL;
+        if (next == NULL) {
+            failure = "Unable to allocate the libcurl request headers";
+            goto failed;
+        }
+        headers = next;
     }
 
-    if (curl)
-    {
-        struct curl_slist *headers_chunk = NULL;
-#ifdef WIN32
-        char *buf = malloc(sizeof(TCHAR) * (2048 + 1));
-       if (buf == NULL) { /* malloc failed... */
-           *error_msg = apr_psprintf(mp, "Unable to allocate memory");
-           ret = -2;
-           goto failed;    
-       }    
-        char *ptr = NULL;
-        DWORD res_len;
+#define SET_DOWNLOAD_OPTION(option, value) do { \
+        res = curl_easy_setopt(curl, option, value); \
+        if (res != CURLE_OK) { \
+            failure = apr_psprintf(mp, "Unable to set " #option ": %s", \
+                curl_easy_strerror(res)); \
+            goto failed; \
+        } \
+    } while (0)
+
+    SET_DOWNLOAD_OPTION(CURLOPT_URL, uri);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    SET_DOWNLOAD_OPTION(CURLOPT_PROTOCOLS_STR, "https");
+#else
+    SET_DOWNLOAD_OPTION(CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
 #endif
-        curl_easy_setopt(curl, CURLOPT_URL, uri);
-
-        headers_chunk = curl_slist_append(headers_chunk, apr_id);
-        headers_chunk = curl_slist_append(headers_chunk, beacon_apr);
-        if (key != NULL)
-        {
-            char *header_key = NULL;
-            header_key = apr_psprintf(mp, "ModSec-key: %s", key);
-            headers_chunk = curl_slist_append(headers_chunk, header_key);
-        }
-
-        /* Make it TLS 1.2 at least. */
-        curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
-
+    SET_DOWNLOAD_OPTION(CURLOPT_FOLLOWLOCATION, 0L);
+    SET_DOWNLOAD_OPTION(CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
+    SET_DOWNLOAD_OPTION(CURLOPT_SSL_VERIFYPEER, 1L);
+    SET_DOWNLOAD_OPTION(CURLOPT_SSL_VERIFYHOST, 2L);
 #ifdef WIN32
-        res_len = SearchPathA(NULL, "curl-ca-bundle.crt", NULL, (2048 + 1), buf, &ptr);
-        if (res_len > 0) {
-            curl_easy_setopt(curl, CURLOPT_CAINFO, strdup(buf));
-        }
-        free(buf);
-#endif
-
-        /* those are the default options, but lets make sure */
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-
-        /* send all data to this function  */
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, msc_curl_write_memory_cb);
-
-        /* we pass our 'chunk' struct to the callback function */
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)chunk);
-
-        curl_easy_setopt(curl, CURLOPT_USERAGENT, "modesecurity");
-        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_chunk);
-
-        /* We want Curl to return error in case there is an HTTP error code */
-        curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1);
-
-        res = curl_easy_perform(curl);
-
-        if (res != CURLE_OK)
-        {
-            if (remote_rules_fail_action == REMOTE_RULES_WARN_ON_FAIL)
-            {
-                if (remote_rules_fail_message == NULL)
-                {
-                    remote_rules_fail_message = "";
-                }
-
-                remote_rules_fail_message = apr_psprintf(mp, "%sFailed to " \
-                            "download: \"%s\" error: %s. ",
-                            remote_rules_fail_message, uri,
-                            curl_easy_strerror(res));
-
-                ret = -2;
-                goto failed;
-            }
-            else
-            {
-                *error_msg = apr_psprintf(mp, "Failed to download: \"%s\" " \
-                    "error: %s ",
-                    uri, curl_easy_strerror(res));
-
-                ret = -1;
-                goto failed;
-            }
-        }
-
-        curl_slist_free_all(headers_chunk);
+    ca_bundle_len = SearchPathA(NULL, "curl-ca-bundle.crt", NULL,
+        (DWORD)sizeof(ca_bundle), ca_bundle, &filename);
+    if (ca_bundle_len > 0 && ca_bundle_len < sizeof(ca_bundle)) {
+        SET_DOWNLOAD_OPTION(CURLOPT_CAINFO, ca_bundle);
     }
+#endif
+    SET_DOWNLOAD_OPTION(CURLOPT_NOSIGNAL, 1L);
+    SET_DOWNLOAD_OPTION(CURLOPT_CONNECTTIMEOUT, MSC_REMOTE_DOWNLOAD_CONNECT_TIMEOUT);
+    SET_DOWNLOAD_OPTION(CURLOPT_TIMEOUT, MSC_REMOTE_DOWNLOAD_TOTAL_TIMEOUT);
+    SET_DOWNLOAD_OPTION(CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)MSC_REMOTE_DOWNLOAD_MAX_SIZE);
+    SET_DOWNLOAD_OPTION(CURLOPT_WRITEFUNCTION, msc_curl_write_memory_cb);
+    SET_DOWNLOAD_OPTION(CURLOPT_WRITEDATA, (void *)chunk);
+    SET_DOWNLOAD_OPTION(CURLOPT_USERAGENT, "modesecurity");
+    SET_DOWNLOAD_OPTION(CURLOPT_HTTPHEADER, headers);
+    SET_DOWNLOAD_OPTION(CURLOPT_FAILONERROR, 1L);
+#undef SET_DOWNLOAD_OPTION
+
+    res = curl_easy_perform(curl);
+    if (res == CURLE_FILESIZE_EXCEEDED) {
+        failure = "Response exceeds the 10 MiB limit";
+        goto failed;
+    }
+    if (res != CURLE_OK) {
+        failure = res == CURLE_WRITE_ERROR ? "Unable to buffer the response within the 10 MiB limit" :
+            curl_easy_strerror(res);
+        goto failed;
+    }
+    res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status);
+    if (res != CURLE_OK) {
+        failure = curl_easy_strerror(res);
+        goto failed;
+    }
+    if (http_status != 200) {
+        failure = apr_psprintf(mp, "Expected HTTP 200, received %ld", http_status);
+        goto failed;
+    }
+
+    curl_easy_cleanup(curl);
+    curl_slist_free_all(headers);
+    return 0;
 
 failed:
-    curl_easy_cleanup(curl);
+    if (curl != NULL) {
+        curl_easy_cleanup(curl);
+    }
+    curl_slist_free_all(headers);
+    msc_remote_clean_chunk(chunk);
 
-    return ret;
+    {
+        apr_uri_t parsed_uri;
+        const char *target = "remote resource";
+
+        if (apr_uri_parse(mp, uri, &parsed_uri) == APR_SUCCESS && parsed_uri.hostname != NULL) {
+            target = apr_uri_unparse(mp, &parsed_uri,
+                APR_URI_UNP_OMITUSERINFO | APR_URI_UNP_OMITPATHINFO);
+        }
+        if (remote_rules_fail_action == REMOTE_RULES_WARN_ON_FAIL) {
+            remote_rules_fail_message = apr_psprintf(mp, "%sFailed to download \"%s\": %s. ",
+                remote_rules_fail_message != NULL ? remote_rules_fail_message : "", target, failure);
+            return -2;
+        }
+        *error_msg = apr_psprintf(mp, "Failed to download \"%s\": %s", target, failure);
+    }
+    return -1;
 #else
     return -3;
 #endif
@@ -746,7 +769,7 @@ int msc_remote_add_rules_from_uri(cmd_parms *orig_parms,
             {
                 *error_msg = apr_pstrcat(mp, "Unknown command in config: ",
                         cmd_name, NULL);
-                return -1;
+                goto parse_failed;
             }
 
             newdir = apr_pcalloc(mp, sizeof(ap_directive_t));
@@ -767,7 +790,7 @@ int msc_remote_add_rules_from_uri(cmd_parms *orig_parms,
                         remote_rules_server->context, rule);
                 if (*error_msg != NULL)
                 {
-                    return -1;
+                    goto parse_failed;
                 }
 
                 added_rules++;
@@ -777,7 +800,7 @@ int msc_remote_add_rules_from_uri(cmd_parms *orig_parms,
             {
                 *error_msg = "Command failed to execute (check file/folder" \
                     "permissions, syntax, etc.).";
-                return -1;
+                goto parse_failed;
             }
 #endif
 
@@ -789,11 +812,12 @@ next:
 
     remote_rules_server->amount_of_rules = added_rules;
 
-    if (remote_rules_server->crypto != 1)
-    {
-        msc_remote_clean_chunk(&downloaded_content);
-    }
+    msc_remote_clean_chunk(&downloaded_content);
     return 0;
+
+parse_failed:
+    msc_remote_clean_chunk(&downloaded_content);
+    return -1;
 #else
     *error_msg = "SecRemoteRules was not enabled during ModSecurity " \
         "compilation.";
@@ -804,20 +828,10 @@ next:
 
 int msc_remote_clean_chunk(struct msc_curl_memory_buffer_t *chunk)
 {
-    if (chunk->size == 0)
-    {
-        goto end;
-    }
-
-    if (chunk->memory == NULL)
-    {
-        goto end;
-    }
-
     free(chunk->memory);
+    chunk->memory = NULL;
     chunk->size = 0;
 
-end:
     return 0;
 }
 

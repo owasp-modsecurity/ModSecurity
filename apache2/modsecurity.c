@@ -189,10 +189,17 @@ static apr_status_t modsecurity_curl_cleanup(void *data) {
  * away. Every libcurl user in the module goes through here, so that
  * curl_easy_init() never initialises libcurl without a matching cleanup.
  */
-void modsecurity_curl_global_init(apr_pool_t *mp) {
-    curl_global_init(CURL_GLOBAL_ALL);
+int modsecurity_curl_global_init(apr_pool_t *mp) {
+    CURLcode result = curl_global_init(CURL_GLOBAL_ALL);
+
+    if (result != CURLE_OK) {
+        ap_log_perror(APLOG_MARK, APLOG_ERR, 0, mp,
+            "ModSecurity: Failed to initialise libcurl: %s", curl_easy_strerror(result));
+        return -1;
+    }
     apr_pool_cleanup_register(mp, NULL, modsecurity_curl_cleanup,
         apr_pool_cleanup_null);
+    return 0;
 }
 #endif
 

@@ -2683,6 +2683,7 @@ int ip_tree_from_uri(TreeRoot **rtree, char *uri,
 
             *error_msg = apr_psprintf(mp, "Invalid char \"%c\" in line %d " \
                 "of uri %s", word[i], line, uri);
+            msc_remote_clean_chunk(&chunk);
             return -1;
         }
 
@@ -2701,6 +2702,7 @@ int ip_tree_from_uri(TreeRoot **rtree, char *uri,
         {
             *error_msg = apr_psprintf(mp, "Could not add entry " \
                 "\"%s\" in line %d of file %s to IP list", word, line, uri);
+            msc_remote_clean_chunk(&chunk);
             return -1;
         }
 
@@ -2798,34 +2800,38 @@ int ip_tree_from_param(apr_pool_t *mp,
 }
 
 #ifdef WITH_CURL
-size_t msc_curl_write_memory_cb(void *contents, size_t size,
+size_t msc_curl_write_memory_cb(char *contents, size_t size,
         size_t nmemb, void *userp)
 {
-    size_t realsize = size * nmemb;
     struct msc_curl_memory_buffer_t *mem = (struct msc_curl_memory_buffer_t *)userp;
+    char *memory;
+    size_t realsize;
+#ifdef CURL_WRITEFUNC_ERROR
+    const size_t write_error = CURL_WRITEFUNC_ERROR;
+#else
+    const size_t write_error = 0;
+#endif
 
-    if (mem->size == 0)
-    {
-        mem->memory = malloc(realsize + 1);
-        if (mem->memory == NULL) {
-            return 0;
-        }
-        memset(mem->memory, '\0', sizeof(realsize + 1));
-    }
-    else
-    {
-        mem->memory = realloc(mem->memory, mem->size + realsize + 1);
-        memset(mem->memory + mem->size, '\0', sizeof(realsize + 1));
-    }
-
-    if (mem->memory == NULL) {
-        /* out of memory! */
+    if (size == 0 || nmemb == 0) {
         return 0;
     }
 
-    memcpy(&(mem->memory[mem->size]), contents, realsize);
+    /* Check the remaining space before multiplying the callback arguments. */
+    if (mem->size > MSC_REMOTE_DOWNLOAD_MAX_SIZE ||
+        nmemb > (MSC_REMOTE_DOWNLOAD_MAX_SIZE - mem->size) / size) {
+        return write_error;
+    }
+
+    realsize = size * nmemb;
+    memory = realloc(mem->memory, mem->size + realsize + 1);
+    if (memory == NULL) {
+        return write_error;
+    }
+
+    memcpy(memory + mem->size, contents, realsize);
     mem->size += realsize;
-    mem->memory[mem->size] = 0;
+    memory[mem->size] = '\0';
+    mem->memory = memory;
 
     return realsize;
 }

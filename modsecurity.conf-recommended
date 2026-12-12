@@ -6,6 +6,11 @@
 #
 SecRuleEngine DetectionOnly
 
+# Downloads for SecRemoteRules, @pmFromFile, and @ipMatchFromFile require
+# HTTPS and HTTP 200. ModSecurity rejects redirects. libcurl has a
+# 15-second connect timeout and a 60-second total timeout. Downloaded
+# content is limited to 10 MiB per response.
+
 
 # -- Request body handling ---------------------------------------------------
 
