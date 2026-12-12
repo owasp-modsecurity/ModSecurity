@@ -23,13 +23,11 @@
 #endif
 
 #ifdef __cplusplus
-#include <ctime>
-#include <iostream>
+#include <array>
 #include <string>
 #include <vector>
 #include <list>
 #include <set>
-#include <cstring>
 #include <limits>
 #include <algorithm>
 #include <cstdint>
@@ -256,16 +254,17 @@ class ConfigSet {
 class UnicodeMapHolder {
  public:
     UnicodeMapHolder() {
-        memset(m_data, -1, (sizeof(int)*65536));
+        m_data.fill(-1);
     };
 
-    int& operator[](int index) { return m_data[index]; }
-    int operator[](int index) const { return m_data[index]; }
+    int16_t& operator[](int index) { return m_data[index]; }
+    int16_t operator[](int index) const { return m_data[index]; }
 
-    int at(int index) const { return m_data[index]; }
-    void change(int i, int a) { m_data[i] = a; }
+    int16_t at(int index) const { return m_data[index]; }
+    void change(int i, int16_t a) { m_data[i] = a; }
 
-    int m_data[65536];
+private:
+    std::array<int16_t, 65536> m_data;
 };
 
 
@@ -287,8 +286,6 @@ class ConfigUnicodeMap {
         m_set = true;
         m_unicodeCodePage = from->m_unicodeCodePage;
         m_unicodeMapTable = from->m_unicodeMapTable;
-
-        return;
     }
 
     bool m_set;
