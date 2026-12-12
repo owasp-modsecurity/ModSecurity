@@ -17,11 +17,8 @@
 
 #include <string>
 #include <list>
-
-#include <fstream>
-#include <iostream>
-
-#include "src/utils/geo_lookup.h"
+#include <memory>
+#include <cstdint>
 
 #ifdef WITH_PCRE
 #if PCRE_HAVE_JIT
@@ -36,25 +33,54 @@
 #endif
 
 #ifndef WITH_PCRE
-class Pcre2MatchContextPtr {
- public:
-    Pcre2MatchContextPtr()
-        : m_match_context(pcre2_match_context_create(nullptr)) {}
+using MatchDataPtr = std::unique_ptr<pcre2_match_data, decltype(&pcre2_match_data_free)>;
+using MatchContextPtr = std::unique_ptr<pcre2_match_context, decltype(&pcre2_match_context_free)>;
 
-		Pcre2MatchContextPtr(const Pcre2MatchContextPtr&) = delete;
-		Pcre2MatchContextPtr& operator=(const Pcre2MatchContextPtr&) = delete;
+struct TlsRegexWorkspace {
+    MatchDataPtr match_data{nullptr, &pcre2_match_data_free};
+    uint32_t match_data_pairs = 0;
 
-    ~Pcre2MatchContextPtr() {
-        pcre2_match_context_free(m_match_context);
+    MatchContextPtr match_context{nullptr, &pcre2_match_context_free};
+    unsigned long configured_limit = 0;
+
+    pcre2_match_data* getMatchData(uint32_t pairs) {
+        if (!match_data || match_data_pairs < pairs) {
+            MatchDataPtr next(pcre2_match_data_create(pairs, nullptr), &pcre2_match_data_free);
+            if (!next) {
+                return nullptr;
+            }
+            match_data = std::move(next);
+            match_data_pairs = pairs;
+        }
+        return match_data.get();
     }
 
-    explicit operator pcre2_match_context*() const {
-        return m_match_context;
+    pcre2_match_context* getMatchContext(unsigned long limit) {
+        if (limit == 0) {
+            return nullptr;
+        }
+        if (!match_context) {
+            match_context = MatchContextPtr(
+                pcre2_match_context_create(nullptr), &pcre2_match_context_free);
+            if (!match_context) {
+                return nullptr;
+            }
+            configured_limit = 0;
+        }
+        if (configured_limit != limit) {
+            if (pcre2_set_match_limit(match_context.get(), limit) != 0) {
+                return nullptr;
+            }
+            configured_limit = limit;
+        }
+        return match_context.get();
     }
-
- private:
-    pcre2_match_context *m_match_context;
 };
+
+inline TlsRegexWorkspace& tlsWorkspace() {
+    thread_local TlsRegexWorkspace ws;
+    return ws;
+}
 #endif
 
 namespace modsecurity {
@@ -100,7 +126,13 @@ Regex::Regex(const std::string& pattern_, bool ignoreCase, bool multiLine)
     PCRE2_SIZE erroroffset = 0;
     m_pc = pcre2_compile(pcre2_pattern, PCRE2_ZERO_TERMINATED,
         pcre2_options, &errornumber, &erroroffset, nullptr);
-    m_pcje = pcre2_jit_compile(m_pc, PCRE2_JIT_COMPLETE);
+    if (m_pc != nullptr) {
+        m_pcje = pcre2_jit_compile(m_pc, PCRE2_JIT_COMPLETE);
+        uint32_t capture_count = 0;
+        if (pcre2_pattern_info(m_pc, PCRE2_INFO_CAPTURECOUNT, &capture_count) == 0) {
+            m_requiredPairs = capture_count + 1;
+        }
+    }
 #else
     const char *errptr = nullptr;
     int erroffset;
@@ -144,7 +176,9 @@ std::list<SMatch> Regex::searchAll(const std::string& s) const {
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
     PCRE2_SIZE offset = 0;
 
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
+    auto& ws = tlsWorkspace();
+    pcre2_match_data* match_data = ws.getMatchData(m_requiredPairs);
+
     do {
         if (m_pcje == 0) {
             rc = pcre2_jit_match(m_pc, pcre2_s, s.length(),
@@ -184,29 +218,23 @@ std::list<SMatch> Regex::searchAll(const std::string& s) const {
         }
     } while (rc > 0);
 
-#ifndef WITH_PCRE
-    pcre2_match_data_free(match_data);
-#endif
     return retList;
 }
 
 RegexResult Regex::searchOneMatch(const std::string& s, std::vector<SMatchCapture>& captures, unsigned long match_limit) const {
 #ifndef WITH_PCRE
-    Pcre2MatchContextPtr match_context;
-    if (match_limit > 0) {
-        // TODO: What if setting the match limit fails?
-        pcre2_set_match_limit(static_cast<pcre2_match_context*>(match_context), match_limit);
-    }
+    auto& ws = tlsWorkspace();
+    pcre2_match_context* match_context = ws.getMatchContext(match_limit);
+    pcre2_match_data* match_data = ws.getMatchData(m_requiredPairs);
 
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
     int rc = 0;
     if (m_pcje == 0) {
-        rc = pcre2_jit_match(m_pc, pcre2_s, s.length(), 0, 0, match_data, static_cast<pcre2_match_context*>(match_context));
+        rc = pcre2_jit_match(m_pc, pcre2_s, s.length(), 0, 0, match_data, match_context);
     } 
     
     if (m_pcje != 0 || rc == PCRE2_ERROR_JIT_STACKLIMIT) {
-        rc = pcre2_match(m_pc, pcre2_s, s.length(), 0, PCRE2_NO_JIT, match_data, static_cast<pcre2_match_context*>(match_context));
+        rc = pcre2_match(m_pc, pcre2_s, s.length(), 0, PCRE2_NO_JIT, match_data, match_context);
     }
     const PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
 #else
@@ -236,36 +264,29 @@ RegexResult Regex::searchOneMatch(const std::string& s, std::vector<SMatchCaptur
         captures.push_back(capture);
     }
 
-#ifndef WITH_PCRE
-    pcre2_match_data_free(match_data);
-#endif
     return to_regex_result(rc);
 }
 
 RegexResult Regex::searchGlobal(const std::string& s, std::vector<SMatchCapture>& captures, unsigned long match_limit) const {
     bool prev_match_zero_length = false;
 #ifndef WITH_PCRE
-    Pcre2MatchContextPtr match_context;
-    if (match_limit > 0) {
-        // TODO: What if setting the match limit fails?
-        pcre2_set_match_limit(static_cast<pcre2_match_context*>(match_context), match_limit);
-    }
+    auto& ws = tlsWorkspace();
+    pcre2_match_context* match_context = ws.getMatchContext(match_limit);
+    pcre2_match_data* match_data = ws.getMatchData(m_requiredPairs);
 
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
     PCRE2_SIZE startOffset = 0;
 
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
     while (startOffset <= s.length()) {
         uint32_t pcre2_options = 0;
         if (prev_match_zero_length) {
             pcre2_options = PCRE2_NOTEMPTY_ATSTART | PCRE2_ANCHORED;
         }
         int rc = pcre2_match(m_pc, pcre2_s, s.length(),
-                            startOffset, pcre2_options, match_data, static_cast<pcre2_match_context*>(match_context));
+                            startOffset, pcre2_options, match_data, match_context);
 
         RegexResult regex_result = to_regex_result(rc);
         if (regex_result != RegexResult::Ok) {
-            pcre2_match_data_free(match_data);
             return regex_result;
         }
         const PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
@@ -344,50 +365,53 @@ RegexResult Regex::searchGlobal(const std::string& s, std::vector<SMatchCapture>
         }
     }
 
-#ifndef WITH_PCRE
-    pcre2_match_data_free(match_data);
-#endif
     return RegexResult::Ok;
 }
 
 int Regex::search(const std::string& s, SMatch *match) const {
 #ifndef WITH_PCRE
+    auto& ws = tlsWorkspace();
+    pcre2_match_data* match_data = ws.getMatchData(1);
+
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
     int ret = 0;
     if (m_pcje == 0) {
         ret = pcre2_match(m_pc, pcre2_s, s.length(),
-            0, 0, match_data, nullptr) > 0;
+            0, 0, match_data, nullptr);
     } 
     
     if (m_pcje != 0 || ret == PCRE2_ERROR_JIT_STACKLIMIT) {
         ret = pcre2_match(m_pc, pcre2_s, s.length(),
-            0, PCRE2_NO_JIT, match_data, nullptr) > 0;
+            0, PCRE2_NO_JIT, match_data, nullptr);
     }
-    if (ret > 0) { // match
+    if (ret >= 0) {
         PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
+        *match = SMatch(
+            std::string(s, ovector[0], ovector[1] - ovector[0]),
+            0);
+    }
+    return ret >= 0;
 #else
     int ovector[OVECCOUNT];
     int ret = pcre_exec(m_pc, m_pce, s.c_str(),
         s.size(), 0, 0, ovector, OVECCOUNT) > 0;
 
     if (ret > 0) {
-#endif
         *match = SMatch(
             std::string(s, ovector[ret-1], ovector[ret] - ovector[ret-1]),
             0);
     }
 
-#ifndef WITH_PCRE
-    pcre2_match_data_free(match_data);
-#endif
     return ret;
+#endif
 }
 
 int Regex::search(const std::string& s) const {
 #ifndef WITH_PCRE
+    auto& ws = tlsWorkspace();
+    pcre2_match_data* match_data = ws.getMatchData(1);
+
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
     int rc = 0;
     if (m_pcje == 0) {
         rc = pcre2_jit_match(m_pc, pcre2_s, s.length(), 0, 0, match_data, nullptr);
@@ -396,12 +420,7 @@ int Regex::search(const std::string& s) const {
     if (m_pcje != 0 || rc == PCRE2_ERROR_JIT_STACKLIMIT) {
         rc = pcre2_match(m_pc, pcre2_s, s.length(), 0, PCRE2_NO_JIT, match_data, nullptr);
     }
-    pcre2_match_data_free(match_data);
-    if (rc > 0) {
-        return 1; // match
-    } else {
-        return 0; // no match
-    }
+    return rc >= 0;
 #else
     int ovector[OVECCOUNT];
     return pcre_exec(m_pc, m_pce, s.c_str(),
