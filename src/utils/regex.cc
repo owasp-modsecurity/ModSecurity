@@ -371,40 +371,45 @@ RegexResult Regex::searchGlobal(const std::string& s, std::vector<SMatchCapture>
 int Regex::search(const std::string& s, SMatch *match) const {
 #ifndef WITH_PCRE
     auto& ws = tlsWorkspace();
-    pcre2_match_data* match_data = ws.getMatchData(m_requiredPairs);
+    pcre2_match_data* match_data = ws.getMatchData(1);
 
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
     int ret = 0;
     if (m_pcje == 0) {
         ret = pcre2_match(m_pc, pcre2_s, s.length(),
-            0, 0, match_data, nullptr) > 0;
+            0, 0, match_data, nullptr);
     } 
     
     if (m_pcje != 0 || ret == PCRE2_ERROR_JIT_STACKLIMIT) {
         ret = pcre2_match(m_pc, pcre2_s, s.length(),
-            0, PCRE2_NO_JIT, match_data, nullptr) > 0;
+            0, PCRE2_NO_JIT, match_data, nullptr);
     }
-    if (ret > 0) { // match
+    if (ret >= 0) {
         PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
+        *match = SMatch(
+            std::string(s, ovector[0], ovector[1] - ovector[0]),
+            0);
+    }
+    return ret >= 0;
 #else
     int ovector[OVECCOUNT];
     int ret = pcre_exec(m_pc, m_pce, s.c_str(),
         s.size(), 0, 0, ovector, OVECCOUNT) > 0;
 
     if (ret > 0) {
-#endif
         *match = SMatch(
             std::string(s, ovector[ret-1], ovector[ret] - ovector[ret-1]),
             0);
     }
 
     return ret;
+#endif
 }
 
 int Regex::search(const std::string& s) const {
 #ifndef WITH_PCRE
     auto& ws = tlsWorkspace();
-    pcre2_match_data* match_data = ws.getMatchData(m_requiredPairs);
+    pcre2_match_data* match_data = ws.getMatchData(1);
 
     PCRE2_SPTR pcre2_s = reinterpret_cast<PCRE2_SPTR>(s.c_str());
     int rc = 0;
@@ -415,11 +420,7 @@ int Regex::search(const std::string& s) const {
     if (m_pcje != 0 || rc == PCRE2_ERROR_JIT_STACKLIMIT) {
         rc = pcre2_match(m_pc, pcre2_s, s.length(), 0, PCRE2_NO_JIT, match_data, nullptr);
     }
-    if (rc > 0) {
-        return 1; // match
-    } else {
-        return 0; // no match
-    }
+    return rc >= 0;
 #else
     int ovector[OVECCOUNT];
     return pcre_exec(m_pc, m_pce, s.c_str(),
