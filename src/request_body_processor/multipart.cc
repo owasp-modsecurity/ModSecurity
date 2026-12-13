@@ -642,8 +642,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         && m_mpp->m_filenameStar != m_mpp->m_filename) {
         m_transaction->m_collections.m_tx_collection->storeOrUpdateFirst(
             "MSC_MULTIPART_FILENAME_MISMATCH", "1");
-        // Log the part name, not the values: the decoded filename* can
-        // hold CR/LF (%0d%0a).
+        // The values themselves are logged at level 9 above.
         ms_dbg_a(m_transaction, 4, "Multipart: Warning: filename and " \
             "filename* differ in part \"" + m_mpp->m_name + "\". Set " \
             "TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.");
@@ -1432,7 +1431,7 @@ int Multipart::multipart_complete(std::string *error) {
             }
 
             // Expose both filename and filename* when they differ, see
-            // process_part_header().
+            // parse_content_disposition().
             if (!m->m_filenameStar.empty()) {
                 m_transaction->m_variableFiles.set(m->m_name,
                     m->m_filenameStar, m->m_filenameStarOffset);
