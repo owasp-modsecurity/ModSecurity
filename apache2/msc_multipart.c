@@ -82,6 +82,26 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 #endif
 
 /**
+ * Returns 1 if a byte in the first len bytes of s is 0x00-0x1F or 0x7F.
+ */
+static int has_control_byte(const char *s, int len) {
+    int i;
+    for (i = 0; i < len; i++) {
+        if ((unsigned char)s[i] < 0x20 || s[i] == 0x7f) return 1;
+    }
+    return 0;
+}
+
+/**
+ * Returns 1 if the part has both filename and filename*, and they differ.
+ */
+int multipart_filenames_differ(const multipart_part *part) {
+    return part->filename != NULL && part->filename_star != NULL
+        && ((int)strlen(part->filename) != part->filename_star_len
+            || memcmp(part->filename, part->filename_star, part->filename_star_len) != 0);
+}
+
+/**
  * Parses the Content-Disposition header value. *filename_param_space is set
  * to 1 when "filename" or "filename*" is followed by whitespace before "=",
  * which crude parsers looking for "filename=" miss.
@@ -289,7 +309,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         }
         else if (strcmp(name, "filename") == 0) {
             // check if the 'filename' (and not the `filename*`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename != NULL && strlen(msr->mpd->mpp->filename) != 0) {
+            if (msr->mpd->mpp->filename != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4, "Multipart: Warning: Duplicate Content-Disposition filename: %s",
                     log_escape_nq(msr->mp, value));
@@ -307,7 +327,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
         } else if (strcmp(name, "filename*") == 0) {
             // check if the 'filename*' (and not the `filename`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename_star != NULL && strlen(msr->mpd->mpp->filename_star) != 0) {
+            if (msr->mpd->mpp->filename_star != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4,
                     "Multipart: Warning: Duplicate Content-Disposition filename*: %s.",  log_escape_nq(msr->mp, value));
@@ -320,10 +340,11 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             if (invalid_count > 0) {
                 msr->mpd->flag_invalid_part = 1;
             }
-            msr->mpd->mpp->filename_star = apr_pstrdup(msr->mp, decoded_value);
+            msr->mpd->mpp->filename_star = apr_pstrmemdup(msr->mp, decoded_value, decoded_len);
+            msr->mpd->mpp->filename_star_len = decoded_len;
             if (msr->txcfg->debuglog_level >= 9) {
                 msr_log(msr, 9, "Multipart: Content-Disposition filename*: %s.",
-                    log_escape_nq(msr->mp, decoded_value));
+                    log_escape_nq_ex(msr->mp, decoded_value, decoded_len));
             }
         }
         else return -11;
@@ -425,14 +446,28 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
          * differ. The flag is not part of MULTIPART_STRICT_ERROR; rule
          * 200005 in modsecurity.conf-recommended blocks on it.
          */
-        if (msr->mpd->mpp->filename != NULL && msr->mpd->mpp->filename_star != NULL
-            && strcmp(msr->mpd->mpp->filename, msr->mpd->mpp->filename_star) != 0)
-        {
+        if (multipart_filenames_differ(msr->mpd->mpp)) {
             msre_op_set_tx_flag(msr, "MSC_MULTIPART_FILENAME_MISMATCH");
             msr_log(msr, 4, "Multipart: Warning: filename and filename* differ: %s / %s. "
                 "Set TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.",
                 log_escape_nq(msr->mp, msr->mpd->mpp->filename),
-                log_escape_nq(msr->mp, msr->mpd->mpp->filename_star));
+                log_escape_nq_ex(msr->mp, msr->mpd->mpp->filename_star,
+                    msr->mpd->mpp->filename_star_len));
+        }
+
+        /* Strict: an empty filename* next to a non-empty filename, or a
+         * control byte in either value, is an invalid part.
+         */
+        if ((msr->mpd->mpp->filename_star != NULL && msr->mpd->mpp->filename_star_len == 0
+                && msr->mpd->mpp->filename != NULL && msr->mpd->mpp->filename[0] != '\0')
+            || (msr->mpd->mpp->filename != NULL
+                && has_control_byte(msr->mpd->mpp->filename, strlen(msr->mpd->mpp->filename)))
+            || (msr->mpd->mpp->filename_star != NULL
+                && has_control_byte(msr->mpd->mpp->filename_star, msr->mpd->mpp->filename_star_len)))
+        {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: empty filename* or control byte in "
+                "filename/filename* of part \"%s\".", log_escape_nq(msr->mp, msr->mpd->mpp->name));
         }
 
         /* Some parsers use crude methods to extract the name and filename

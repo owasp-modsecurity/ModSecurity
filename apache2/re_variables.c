@@ -1549,7 +1549,7 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
                 if (parts[i]->filename_star != NULL) {
                     rvar->value = parts[i]->filename_star;
-                    rvar->value_len = strlen(rvar->value);
+                    rvar->value_len = parts[i]->filename_star_len;
                 } else if (parts[i]->filename != NULL) {
                     rvar->value = parts[i]->filename;
                     rvar->value_len = strlen(rvar->value);
@@ -1561,8 +1561,7 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
                 count++;
 
                 /* Also expose filename when it differs from filename*. */
-                if (parts[i]->filename_star != NULL && parts[i]->filename != NULL
-                    && strcmp(parts[i]->filename, parts[i]->filename_star) != 0)
+                if (multipart_filenames_differ(parts[i]))
                 {
                     rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
                     rvar->value = parts[i]->filename;
@@ -1801,7 +1800,7 @@ static int var_multipart_filename_generate(modsec_rec *msr, msre_var *var, msre_
             // check if there is "filename" in the multipart part, if not set it to empty string
             if (parts[i]->filename_star != NULL) {
                 rvar->value = parts[i]->filename_star;
-                rvar->value_len = strlen(rvar->value);
+                rvar->value_len = parts[i]->filename_star_len;
             } else if (parts[i]->filename != NULL) {
                 rvar->value = parts[i]->filename;
                 rvar->value_len = strlen(rvar->value);
@@ -1815,8 +1814,7 @@ static int var_multipart_filename_generate(modsec_rec *msr, msre_var *var, msre_
             count++;
 
             /* Also expose filename when it differs from filename*. */
-            if (parts[i]->filename_star != NULL && parts[i]->filename != NULL
-                && strcmp(parts[i]->filename, parts[i]->filename_star) != 0)
+            if (multipart_filenames_differ(parts[i]))
             {
                 rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
                 rvar->value = parts[i]->filename;
