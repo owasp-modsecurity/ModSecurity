@@ -1,6 +1,45 @@
 version: 2
+
 updates:
+  # ModSecurity v3: use the default branch (v3/master).
   - package-ecosystem: "github-actions"
     directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/.oss-scanner"
+      - "/build/win32/docker"
+    schedule:
+      interval: "weekly"
+
+  # ModSecurity v2: maintain the supported branch separately.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "v2/master"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    target-branch: "v2/master"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directory: "/.oss-scanner"
+    target-branch: "v2/master"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "vcpkg"
+    directory: "/iis"
+    target-branch: "v2/master"
     schedule:
       interval: "weekly"
