@@ -99,6 +99,8 @@ class MultipartPart {
      m_filenameStar(""),
      m_filenameOffset(0),
      m_filenameStarOffset(0),
+     m_hasFilename(false),
+     m_hasFilenameStar(false),
      m_filename_charset(""),
      m_filename_charsetOffset(0),
      m_filename_language(""),
@@ -143,6 +145,9 @@ class MultipartPart {
     std::string m_filenameStar; // need to keep track of this for filename* parsing
     size_t m_filenameOffset;
     size_t m_filenameStarOffset;
+    // filename / filename* present in Content-Disposition, even if empty
+    bool m_hasFilename;
+    bool m_hasFilenameStar;
 
     std::string m_filename_charset;
     size_t m_filename_charsetOffset;
