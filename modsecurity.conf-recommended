@@ -112,10 +112,14 @@ SecPcreMatchLimitRecursion 1000
 # MSC_MULTIPART_FILENAME_MISMATCH: a multipart part carries both filename and
 #   filename*, and the two values differ. Both values are added to FILES and
 #   MULTIPART_FILENAME, but backends pick different ones (e.g. PHP uses
-#   filename). This is not an internal error, and it does not set
-#   MULTIPART_STRICT_ERROR. Some clients (e.g. .NET HttpClient) send an
-#   RFC 2047 encoded filename next to filename* for non-ASCII names, which
-#   sets this flag. To allow those uploads, exclude only this flag:
+#   filename). It does not set MULTIPART_STRICT_ERROR. It is not an internal
+#   error, but rule 200005 reports it under "ModSecurity internal error
+#   flagged". Some clients (e.g. .NET HttpClient) send an RFC 2047 encoded
+#   filename next to filename* for non-ASCII names, which sets this flag.
+#   To allow those uploads, exclude only this flag with the line below.
+#   SecRuleUpdateTargetById only changes rules that are already loaded, so
+#   it must come after rule 200005 (e.g. after the Include of this file);
+#   placed here, above the rule, it has no effect.
 #
 #   SecRuleUpdateTargetById 200005 "!TX:MSC_MULTIPART_FILENAME_MISMATCH"
 #
