@@ -11,7 +11,7 @@
          of the installed one (same UpgradeCode). Up to 2.9.7 the ProductCode was fixed
          (22B04FDB-9BAB-46B0-87B8-A39544ECECD3), and a newer package could not be installed over
          an older one. -->
-    <Product Id="*" Name="ModSecurity IIS" Language="1033" Version="2.9.15" Manufacturer="ModSecurity" UpgradeCode="82F09489-1678-4C38-ADCB-08C3757653DB">
+    <Product Id="*" Name="ModSecurity IIS" Language="1033" Version="2.9.16" Manufacturer="ModSecurity" UpgradeCode="82F09489-1678-4C38-ADCB-08C3757653DB">
         <Package Description="ModSecurityISS" Comments="none" InstallerVersion="405" Compressed="yes" InstallPrivileges="elevated" InstallScope="perMachine" />
         <!-- Major upgrade: this package is installed first, then the installed version is removed
              (RemoveExistingProducts after InstallExecute, in the same transaction).

@@ -39,6 +39,7 @@ char DSOLOCAL *do_hash_link(modsec_rec *msr, char *link,
 char DSOLOCAL *getkey(apr_pool_t *mp);
 
 int DSOLOCAL init_response_body_html_parser(modsec_rec *msr);
+int DSOLOCAL response_body_has_hash_method(modsec_rec *msr);
 int DSOLOCAL hash_response_body_links(modsec_rec *msr);
 int DSOLOCAL inject_hashed_response_body(modsec_rec *msr, int elts);
 int DSOLOCAL do_hash_method(modsec_rec *msr, char *link, int type);

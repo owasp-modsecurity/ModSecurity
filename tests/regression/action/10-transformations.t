@@ -166,3 +166,66 @@
 		]
 	),
 },
+
+### cmdLine
+{
+	type => "rule",
+	comment => "transformation: none,cmdLine",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS "\@contains /etc/passwd" "id:1,phase:2,deny,status:403,t:none,t:cmdLine"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) cmdline: "localhost cat\/etc\/passwd"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?host=localhost%3bcat+/etc/pa'ss'wd"
+	),
+},
+
+### cmdLine, NUL byte in the value must not end the transformation, and is kept
+{
+	type => "rule",
+	comment => "transformation: none,cmdLine (NUL byte in the value)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS "\@contains /etc/passwd" "id:1,phase:2,deny,status:403,t:none,t:cmdLine"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) cmdline: "localhost\\x00 cat\/etc\/passwd"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?host=localhost%00%3bcat+/etc/pa'ss'wd"
+	),
+},
+
+### cmdLine after a transformation that shortens the value in place
+{
+	type => "rule",
+	comment => "transformation: none,compressWhitespace,cmdLine",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS "\@streq a b/.." "id:1,phase:2,deny,status:403,t:none,t:compressWhitespace,t:cmdLine"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) cmdline: "a b\/\.\."/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?param=a%20%20%20%20%20b/.."
+	),
+},
