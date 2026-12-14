@@ -811,8 +811,11 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         unsigned int s = (unsigned int)ovector[0];
         unsigned int e = (unsigned int)ovector[1];
 
-        /* \K in a lookahead (PCRE1, PCRE2 before 10.38) can end a match
-         * before its start. Take it as an empty match where it ends. */
+        /* \K in a lookaround (PCRE1, PCRE2 before 10.38), or reached
+         * through a subroutine call in one (up to PCRE2 10.46), can end a
+         * match before its start. msc_regexec_ex() already reports such a
+         * match as an empty match where it ends; this guard stays as a
+         * safety net. */
         if (e < s) s = e;
 
         /* Asked for no empty match at the start, but given one (\K can do

@@ -239,6 +239,8 @@ void *msc_pregcomp(apr_pool_t *pool, const char *pattern, int options,
 int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
     int startoffset, int options, int *ovector, int ovecsize, char **error_msg)
 {
+    int rc;
+
     if (error_msg == NULL) return -1000; /* To differentiate from PCRE as it already uses -1. */
     *error_msg = NULL;
 
@@ -269,25 +271,51 @@ int msc_regexec_ex(msc_regex_t *regex, const char *s, unsigned int slen,
             if (ovector != NULL) {
                 pcre2_ovector = pcre2_get_ovector_pointer(match_data);
                 if (pcre2_ovector != NULL) {
-                    for (int i = 0; ((i < pcre2_ret) && ((i*2) <= ovecsize)); i++) {
-                        if ((i*2) < ovecsize) {
-                            ovector[2*i] = pcre2_ovector[2*i];
-                            ovector[2*i+1] = pcre2_ovector[2*i+1];
-                        }
+                    /* copy whole pairs only: an odd ovecsize must not
+                     * let the last pair write past ovector[ovecsize - 1] */
+                    for (int i = 0; ((i < pcre2_ret) && ((2*i + 1) < ovecsize)); i++) {
+                        ovector[2*i] = pcre2_ovector[2*i];
+                        ovector[2*i+1] = pcre2_ovector[2*i+1];
                     }
                 }
             }
             pcre2_match_data_free(match_data);
         }
         if ((pcre2_ret*2) > ovecsize) {
-            return 0;
+            rc = 0;
         } else {
-            return pcre2_ret;
+            rc = pcre2_ret;
         }
     }
 #else
-    return pcre_exec(regex->re, regex->pe, s, slen, startoffset, options, ovector, ovecsize);
+    rc = pcre_exec(regex->re, regex->pe, s, slen, startoffset, options, ovector, ovecsize);
 #endif
+
+    /* \K in a lookaround (legacy PCRE, PCRE2 before 10.38) or reached
+     * through a subroutine call in a lookaround (PCRE2 up to 10.46) can
+     * report a match that starts after its end. Callers take end - start
+     * as the length, so report an empty match where the match ends instead.
+     * Only the whole match (pair 0) is known to invert, but callers also
+     * take a length from every capture pair, so check each returned pair.
+     * rc == 0 means the vector was too small: then check every pair the
+     * library filled (PCRE2 above: every whole pair; legacy pcre_exec():
+     * the first two-thirds, the last third is its workspace). Unset pairs
+     * are -1/-1 and are left alone.
+     */
+    if ((rc >= 0) && (ovector != NULL)) {
+#ifndef WITH_PCRE
+        int pairs = (rc > 0) ? rc : (ovecsize / 2);
+#else
+        int pairs = (rc > 0) ? rc : (ovecsize / 3);
+#endif
+        for (int i = 0; (i < pairs) && ((2*i + 1) < ovecsize); i++) {
+            if ((ovector[2*i] >= 0) && (ovector[2*i] > ovector[2*i+1])) {
+                ovector[2*i] = ovector[2*i+1];
+            }
+        }
+    }
+
+    return rc;
 }
 
 /**
