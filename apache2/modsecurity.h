@@ -482,6 +482,9 @@ struct modsec_rec {
 #endif
 
     int                 msc_sdbm_delete_error;
+
+    /* phase RESPONSE_HEADERS has run (output_filter_process_headers()) */
+    unsigned int         of_headers_processed;
 };
 
 struct directory_config {

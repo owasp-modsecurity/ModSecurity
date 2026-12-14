@@ -395,14 +395,14 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
  * in order to determine whether output buffering should
  * run or not.
  */
-static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
+static int output_filter_should_run(modsec_rec *msr, request_rec *r, int log_messages) {
     assert(msr != NULL);
     assert(r != NULL);
     char *content_type = NULL;
 
     /* Check configuration. */
     if (msr->txcfg->resbody_access != 1) {
-        if (msr->txcfg->debuglog_level >= 4) {
+        if (log_messages && msr->txcfg->debuglog_level >= 4) {
             msr_log(msr, 4, "Output filter: Response body buffering is not enabled.");
         }
 
@@ -412,7 +412,9 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
     /* Check MIME type. */
 
     if ((msr->txcfg->of_mime_types == NULL)||(msr->txcfg->of_mime_types == NOT_SET_P)) {
-        msr_log(msr, 1, "Output filter: MIME type structures corrupted (internal error).");
+        if (log_messages) {
+            msr_log(msr, 1, "Output filter: MIME type structures corrupted (internal error).");
+        }
         return -1;
     }
 
@@ -448,33 +450,32 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r) {
 
     if (apr_table_get(msr->txcfg->of_mime_types, content_type) != NULL) return 1;
 
-    msr_log(msr, 4, "Output filter: Not buffering response body for unconfigured MIME type \"%s\".", content_type);
+    if (log_messages) {
+        msr_log(msr, 4, "Output filter: Not buffering response body for unconfigured MIME type \"%s\".", content_type);
+    }
 
     return 0;
 }
 
 /**
- * Initialises the output filter.
+ * Decides from the configuration and the response headers whether the
+ * output filter observes the response body. Returns 1 to observe it, 0 not
+ * to, -1 on error and -2 when the Content-Length is over the limit and the
+ * limit action is Reject (the response is then rejected without reading the
+ * body). output_filter_init() uses it, and so does a connector that buffers
+ * the response body itself (the IIS module, through
+ * modsecResponseBodyBufferSize()) before it buffers anything; that call
+ * passes log_messages 0, so that the messages of the decision are logged
+ * once, by the filter.
  */
-static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
-        apr_bucket_brigade *bb_in)
-{
+int output_filter_check(modsec_rec *msr, request_rec *r, int log_messages) {
     assert(msr != NULL);
-    assert(f != NULL);
-    request_rec *r = f->r;
+    assert(r != NULL);
     const char *s_content_length = NULL;
-    apr_status_t rc;
+    int rc;
 
-    assert(msr != NULL);
-    msr->of_brigade = apr_brigade_create(msr->mp, f->c->bucket_alloc);
-    if (msr->of_brigade == NULL) {
-        msr_log(msr, 1, "Output filter: Failed to create brigade.");
-        return -1;
-    }
-    msr->of_status = OF_STATUS_IN_PROGRESS;
-
-    rc = output_filter_should_run(msr, r);
-    if (rc < 0) return -1; /* output_filter_should_run() generates error msg */
+    rc = output_filter_should_run(msr, r, log_messages);
+    if (rc < 0) return -1; /* output_filter_should_run() logs it if log_messages */
     if (rc == 0) return 0;
 
     /* Do not check the output limit if we are willing to
@@ -499,14 +500,16 @@ static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
         long int len;
 
         len = strtol(s_content_length, NULL, 10);
-        if ((len == LONG_MIN)||(len == LONG_MAX)||(len < 0)||(len >= 1073741824)) {
-            msr_log(msr, 1, "Output filter: Invalid Content-Length: %s", log_escape_nq(r->pool,
-                        (char *)s_content_length));
+        if ((len == LONG_MIN)||(len == LONG_MAX)||(len < 0)||(len >= RESPONSE_BODY_HARD_LIMIT)) {
+            if (log_messages) {
+                msr_log(msr, 1, "Output filter: Invalid Content-Length: %s", log_escape_nq(r->pool,
+                            (char *)s_content_length));
+            }
             return -1; /* Invalid. */
         }
 
         if (len == 0) {
-            if (msr->txcfg->debuglog_level >= 4) {
+            if (log_messages && msr->txcfg->debuglog_level >= 4) {
                 msr_log(msr, 4, "Output filter: Skipping response since Content-Length is zero.");
             }
 
@@ -514,14 +517,35 @@ static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
         }
 
         if (len > msr->txcfg->of_limit) {
-            msr_log(msr, 1, "Output filter: Content-Length (%s) over the limit (%ld).",
-                    log_escape_nq(r->pool, (char *)s_content_length), msr->txcfg->of_limit);
+            if (log_messages) {
+                msr_log(msr, 1, "Output filter: Content-Length (%s) over the limit (%ld).",
+                        log_escape_nq(r->pool, (char *)s_content_length), msr->txcfg->of_limit);
+            }
             msr->outbound_error = 1;
             return -2; /* Over the limit. */
         }
     }
 
     return 1;
+}
+
+/**
+ * Initialises the output filter.
+ */
+static apr_status_t output_filter_init(modsec_rec *msr, ap_filter_t *f,
+        apr_bucket_brigade *bb_in)
+{
+    assert(msr != NULL);
+    assert(f != NULL);
+
+    msr->of_brigade = apr_brigade_create(msr->mp, f->c->bucket_alloc);
+    if (msr->of_brigade == NULL) {
+        msr_log(msr, 1, "Output filter: Failed to create brigade.");
+        return -1;
+    }
+    msr->of_status = OF_STATUS_IN_PROGRESS;
+
+    return output_filter_check(msr, f->r, 1);
 }
 
 /**
@@ -697,6 +721,42 @@ static int flatten_response_body(modsec_rec *msr) {
 }
 
 /**
+ * Updates the transaction from the response headers and runs phase
+ * RESPONSE_HEADERS, once per transaction. The output filter calls it on its
+ * first invocation. A connector that buffers the response body itself (the
+ * IIS module) calls it earlier, through modsecProcessResponseHeaders(), so
+ * that the ctl actions of phase RESPONSE_HEADERS are in effect when it
+ * decides how much of the body to buffer.
+ *
+ * Returns the result of modsecurity_process_phase(), or 0 if this already
+ * ran for the transaction.
+ */
+apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r) {
+    assert(msr != NULL);
+    assert(r != NULL);
+
+    msr->r = r;
+
+    if (msr->of_headers_processed) {
+        return 0;
+    }
+    msr->of_headers_processed = 1;
+
+    /* Update our context from the request structure. */
+    msr->response_status = r->status;
+    msr->status_line = ((r->status_line != NULL)
+            ? r->status_line : ap_get_status_line(r->status));
+    msr->response_protocol = get_response_protocol(r);
+
+    if(msr->txcfg->crypto_hash_location_rx == 1 || msr->txcfg->crypto_hash_location_pm == 1)
+        modify_response_header(msr);
+
+    msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
+
+    return modsecurity_process_phase(msr, PHASE_RESPONSE_HEADERS);
+}
+
+/**
  * Output filter.
  */
 apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
@@ -738,21 +798,14 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
 
     /* Initialise on first invocation */
     if (msr->of_status == OF_STATUS_NOT_STARTED) {
-        /* Update our context from the request structure. */
-        msr->r = r;
-        msr->response_status = r->status;
-        msr->status_line = ((r->status_line != NULL)
-                ? r->status_line : ap_get_status_line(r->status));
-        msr->response_protocol = get_response_protocol(r);
-
-        if(msr->txcfg->crypto_hash_location_rx == 1 || msr->txcfg->crypto_hash_location_pm == 1)
-            rc = modify_response_header(msr);
-
-        msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
-
         /* Process phase RESPONSE_HEADERS */
-        rc = modsecurity_process_phase(msr, PHASE_RESPONSE_HEADERS);
+        rc = output_filter_process_headers(msr, r);
         if (rc < 0) { /* error */
+            /* The error response goes through this filter again
+             * (hook_insert_error_filter), and its status and headers
+             * have to be taken then, as before.
+             */
+            msr->of_headers_processed = 0;
             ap_remove_output_filter(f);
             return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
         }
