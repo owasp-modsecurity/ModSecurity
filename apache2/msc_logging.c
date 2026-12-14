@@ -1000,9 +1000,22 @@ void sec_audit_logger_json(modsec_rec *msr) {
                         }
 
                         /* Write the sanitized chunk to the log
-                         * and advance to the next chunk. */
-                        chunk->data[chunk->length] = 0;
-                        yajl_string(g, chunk->data);
+                         * and advance to the next chunk. The chunk is
+                         * not necessarily NUL-terminated (a full request
+                         * body chunk fills its whole buffer) and may
+                         * contain NUL bytes, so pass its length explicitly.
+                         * A zero-length chunk carries no data and is not
+                         * written, wherever it comes from. The disk storage
+                         * returns one at the end of the file (rc 0), and
+                         * skipping it makes memory and disk storage log the
+                         * same array. A zero-length in-memory chunk is
+                         * skipped too, so a body read with length 0 would
+                         * be logged as [] (the native format writes
+                         * nothing for it either).
+                         */
+                        if (chunk->length > 0) {
+                            yajl_gen_string(g, (const unsigned char *)chunk->data, chunk->length);
+                        }
                         chunk_offset += chunk->length;
                     }
 
@@ -1121,7 +1134,9 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
     if (strchr(msr->txcfg->auditlog_parts, AUDITLOG_PART_RESPONSE_BODY) != NULL) {
         if (msr->resbody_data != NULL) {
-            yajl_kv_string(g, "body", msr->resbody_data);
+            /* The response body may contain NUL bytes, so pass its length. */
+            yajl_string(g, "body");
+            yajl_gen_string(g, (const unsigned char *)msr->resbody_data, msr->resbody_length);
             wrote_response_body = 1;
         }
     }
