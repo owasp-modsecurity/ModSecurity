@@ -157,20 +157,23 @@ std::string Operator::resolveMatchMessage(Transaction *t,
     std::string ret = m_match_message;
 
     if (ret.empty() == true) {
+        // Show the negation, otherwise "!@streq foo" logs as if "@streq foo"
+        // had matched (#3554).
+        const std::string op = (m_negation ? "!" : "") + m_op;
         key = utils::string::escapeQuotes(utils::string::toHexIfNeeded(key));
         // Keep the legacy control escaping and omission count before expanding
         // quotes, so truncation cannot split a newly generated \x22.
         value = utils::string::escapeQuotes(utils::string::limitTo(100,
             utils::string::toHexIfNeeded(value)));
         if (m_couldContainsMacro == false) {
-            ret = "Matched \"Operator `" + m_op + "' with parameter `" +
+            ret = "Matched \"Operator `" + op + "' with parameter `" +
                 utils::string::limitTo(200, m_param) +
                 "' against variable `" + key + "' (Value: `" +
                 value + \
                 "' )";
         } else {
             std::string p(m_string->evaluate(t));
-            ret = "Matched \"Operator `" + m_op + "' with parameter `" +
+            ret = "Matched \"Operator `" + op + "' with parameter `" +
                 utils::string::escapeQuotes(utils::string::limitTo(200, p)) +
                 "' against variable `" + key + "' (Value: `" +
                 value +
