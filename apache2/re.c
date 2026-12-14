@@ -1181,7 +1181,6 @@ msre_actionset *msre_actionset_create(msre_engine *engine, apr_pool_t *mp, const
     actionset->intercept_action_rec = NOT_SET_P;
     actionset->parent_intercept_action = NOT_SET;
     actionset->intercept_action = NOT_SET;
-    actionset->intercept_uri = NOT_SET_P;
     actionset->intercept_status = NOT_SET;
     actionset->intercept_pause = NOT_SET_P;
 
@@ -1270,7 +1269,6 @@ msre_actionset *msre_actionset_merge(msre_engine *engine, apr_pool_t *mp, msre_a
     if (child->intercept_action != NOT_SET) {
         merged->intercept_action_rec = child->intercept_action_rec;
         merged->intercept_action = child->intercept_action;
-        merged->intercept_uri = child->intercept_uri;
     }
 
     if (child->intercept_status != NOT_SET) merged->intercept_status = child->intercept_status;
@@ -1335,7 +1333,6 @@ void msre_actionset_set_defaults(msre_actionset *actionset) {
     if (actionset->intercept_action_rec == NOT_SET_P) actionset->intercept_action_rec = NULL;
     if (actionset->parent_intercept_action == NOT_SET) actionset->parent_intercept_action = ACTION_NONE;
     if (actionset->intercept_action == NOT_SET) actionset->intercept_action = ACTION_NONE;
-    if (actionset->intercept_uri == NOT_SET_P) actionset->intercept_uri = NULL;
     if (actionset->intercept_status == NOT_SET) actionset->intercept_status = 403;
     if (actionset->intercept_pause == NOT_SET_P) actionset->intercept_pause = NULL;
 
@@ -1463,7 +1460,6 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
         apr_status_t rc;
         const char *skip_after = NULL;
         msre_rule *last_rule = NULL;
-        msre_rule *rule_starter = NULL;
         int i, mode, skip, skipped, saw_starter;
 
         /* First determine which set of rules we need to use. */
@@ -1784,28 +1780,6 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
                  */
                 if (msr->txcfg->debuglog_level >= 9) {
                     msr_log(msr, 9, "Match, intercepted -> returning.");
-                }
-
-                if (i-1 >= 0)
-                    last_rule = rules[i-1];
-                else
-                    last_rule = rules[0];
-
-                if ((last_rule != NULL) && (last_rule->actionset != NULL) && last_rule->actionset->is_chained) {
-
-                    int st = 0;
-
-                    for(st=i;st>=0;st--)  {
-
-                        rule_starter = rules[st];
-
-                        if (rule_starter != NULL && rule_starter->chain_starter != NULL)    {
-                            if ((msr != NULL) && (msr->intercept_actionset != NULL) && (rule_starter->actionset != NULL))
-                                msr->intercept_actionset->intercept_uri = rule_starter->actionset->intercept_uri;
-                            break;
-                        }
-                    }
-
                 }
 
                 apr_table_clear(msr->matched_vars);
@@ -2502,6 +2476,9 @@ static void msre_perform_disruptive_actions(modsec_rec *msr, msre_rule *rule,
     const apr_array_header_t *tarr;
     const apr_table_entry_t *telts;
     int i;
+
+    /* A redirect or proxy action sets the target of this match again. */
+    msr->intercept_uri = NULL;
 
     /* Execute the disruptive actions. Do note that this does
      * not mean the request will be interrupted straight away. All
