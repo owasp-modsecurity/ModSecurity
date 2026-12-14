@@ -3837,5 +3837,152 @@
       "SecUploadFileLimit 1",
       "SecRule REQBODY_ERROR_MSG \"@contains Multipart: Final boundary missing.\" \"id:1,phase:2,deny,status:403,log\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart parser error (empty C-T boundary - quoted)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "73",
+        "Content-Type": "multipart/form-data; boundary=\"\""
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--\r\n",
+        "Content-Disposition: form-data; name=\"marker\"\r\n",
+        "\r\n",
+        "verify-value\r\n",
+        "----\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Invalid boundary in C-T \\(empty\\)",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,deny,status:403,log,msg:'Failed to parse request body.'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart parser error (empty C-T boundary - unquoted)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "73",
+        "Content-Type": "multipart/form-data; boundary="
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--\r\n",
+        "Content-Disposition: form-data; name=\"marker\"\r\n",
+        "\r\n",
+        "verify-value\r\n",
+        "----\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Invalid boundary in C-T \\(empty\\)",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,deny,status:403,log,msg:'Failed to parse request body.'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart parser error (empty C-T boundary - unquoted, MULTIPART_STRICT_ERROR)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "73",
+        "Content-Type": "multipart/form-data; boundary="
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--\r\n",
+        "Content-Disposition: form-data; name=\"marker\"\r\n",
+        "\r\n",
+        "verify-value\r\n",
+        "----\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "debug_log": "Invalid boundary in C-T \\(empty\\)",
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:200003,phase:2,deny,status:403,log,msg:'Multipart request body failed strict validation.'\""
+    ]
   }
 ]

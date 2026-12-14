@@ -538,9 +538,8 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         if (name == "name") {
             validate_quotes(value.c_str(), quote);
 
-            m_transaction->m_variableMultipartName.set(value, value,
-                offset + ((p - c_d_value) - value.size()));
-
+            /* a duplicate name rejects the header: check for it before
+             * the value is added to MULTIPART_NAME */
             if (!m_mpp->m_name.empty()) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
@@ -548,6 +547,10 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                     "name: " + value + ". Previously: " + m_mpp->m_name + "");
                 return CD_ERR_DUPLICATE_NAME;
             }
+
+            m_transaction->m_variableMultipartName.set(value, value,
+                offset + ((p - c_d_value) - value.size()));
+
             m_mpp->m_name.assign(value);
             m_mpp->m_nameOffset = offset + ((p - c_d_value) - value.size());
             ms_dbg_a(m_transaction, 9,
@@ -751,6 +754,9 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
                         + m_mpp->m_tmp_file->getFilename() + "\" failed");
                     return -1;
                 }
+
+                /* FILES_TMP_CONTENT holds the bytes written to the file */
+                m_mpp->m_value.append(&m_reserve[1], m_reserve[0]);
 
                 m_mpp->m_tmp_file_size.first += m_reserve[0];
                 if (m_mpp->m_tmp_file_size.second == 0) {
@@ -1598,9 +1604,6 @@ bool Multipart::init(std::string *error) {
         if ((len >= 2) && (*b == '"') && (*(b + len - 1) == '"')) {
             /* Quoted. */
             m_boundary.assign(std::string(b + 1, len - 2));
-            if (m_boundary.empty()) {
-                return false;
-            }
             m_flag_boundary_quoted = 1;
         } else {
             /* Not quoted. */
@@ -1616,10 +1619,6 @@ bool Multipart::init(std::string *error) {
             }
 
             m_boundary.assign(b);
-            if (m_boundary.empty()) {
-                return false;
-            }
-
             m_flag_boundary_quoted = 0;
         }
 
