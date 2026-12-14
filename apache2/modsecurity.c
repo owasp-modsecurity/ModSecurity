@@ -345,6 +345,14 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
     /* XML processor cleanup. */
     if (msr->xml != NULL) xml_cleanup(msr);
 
+    /* Hash engine: the HTML tree from init_response_body_html_parser() is
+     * still there when hash_response_body_links() returned early (error,
+     * no hash rule configured). */
+    if (msr->crypto_html_tree != NULL) {
+        xmlFreeDoc(msr->crypto_html_tree);
+        msr->crypto_html_tree = NULL;
+    }
+
 #ifdef WITH_YAJL
     /* JSON processor cleanup. */
     if (msr->json != NULL) json_cleanup(msr);
