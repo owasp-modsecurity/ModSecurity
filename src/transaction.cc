@@ -177,6 +177,7 @@ Transaction::Transaction(ModSecurity *ms, RulesSet *rules, const char *id,
     m_secRuleEngine(RulesSetProperties::PropertyNotSetRuleEngine),
     m_secXMLParseXmlIntoArgs(rules->m_secXMLParseXmlIntoArgs),
     m_logCbData(logCbData),
+    m_responseBodyToBeInspected(!rules->m_responseBodyTypeToBeInspected.m_set),
     TransactionAnchoredVariables(this) {
     m_variableUrlEncodedError.set("0", 0);
     m_variableMscPcreError.set("0", 0);
@@ -1114,10 +1115,13 @@ int Transaction::addResponseHeader(const std::string& key,
     if (utils::string::tolower(key) == "content-type") {
         // Removes the charset=...
         // Content-Type: text/html; charset=UTF-8
-        std::vector<std::string> val = utils::string::split(value, ';');
-        if (val.size() > 0) {
-            m_variableResponseContentType.set(val[0], 0);
-        }
+        std::string first(value.substr(0, value.find(';')));
+        m_variableResponseContentType.set(first, 0);
+
+        const auto &types = m_rules->m_responseBodyTypeToBeInspected;
+        m_responseBodyToBeInspected =
+            !types.m_set
+            || types.m_value.find(utils::string::tolower(first)) != types.m_value.end();
     }
     return 1;
 }
@@ -1204,28 +1208,29 @@ int Transaction::processResponseBody() {
         return true;
     }
 
-    bool inspectBody = true;
+    bool inspectBody =
+        m_rules->m_secResponseBodyAccess ==
+        RulesSetProperties::TrueConfigBoolean;
 
-    if (m_rules->m_secResponseBodyAccess != RulesSetProperties::TrueConfigBoolean) {
+    if (!inspectBody) {
         ms_dbg(4, "Response body is disabled, not inspecting it. " + std::to_string(m_rules->m_secResponseBodyAccess));
-        inspectBody = false;
     }
 
-    const std::set<std::string> &bi = \
-        m_rules->m_responseBodyTypeToBeInspected.m_value;
-    auto t = bi.find(utils::string::tolower(m_variableResponseContentType.m_value));
-    if (inspectBody && t == bi.end()
-        && m_rules->m_responseBodyTypeToBeInspected.m_set == true) {
+    if (inspectBody && !m_responseBodyToBeInspected) {
         ms_dbg(5, "Response Content-Type is " \
             + m_variableResponseContentType.m_value \
             + ". It is not marked to be inspected.");
-        std::string validContetTypes("");
-        for (std::set<std::string>::iterator i = bi.begin();
-             i != bi.end(); ++i) {
-            validContetTypes.append(*i + " ");
+#ifndef NO_LOGS
+        const std::set<std::string> &bi = \
+            m_rules->m_responseBodyTypeToBeInspected.m_value;
+        std::string validContentTypes;
+        for (const auto &type : bi) {
+            validContentTypes += type;
+            validContentTypes += ' ';
         }
         ms_dbg(8, "Content-Type(s) marked to be inspected: " \
-            + validContetTypes);
+            + validContentTypes);
+#endif
         inspectBody = false;
     }
 
@@ -1233,9 +1238,10 @@ int Transaction::processResponseBody() {
         if (m_variableOutboundDataError.m_value.empty() == true) {
             m_variableOutboundDataError.set("0", m_variableOffset);
         }
-        m_variableResponseBody.set(m_responseBody.str(), m_variableOffset);
+        auto responseBody = m_responseBody.str();
+        m_variableResponseBody.set(responseBody, m_variableOffset);
         m_variableResponseContentLength.set(std::to_string(
-            m_responseBody.str().size()), m_variableOffset);
+            responseBody.size()), m_variableOffset);
     } else {
         m_variableOutboundDataError.unset();
     }
@@ -1264,8 +1270,6 @@ int Transaction::processResponseBody() {
  *
  */
 int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
-    int current_size = this->m_responseBody.tellp();
-
     if (getRuleEngineState() == RulesSet::DisabledRuleEngine) {
         ms_dbg(4, "Not appending response body. Rule engine disabled.");
         return true;
@@ -1277,17 +1281,15 @@ int Transaction::appendResponseBody(const unsigned char *buf, size_t len) {
         return true;
     }
 
-    const std::set<std::string> &bi = \
-        this->m_rules->m_responseBodyTypeToBeInspected.m_value;
-    auto t = bi.find(utils::string::tolower(m_variableResponseContentType.m_value));
-    if (t == bi.end()
-        && m_rules->m_responseBodyTypeToBeInspected.m_set == true) {
+    if (!m_responseBodyToBeInspected) {
         ms_dbg(4, "Not appending response body. " \
             "Response Content-Type is " \
             + m_variableResponseContentType.m_value \
             + ". It is not marked to be inspected.");
         return true;
     }
+
+    int current_size = this->m_responseBody.tellp();
 
     const uint64_t limit = bodyLimit(this->m_rules->m_responseBodyLimit,
         kResponseBodyDefaultLimit);
