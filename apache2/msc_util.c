@@ -2054,180 +2054,119 @@ int ansi_c_sequences_decode_inplace(unsigned char *input, int input_len) {
     return count;
 }
 
+/* A path separator: "/", and also a backslash for the Windows variant. */
+static int np_is_sep(unsigned char c, int win) {
+    return ((c == '/') || (win && (c == '\\'))) ? 1 : 0;
+}
+
 /**
+ * Normalise a path in place (t:normalizePath, t:normalizePathWin).
  *
- * IMP1 Assumes NUL-terminated
+ * The value is split into segments at "/" (and at "\" when win is set):
+ * - empty segments (repeated separators) and "." segments are removed;
+ * - a ".." segment removes the segment before it; in an absolute path
+ *   it cannot go above the root and is dropped, in a relative path a
+ *   ".." with nothing left to remove is kept (so "../a/../../b" keeps
+ *   both: "../../b"). Only a segment that is exactly ".." counts: a
+ *   name that merely ends in two dots ("win.ini..") is a regular name.
+ *
+ * The result has "/" as its only separator, starts with "/" when the
+ * input did (an absolute path that resolves to the root is "/", never
+ * empty), and ends with "/" when the input ended with a separator and
+ * at least one segment is left.
+ *
+ * The output is never longer than the input, and each byte is written
+ * at or before the position it was read from, so the work is done in
+ * place. The result is NUL terminated: input must have room for
+ * input_len + 1 bytes, as before.
+ *
+ * *changed is set to 1 exactly when the result differs from the input.
+ *
+ * ENH: Deal with UNC and drive letters?
  */
 int normalize_path_inplace(unsigned char *input, int input_len, int win, int *changed) {
-    unsigned char *src;
-    unsigned char *dst;
-    unsigned char *end;
-    int ldst = 0;
-    int hitroot = 0;
-    int done = 0;
-    int relative;
+    int r = 0;          /* read position */
+    int w = 0;          /* write position (w <= r) */
+    int base;           /* first output position after the root slash */
+    int nseg = 0;       /* segments in the output */
+    int nup = 0;        /* leading ".." segments kept in a relative path */
+    int absolute;
     int trailing;
+    int converted = 0;  /* a backslash separator was written as "/" */
 
     *changed = 0;
 
     /* Need at least one byte to normalize */
     if (input_len <= 0) return 0;
 
-    /*
-     * ENH: Deal with UNC and drive letters?
-     */
+    absolute = np_is_sep(input[0], win) ? 1 : 0;
+    trailing = np_is_sep(input[input_len - 1], win) ? 1 : 0;
 
-    src = dst = input;
-    end = input + (input_len - 1);
-    ldst = 1;
+    if (absolute) {
+        if (input[0] != '/') converted = 1;
+        input[w++] = '/';
+    }
+    base = w;
 
-    relative = ((*input == '/') || (win && (*input == '\\'))) ? 0 : 1;
-    trailing = ((*end == '/') || (win && (*end == '\\'))) ? 1 : 0;
+    while (r < input_len) {
+        int start;
+        int len;
 
+        /* Skip separators. */
+        while ((r < input_len) && np_is_sep(input[r], win)) r++;
+        if (r >= input_len) break;
 
-    while (!done && (src <= end) && (dst <= end)) {
-        /* Convert backslash to forward slash on Windows only. */
-        if (win) {
-            if (*src == '\\') {
-                *src = '/';
-                *changed = 1;
-            }
-            if ((src < end) && (*(src + 1) == '\\')) {
-                *(src + 1) = '/';
-                *changed = 1;
-            }
+        /* One segment: input[start .. start + len - 1]. */
+        start = r;
+        while ((r < input_len) && !np_is_sep(input[r], win)) r++;
+        len = r - start;
+
+        /* Self-reference: drop. */
+        if ((len == 1) && (input[start] == '.')) {
+            continue;
         }
 
-        /* Always normalize at the end of the input. */
-        if (src == end) {
-            done = 1;
-        }
-
-        /* Skip normalization if this is NOT the end of the path segment. */
-        else if (*(src + 1) != '/') {
-            goto copy; /* Skip normalization. */
-        }
-
-        /*** Normalize the path segment. ***/
-
-        /* Could it be an empty path segment? */
-        if ((src != end) && *src == '/') {
-            /* Ignore */
-            *changed = 1;
-            goto copy; /* Copy will take care of this. */
-        }
-
-        /* Could it be a back or self reference? */
-        else if (*src == '.') {
-
-            /* Back-reference? */
-            if ((dst > input) && (*(dst - 1) == '.')) {
-                /* If a relative path and either our normalization has
-                 * already hit the rootdir, or this is a backref with no
-                 * previous path segment, then mark that the rootdir was hit
-                 * and just copy the backref as no normilization is possible.
-                 */
-                if (relative && (hitroot || ((dst - 2) <= input))) {
-                    hitroot = 1;
-
-                    goto copy; /* Skip normalization. */
-                }
-
-                /* Remove backreference and the previous path segment. */
-                dst -= 3;
-                while ((dst > input) && (*dst != '/')) {
-                    dst--;
-                }
-
-                /* But do not allow going above rootdir. */
-                if (dst <= input) {
-                    hitroot = 1;
-                    dst = input;
-
-                    /* Need to leave the root slash if this
-                     * is not a relative path and the end was reached
-                     * on a backreference.
-                     */
-                    if (!relative && (src == end)) {
-                        dst++;
-                    }
-                }
-
-                if (done) goto length; /* Skip the copy. */
-                src++;
-
-                *changed = 1;
+        /* Back-reference. */
+        if ((len == 2) && (input[start] == '.') && (input[start + 1] == '.')) {
+            if (nseg > nup) {
+                /* Remove the last segment and the separator before it. */
+                nseg--;
+                w--;
+                while ((w > base) && (input[w] != '/')) w--;
+                continue;
             }
-
-            /* Relative Self-reference? */
-            else if (dst == input) {
-                *changed = 1;
-
-                /* Ignore. */
-
-                if (done) goto length; /* Skip the copy. */
-                src++;
+            if (absolute) {
+                /* Never go above the root. */
+                continue;
             }
-
-            /* Self-reference? */
-            else if (*(dst - 1) == '/') {
-                *changed = 1;
-
-                /* Ignore. */
-
-                if (done) goto length; /* Skip the copy. */
-                dst--;
-                src++;
-            }
+            /* Relative path with nothing left to remove: keep "..". */
+            nup++;
         }
 
-        /* Found a regular path segment. */
-        else if (dst > input) {
-            hitroot = 0;
+        /* Copy the segment (memmove: source and target may overlap). */
+        if (nseg > 0) {
+            if (input[start - 1] != '/') converted = 1;
+            input[w++] = '/';
         }
-
-copy:
-        /*** Copy the byte if required. ***/
-
-        /* Skip to the last forward slash when multiple are used. */
-        if (*src == '/') {
-            unsigned char *oldsrc = src;
-
-            while (   (src < end)
-                    && ((*(src + 1) == '/') || (win && (*(src + 1) == '\\'))) )
-            {
-                src++;
-            }
-            if (oldsrc != src) *changed = 1;
-
-            /* Do not copy the forward slash to the root
-             * if it is not a relative path.  Instead
-             * move over the slash to the next segment.
-             */
-            if (relative && (dst == input)) {
-                src++;
-                goto length; /* Skip the copy */
-            }
-        }
-
-        *(dst++) = *(src++);
-
-length:
-        ldst = (dst - input);
+        if (w != start) memmove(input + w, input + start, len);
+        w += len;
+        nseg++;
     }
 
-    /* Make sure that there is not a trailing slash in the
-     * normalized form if there was not one in the original form.
-     */
-    if (!trailing && (dst > input) && *(dst - 1) == '/') {
-        ldst--;
-        dst--;
+    if (trailing && (nseg > 0)) {
+        if (input[input_len - 1] != '/') converted = 1;
+        input[w++] = '/';
     }
+
+    /* Nothing was removed exactly when the length is unchanged; then the
+     * only possible difference is a backslash written as "/".
+     */
+    *changed = ((w != input_len) || converted) ? 1 : 0;
 
     /* Always NUL terminate */
-    *dst = '\0';
+    input[w] = '\0';
 
-    return ldst;
+    return w;
 }
 
 char *modsec_build(apr_pool_t *mp) {
