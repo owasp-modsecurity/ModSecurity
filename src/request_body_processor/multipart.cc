@@ -752,6 +752,9 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
                     return -1;
                 }
 
+                /* FILES_TMP_CONTENT holds the bytes written to the file */
+                m_mpp->m_value.append(&m_reserve[1], m_reserve[0]);
+
                 m_mpp->m_tmp_file_size.first += m_reserve[0];
                 if (m_mpp->m_tmp_file_size.second == 0) {
                     m_mpp->m_tmp_file_size.second = offset \

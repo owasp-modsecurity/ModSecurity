@@ -133,6 +133,7 @@ TESTS+=test/test-cases/regression/variable-FILES_COMBINED_SIZE.json
 TESTS+=test/test-cases/regression/variable-FILES.json
 TESTS+=test/test-cases/regression/variable-FILES_NAMES.json
 TESTS+=test/test-cases/regression/variable-FILES_SIZES.json
+TESTS+=test/test-cases/regression/variable-FILES_TMP_CONTENT.json
 TESTS+=test/test-cases/regression/variable-FULL_REQUEST.json
 TESTS+=test/test-cases/regression/variable-FULL_REQUEST_LENGTH.json
 TESTS+=test/test-cases/regression/variable-GEO.json
