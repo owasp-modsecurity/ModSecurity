@@ -502,6 +502,9 @@ static modsec_rec *create_tx_context(request_rec *r) {
 
     apr_allocator_create(&allocator);
     apr_allocator_max_free_set(allocator, 1024);
+    /* modsecurity_tx_cleanup() sets msr->mp to NULL and must stay the
+     * first cleanup registered on msr->mp (see modsecurity_tx_init()).
+     */
     apr_pool_create_ex(&msr->mp, r->pool, NULL, allocator);
     if (msr->mp == NULL) {
         apr_allocator_destroy(allocator);
@@ -1151,6 +1154,13 @@ static void hook_error_log(const char *file, int line, int level, apr_status_t s
         }
     }
     if (msr == NULL) return;
+
+    /* The transaction is over: msr->mp was destroyed, but msr and the
+     * note pointing to it live in r->pool, so a message logged while
+     * r->pool is being destroyed (e.g. from one of its cleanups) can
+     * still find msr here.
+     */
+    if (msr->mp == NULL) return;
 
     /* Store the error message for later */
     em = (error_message_t *)apr_pcalloc(msr->mp, sizeof(error_message_t));
