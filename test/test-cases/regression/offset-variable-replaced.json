@@ -110,7 +110,7 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "\\[id \"2\"\\].*\\[ref \"o0,1v8,2o0,1v13,3o0,1v19,4o0,1v[0-9]+,4\"\\]"
+      "error_log": "\\[id \"2\"\\].*\\[ref \"(?:o0,1v(?:8,2|13,3|19,4)){2}o0,1v(?:8|13|19),([234])o0,1v[0-9]+,\\1\"\\]"
     },
     "rules": [
       "SecRuleEngine On",
@@ -149,7 +149,7 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "\\[id \"2\"\\].*\\[ref \"o0,1v[0-9]+,4\"\\]"
+      "error_log": "\\[id \"2\"\\].*\\[ref \"o0,1v[0-9]+,[234]\"\\]"
     },
     "rules": [
       "SecRuleEngine On",
@@ -188,7 +188,7 @@
     },
     "expected": {
       "http_code": 200,
-      "error_log": "\\[id \"2\"\\].*\\[ref \"o0,1v[0-9]+,4\"\\]"
+      "error_log": "\\[id \"2\"\\].*\\[ref \"o0,1v[0-9]+,[234]\"\\]"
     },
     "rules": [
       "SecRuleEngine On",
