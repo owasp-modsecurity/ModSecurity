@@ -1045,6 +1045,15 @@ static int hook_request_late(request_rec *r) {
         if (rc == HTTP_REQUEST_ENTITY_TOO_LARGE) {
             msr->inbound_error = 1;
         }
+#ifdef WITH_YAJL
+        /* Reading the body stopped before its end (request body limit,
+         * client gone, read error, store failure); the JSON processor may
+         * still be holding back input it has accepted. Parse it now, so
+         * that the rules of phases 3, 4 and 5 (which run on the error
+         * response) and the audit log see it.
+         */
+        json_process_flush_record(msr);
+#endif
         r->connection->keepalive = AP_CONN_CLOSE;
         return rc;
     }
