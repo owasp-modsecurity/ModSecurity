@@ -22,6 +22,7 @@
 //  IIS7 Server API header file
 #include <Windows.h>
 #include <sal.h>
+#include <limits.h>
 #include <string.h>
 #include <strsafe.h>
 #include "httpserv.h"
@@ -297,6 +298,62 @@ REQUEST_STORED_CONTEXT *RetrieveIISContext(request_rec *r)
     }
 
     return NULL;
+}
+
+static bool IsValidRedirectLocation(const char *location, size_t *outLen)
+{
+    if(location == nullptr)
+        return false;
+
+    size_t len = strlen(location);
+    if(len == 0 || len > (size_t)USHRT_MAX)
+        return false;
+
+    for(size_t i = 0; i < len; i++)
+    {
+        unsigned char ch = (unsigned char)location[i];
+        if((ch < 0x20 && ch != '\t') || ch == 0x7f)
+            return false;
+    }
+
+    *outLen = len;
+    return true;
+}
+
+static void ApplyInterventionResponse(IHttpContext *pHttpContext, request_rec *r, int status)
+{
+    IHttpResponse *pResponse = pHttpContext->GetResponse();
+    const char *location = apr_table_get(r->headers_out, "Location");
+
+    if(location != nullptr)
+    {
+        size_t locationLen = 0;
+        if(!IsValidRedirectLocation(location, &locationLen))
+        {
+            modsecLogInterventionError(r, 500,
+                "Access denied with code 500 (redirect Location header contains invalid characters or length).");
+            pResponse->SetStatus(500, "ModSecurity Internal Error");
+            return;
+        }
+
+        HRESULT hr = pResponse->SetStatus(status, "ModSecurity Action");
+        if(SUCCEEDED(hr))
+        {
+            hr = pResponse->SetHeader(
+                HttpHeaderLocation, location, (USHORT)locationLen, TRUE);
+        }
+
+        if(FAILED(hr))
+        {
+            modsecLogInterventionError(r, 500,
+                "Access denied with code 500 (failed to set redirect Location header).");
+            pResponse->Clear();
+            pResponse->SetStatus(500, "ModSecurity Internal Error");
+        }
+        return;
+    }
+
+    pResponse->SetStatus(status, "ModSecurity Action");
 }
 
 
@@ -677,8 +734,10 @@ Finished:
 	//
 	if(status != 0 && status != -1)
 	{
+		// Clear() only resets the IIS response object; rsc->m_pRequestRec->headers_out
+		// still holds the Location target written by perform_interception().
 		pHttpContext->GetResponse()->Clear();
-		pHttpContext->GetResponse()->SetStatus(status, "ModSecurity Action");
+		ApplyInterventionResponse(pHttpContext, rsc->m_pRequestRec, status);
 		pHttpContext->SetRequestHandled();
 
 		rsc->FinishRequest();
@@ -1083,7 +1142,7 @@ CMyHttpModule::OnBeginRequest(
 
 	if(status != DECLINED)
 	{
-		pHttpContext->GetResponse()->SetStatus(status, "ModSecurity Action");
+		ApplyInterventionResponse(pHttpContext, r, status);
 		pHttpContext->SetRequestHandled();
 
 		hr = E_FAIL;
