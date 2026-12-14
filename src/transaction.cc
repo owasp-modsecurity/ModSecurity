@@ -722,6 +722,13 @@ int Transaction::processRequestBody() {
         }
         m_variableReqbodyError.set("0", m_variableOffset);
         m_variableReqbodyProcessorError.set("0", m_variableOffset);
+        /*
+         * SecRequestBodyAccess (and ctl:requestBodyAccess) only controls
+         * whether the body is parsed and exposed through variables. Phase 2
+         * rules must still run either way, otherwise every non-body rule in
+         * phase 2 is silently skipped (issue #2465).
+         */
+        this->m_rules->evaluate(modsecurity::RequestBodyPhase, this);
         return true;
     }
     if (m_rules->m_secRequestBodyAccess
