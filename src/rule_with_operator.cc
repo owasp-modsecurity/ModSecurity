@@ -200,7 +200,6 @@ bool RuleWithOperator::evaluate(Transaction *trans,
     bool globalRet = false;
     bool recursiveGlobalRet;
     bool containsBlock = hasBlockAction();
-    std::string eparam;
     variables::Variables vars;
     vars.reserve(4);
     variables::Variables exclusion;
@@ -226,28 +225,29 @@ bool RuleWithOperator::evaluate(Transaction *trans,
         return true;
     }
 
-    if (m_operator->m_string) {
-        eparam = m_operator->m_string->evaluate(trans);
+    if (ms_dbg_a_enabled(trans, 4)) {
+        if (m_operator->m_string) {
+            std::string eparam = m_operator->m_string->evaluate(trans);
 
-        if (m_operator->m_string->containsMacro()) {
-            eparam = "\"" + eparam + "\" Was: \"" \
-                + m_operator->m_string->evaluate(NULL) + "\"";
+            if (m_operator->m_string->containsMacro()) {
+                eparam = "\"" + eparam + "\" Was: \"" \
+                    + m_operator->m_string->evaluate(NULL) + "\"";
+            } else {
+                eparam = "\"" + eparam + "\"";
+            }
+            ms_dbg_a(trans, 4, "(Rule: " + std::to_string(m_ruleId) \
+                + ") Executing operator \"" + getOperatorName() \
+                + "\" with param " \
+                + eparam \
+                + " against " \
+                + m_variables + ".");
         } else {
-            eparam = "\"" + eparam + "\"";
+            ms_dbg_a(trans, 4, "(Rule: " + std::to_string(m_ruleId) \
+                + ") Executing operator \"" + getOperatorName() \
+                + " against " \
+                + m_variables + ".");
         }
-    ms_dbg_a(trans, 4, "(Rule: " + std::to_string(m_ruleId) \
-        + ") Executing operator \"" + getOperatorName() \
-        + "\" with param " \
-        + eparam \
-        + " against " \
-        + m_variables + ".");
-    } else {
-        ms_dbg_a(trans, 4, "(Rule: " + std::to_string(m_ruleId) \
-            + ") Executing operator \"" + getOperatorName() \
-            + " against " \
-            + m_variables + ".");
     }
-
 
     getFinalVars(&vars, &exclusion, trans);
 

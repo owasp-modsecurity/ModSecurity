@@ -338,11 +338,10 @@ inline void RuleWithActions::executeTransformation(
         nth++;
     }
 
-    if (path.empty()) {
-        path.append(*a.m_name.get());
-    } else {
-        path.append("," + *a.m_name.get());
+    if (!path.empty()) {
+        path.push_back(',');
     }
+    path.append(*a.m_name.get());
 
     ms_dbg_a(trans, 9, " T (" + \
         std::to_string(nth) + ") " + \

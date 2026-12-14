@@ -48,13 +48,20 @@ class VariableValue {
     { }
 
     VariableValue(const std::string *collection,
-        const std::string *key,
-        const std::string *value)
-        : m_collection(*collection),
-        m_key(*key),
-        m_keyWithCollection(*collection + ":" + *key),
-        m_value(*value)
-    { }
+              const std::string *key,
+              const std::string *value)
+    : m_collection(*collection),
+      m_key(*key),
+      m_value(*value)
+    {
+        m_keyWithCollection.reserve(
+            collection->size() + 1 + key->size()
+        );
+
+        m_keyWithCollection.append(*collection);
+        m_keyWithCollection.push_back(':');
+        m_keyWithCollection.append(*key);
+    }
 
     explicit VariableValue(const VariableValue *o) :
         m_collection(o->m_collection),

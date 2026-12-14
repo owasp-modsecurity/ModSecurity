@@ -128,7 +128,7 @@ class LMDB :
  private:
     void resolveRegularExpressionWithPrefix(const std::string &prefix,
         const std::string& var, std::vector<const VariableValue *> *l,
-        variables::KeyExclusions &ke);
+        const variables::KeyExclusions &ke);
     int txn_begin(unsigned int flags, MDB_txn **ret);
     void string2val(const std::string& str, MDB_val *val);
     void inline lmdb_debug(int rc, const std::string &op, const std::string &scope);

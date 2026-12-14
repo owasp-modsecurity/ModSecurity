@@ -68,13 +68,16 @@ typedef struct Rules_t RulesSet;
 #endif
 
 #ifndef NO_LOGS
+#define ms_dbg_a_enabled(t, b) \
+    (t && t->m_rules && t->m_rules->m_debugLog && t->m_rules->m_debugLog->m_debugLevel >= b)
 #define ms_dbg_a(t, b, c) \
   do { \
-      if (t && t->m_rules && t->m_rules->m_debugLog && t->m_rules->m_debugLog->m_debugLevel >= b) { \
+      if (ms_dbg_a_enabled(t, b)) { \
           t->debug(b, c); \
       } \
   } while (0);
 #else
+#define ms_dbg_a_enabled(t, b) false
 #define ms_dbg_a(t, b, c) \
     do { } while (0);
 #endif

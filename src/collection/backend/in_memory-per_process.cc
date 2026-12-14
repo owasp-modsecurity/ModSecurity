@@ -219,7 +219,7 @@ void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
 
 void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
     const std::string &prefix, const std::string& var,
-    std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
+    std::vector<const VariableValue *> *l, const variables::KeyExclusions &ke) {
     Utils::Regex r(var, true);
     if (r.hasError()) {
         return;

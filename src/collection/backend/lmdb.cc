@@ -605,7 +605,7 @@ void LMDB::resolveRegularExpression(const std::string& var,
 
 void LMDB::resolveRegularExpressionWithPrefix(const std::string &prefix,
     const std::string& var, std::vector<const VariableValue *> *l,
-    variables::KeyExclusions &ke) {
+    const variables::KeyExclusions &ke) {
     MDB_val key, data;
     MDB_txn *txn = NULL;
     int rc;

@@ -124,7 +124,7 @@ class InMemoryPerProcess :
  private:
     void resolveRegularExpressionWithPrefix(const std::string &prefix,
         const std::string& var, std::vector<const VariableValue *> *l,
-        variables::KeyExclusions &ke);
+        const variables::KeyExclusions &ke);
 
     std::unordered_multimap<std::string, CollectionData,
         /*std::hash<std::string>*/MyHash, MyEqual> m_map;
