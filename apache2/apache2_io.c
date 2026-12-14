@@ -352,10 +352,9 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
                                     "configured limit (%ld).", msr->txcfg->reqbody_no_files_limit);
                             return HTTP_REQUEST_ENTITY_TOO_LARGE;
                         }
-                    }
-
-                    if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT))
+                    } else {
                         return HTTP_INTERNAL_SERVER_ERROR;
+                    }
                 }
 
             }
