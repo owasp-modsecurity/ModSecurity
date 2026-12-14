@@ -1948,7 +1948,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
         path_chunk = strchr(link+7,'/');
         if(path_chunk != NULL)  {
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s]", path_chunk+1);
+                msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, path_chunk+1));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -2006,7 +2006,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
             path_chunk = strchr(link+8,'/');
             if(path_chunk != NULL)  {
                 if (msr->txcfg->debuglog_level >= 4)    {
-                    msr_log(msr, 4, "Signing data [%s]", path_chunk+1);
+                    msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, path_chunk+1));
                 }
 
                 if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -2062,7 +2062,7 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
         }
         else if(*link=='/'){
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s]", link+1);
+                msr_log(msr, 4, "Signing data [%s]", log_escape_nq(msr->mp, link+1));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)
@@ -2126,12 +2126,21 @@ char *do_hash_link(modsec_rec *msr, char *link, int type)  {
                 return NULL;
 
             relative_path = apr_pstrndup(msr->mp, msr->r->parsed_uri.path, strlen(msr->r->parsed_uri.path) - strlen(filename));
+
+            /* A relative link is signed as the request path's directory
+             * part followed by the link, without the leading '/'. On a
+             * request path that does not start with '/' there is no such
+             * '/' to drop, so a relative link cannot be signed there.
+             */
+            if (relative_path[0] != '/')
+                return NULL;
+
             relative_uri = apr_pstrcat(msr->mp, relative_path, link, NULL);
 
             relative_link = relative_uri+1;
 
             if (msr->txcfg->debuglog_level >= 4)    {
-                msr_log(msr, 4, "Signing data [%s] size %zu", relative_link, strlen(relative_link));
+                msr_log(msr, 4, "Signing data [%s] size %" APR_SIZE_T_FMT, log_escape_nq(msr->mp, relative_link), strlen(relative_link));
                 }
 
             if(msr->txcfg->crypto_key_add == HASH_KEYONLY)

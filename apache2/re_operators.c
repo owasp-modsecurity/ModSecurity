@@ -1089,6 +1089,24 @@ static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
     return 1;
 }
 
+/* Compares the hash from the request with the computed one in a time that
+ * does not depend on the position of the first differing byte. The length
+ * of the computed hash is not secret. Returns 1 if they are equal.
+ */
+static int msre_op_validateHash_equal(const char *given, const char *computed) {
+    size_t len = strlen(computed);
+    size_t i;
+    volatile unsigned char diff = 0;
+
+    if (strlen(given) != len) return 0;
+
+    for (i = 0; i < len; i++) {
+        diff |= (unsigned char)given[i] ^ (unsigned char)computed[i];
+    }
+
+    return diff == 0;
+}
+
 /**
  * \brief Execute function to validateHash
  *
@@ -1231,8 +1249,12 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
 #endif
         /* We no longer escape the pattern here as it is done when logging */
         char *pattern = apr_pstrdup(msr->mp, log_escape(msr->mp, regex->pattern ? regex->pattern : "<Unknown Match>"));
-        char *hmac = NULL, *valid = NULL;
-        char *hash_link = NULL, *nlink = NULL;
+        const char *param_name = msr->txcfg->crypto_param_name;
+        size_t param_name_len = strlen(param_name);
+        const char *sep = NULL, *p = NULL, *hmac = NULL;
+        char *hash_link = NULL, *nlink = NULL, *hmac_log = NULL;
+        const char *hash_link_log = NULL;
+        apr_size_t hmac_len = 0;
 
         if (strlen(pattern) > 252) {
             *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s.",
@@ -1242,12 +1264,45 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
                     pattern, var->name);
         }
 
-        valid = strstr(target, msr->txcfg->crypto_param_name);
+        /* The hash is compared as a C string: a NUL byte in the value (from
+         * a decoded variable such as ARGS, or a transformation) would hide
+         * everything after it from the comparison. The value itself does not
+         * have to be terminated at target_length (a transformation can
+         * shorten it in place, a cached value is copied without a
+         * terminator), so work on a terminated copy.
+         */
+        if (memchr(target, '\0', target_length) != NULL) {
+            if (strlen(pattern) > 252) {
+                *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. NUL byte in value",
+                        pattern, var->name);
+            } else {
+                *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. NUL byte in value",
+                        pattern, var->name);
+            }
+            return 1;
+        }
+        target = apr_pstrmemdup(msr->mp, target, target_length);
 
-        if(valid == NULL)   {
+        /* do_hash_link() appends the hash as "?name=hash" to a link without
+         * a query string and as "&name=hash" to a link with one. So the hash
+         * parameter is a "name=" that follows the first '?' or a later '&';
+         * the separator in front of the name is not covered by the hash, so
+         * no other position may be accepted. The last one is taken: a link
+         * signed twice (a Location header is signed even if it already has
+         * the parameter) ends with the hash of the whole link before it.
+         */
+        for (p = strchr(target, '?'); p != NULL; p = strchr(p + 1, '&')) {
+            if ((strncmp(p + 1, param_name, param_name_len) == 0)
+                    && (p[1 + param_name_len] == '=')) {
+                sep = p;
+            }
+        }
+
+        if(sep == NULL)   {
 
             if (msr->txcfg->debuglog_level >= 9)
-                msr_log(msr, 9, "Request URI without hash parameter [%s]", target);
+                msr_log(msr, 9, "Request URI without hash parameter [%s]",
+                        log_escape_nq(msr->mp, target));
 
             if (strlen(pattern) > 252) {
                 *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. No Hash parameter",
@@ -1259,25 +1314,59 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
             return 1;
         }   else    {
 
-            if(strlen(valid) < strlen(msr->txcfg->crypto_param_name)+1)
-                return 1;
+            hmac = sep + 1 + param_name_len + 1;
 
-            hmac  = valid+strlen(msr->txcfg->crypto_param_name)+1;
+            /* The link without the separator and the hash parameter. */
+            nlink = apr_pstrmemdup(msr->mp, target, (apr_size_t)(sep - target));
 
-            nlink = apr_pstrmemdup(msr->mp, target, strlen(target) - strlen(valid) - 1);
+            if (msr->txcfg->debuglog_level >= 9)
+                msr_log(msr, 9, "Validating URI %s size %" APR_SIZE_T_FMT,
+                        log_escape_nq(msr->mp, nlink), strlen(nlink));
 
-            msr_log(msr, 9, "Validating URI %s size %zu",nlink,strlen(nlink));
+            hash_link = do_hash_link(msr, nlink, HASH_ONLY);
 
-            hash_link = do_hash_link(msr, (char *)nlink, HASH_ONLY);
+            /* No hash can be valid for a link that cannot be signed. */
+            if((hash_link == NULL) || !msre_op_validateHash_equal(hmac, hash_link))    {
 
-            if(strcmp(hmac, hash_link) != 0)    {
+                /* The hash value comes from the request: escape it, and cut
+                 * the escaped value to at most 252 bytes, so that it does
+                 * not push the rule metadata out of the alert
+                 * (the message is formatted into 1024 bytes). The cut is
+                 * moved back to the start of an escape sequence, so that it
+                 * cannot split one. Only the part that can be logged is
+                 * escaped.
+                 */
+                hmac_len = strlen(hmac);
+                hmac_log = log_escape_ex(msr->mp, hmac, (hmac_len > 252) ? 252 : hmac_len);
+                if ((hmac_len > 252) || (strlen(hmac_log) > 252)) {
+                    apr_size_t cut = 0;
+                    apr_size_t step;
+
+                    /* log_escape_ex() writes '\' only as the start of an
+                     * escape: "\xHH" is 4 bytes, any other escape 2.
+                     */
+                    while (hmac_log[cut] != '\0') {
+                        step = (hmac_log[cut] != '\\') ? 1 : ((hmac_log[cut + 1] == 'x') ? 4 : 2);
+                        if (cut + step > 252) break;
+                        cut += step;
+                    }
+                    hmac_log = apr_psprintf(msr->mp, "%.*s ...", (int)cut, hmac_log);
+                }
+
+                /* The computed hash is a valid signature of a link the client
+                 * chose: it goes to the debug log only, not into the alert.
+                 */
+                if (msr->txcfg->debuglog_level >= 9) {
+                    hash_link_log = (hash_link != NULL) ? hash_link : "(none)";
+                    msr_log(msr, 9, "Requested URI hash value [%s]", hash_link_log);
+                }
 
                 if (strlen(pattern) > 252) {
-                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. Hash parameter hash value = [%s] Requested URI hash value = [%s]",
-                            pattern, var->name, hmac, hash_link);
+                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. Hash parameter hash value = [%s] is not valid",
+                            pattern, var->name, hmac_log);
                 } else {
-                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. Hash parameter hash value = [%s] Requested URI hash value = [%s]",
-                            pattern, var->name, hmac, hash_link);
+                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. Hash parameter hash value = [%s] is not valid",
+                            pattern, var->name, hmac_log);
                 }
                 return 1;
             }
