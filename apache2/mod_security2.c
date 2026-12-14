@@ -439,41 +439,45 @@ int perform_interception(modsec_rec *msr) {
 }
 
 /**
- * Retrieves a previously stored transaction context by
- * looking at the main request, and the previous requests.
+ * Finds a previously stored transaction context by looking at
+ * the request, the main request, and the previous requests.
+ * Lookup only: msr->r is not changed.
  */
-static modsec_rec *retrieve_tx_context(request_rec *r) {
+static modsec_rec *find_tx_context(const request_rec *r) {
     modsec_rec *msr = NULL;
-    request_rec *rx = NULL;
+    const request_rec *rx = NULL;
 
     /* Look in the current request first. */
     msr = (modsec_rec *)apr_table_get(r->notes, NOTE_MSR);
-    if (msr != NULL) {
-        msr->r = r;
-        return msr;
-    }
+    if (msr != NULL) return msr;
 
     /* If this is a subrequest then look in the main request. */
     if (r->main != NULL) {
         msr = (modsec_rec *)apr_table_get(r->main->notes, NOTE_MSR);
-        if (msr != NULL) {
-            msr->r = r;
-            return msr;
-        }
+        if (msr != NULL) return msr;
     }
 
     /* If the request was redirected then look in the previous requests. */
     rx = r->prev;
     while(rx != NULL) {
         msr = (modsec_rec *)apr_table_get(rx->notes, NOTE_MSR);
-        if (msr != NULL) {
-            msr->r = r;
-            return msr;
-        }
+        if (msr != NULL) return msr;
         rx = rx->prev;
     }
 
     return NULL;
+}
+
+/**
+ * Finds a previously stored transaction context like
+ * find_tx_context(), and points its msr->r at r.
+ */
+static modsec_rec *retrieve_tx_context(request_rec *r) {
+    modsec_rec *msr = find_tx_context(r);
+
+    if (msr != NULL) msr->r = r;
+
+    return msr;
 }
 
 /**
@@ -1114,10 +1118,16 @@ static void hook_error_log(const char *file, int line, int level, apr_status_t s
     if (r == NULL) return;
 #endif
 
+    /* Lookup only: this hook does not use msr->r of a context it finds,
+     * and it runs for any request that logs, including a sub-request
+     * that is destroyed right after (e.g. the one ap_add_cgi_vars() runs
+     * for r->path_info). Pointing msr->r at such a request would leave
+     * it dangling.
+     */
 #if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 2
-    msr = retrieve_tx_context((request_rec *)info->r);
+    msr = find_tx_context(info->r);
 #else
-    msr = retrieve_tx_context((request_rec *)r);
+    msr = find_tx_context(r);
 #endif
 
     /* Create a context for requests we never had the chance to process */
