@@ -385,7 +385,8 @@ void LMDB::resolveSingleMatch(const std::string& var,
         if (!collectionData.hasValue()) {
             continue;
         }
-        VariableValue *v = new VariableValue(&var, &collectionData.getValue());
+        VariableValue *v = new VariableValue(&m_name, &var,
+            &collectionData.getValue());
         l->push_back(v);
     }
 
@@ -654,7 +655,8 @@ void LMDB::resolveRegularExpressionWithPrefix(const std::string &prefix,
             continue;
         }
 
-        VariableValue *v = new VariableValue(&key_to_insert, &collectionData.getValue());
+        VariableValue *v = new VariableValue(&m_name, &key_to_insert,
+            &collectionData.getValue());
         l->insert(l->begin(), v);
     }
 
