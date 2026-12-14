@@ -83,6 +83,9 @@ RuleWithOperator::~RuleWithOperator() {
 void RuleWithOperator::updateMatchedVars(Transaction *trans, const std::string &key,
     const std::string &value) {
     ms_dbg_a(trans, 9, "Matched vars updated.");
+    /* set() adds an origin: these two hold the last match only. */
+    trans->m_variableMatchedVar.unset();
+    trans->m_variableMatchedVarName.unset();
     trans->m_variableMatchedVar.set(value, trans->m_variableOffset);
     trans->m_variableMatchedVarName.set(key, trans->m_variableOffset);
 
