@@ -7,11 +7,6 @@ updates:
     schedule:
       interval: "weekly"
 
-  - package-ecosystem: "gitsubmodule"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-
   - package-ecosystem: "docker"
     directories:
       - "/.oss-scanner"
@@ -21,12 +16,6 @@ updates:
 
   # ModSecurity v2: maintain the supported branch separately.
   - package-ecosystem: "github-actions"
-    directory: "/"
-    target-branch: "v2/master"
-    schedule:
-      interval: "weekly"
-
-  - package-ecosystem: "gitsubmodule"
     directory: "/"
     target-branch: "v2/master"
     schedule:
