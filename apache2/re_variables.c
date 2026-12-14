@@ -2826,7 +2826,7 @@ static int var_matched_vars_names_generate(modsec_rec *msr, msre_var *var, msre_
 
             rvar->param = NULL;
             rvar->param_data = NULL;
-            rvar->metadata = NULL;
+            rvar->metadata = var->metadata;
             rvar->param_regex = NULL;
 
             rvar->value = apr_pstrndup(mptmp, str->name, strlen(str->name));
@@ -2896,10 +2896,10 @@ static int var_matched_vars_generate(modsec_rec *msr, msre_var *var, msre_rule *
 
             rvar->param = NULL;
             rvar->param_data = NULL;
-            rvar->metadata = NULL;
+            rvar->metadata = var->metadata;
             rvar->param_regex = NULL;
 
-            rvar->value = apr_pstrndup(mptmp, str->value, str->value_len);
+            rvar->value = apr_pstrmemdup(mptmp, str->value, str->value_len);
             rvar->value_len = str->value_len;
             rvar->name = apr_psprintf(mptmp, "%s",
                     log_escape_nq(mptmp, str->name));
@@ -2917,7 +2917,8 @@ static int var_matched_vars_generate(modsec_rec *msr, msre_var *var, msre_rule *
             apr_table_addn(vartab, rvar->name, (void *)rvar);
 
             if (msr->txcfg->debuglog_level >= 9) {
-                msr_log(msr, 9, "Set variable \"%s\" value \"%s\" size %d to collection.", rvar->name, rvar->value, rvar->value_len);
+                msr_log(msr, 9, "Set variable \"%s\" value \"%s\" size %d to collection.", rvar->name,
+                    log_escape_nq_ex(mptmp, rvar->value, rvar->value_len), rvar->value_len);
             }
 
             count++;
@@ -4274,7 +4275,7 @@ void msre_engine_register_default_variables(msre_engine *engine) {
         0, 1,
         var_generic_list_validate,
         var_matched_vars_names_generate,
-        VAR_CACHE,
+        VAR_DONT_CACHE, /* temp copy */
         PHASE_REQUEST_HEADERS
     );
 
@@ -4285,7 +4286,7 @@ void msre_engine_register_default_variables(msre_engine *engine) {
         0, 1,
         var_generic_list_validate,
         var_matched_vars_generate,
-        VAR_CACHE,
+        VAR_DONT_CACHE, /* temp copy */
         PHASE_REQUEST_HEADERS
     );
 
