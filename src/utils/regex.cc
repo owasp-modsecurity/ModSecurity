@@ -165,6 +165,7 @@ std::list<SMatch> Regex::searchAll(const std::string& s) const {
         rc = pcre_exec(m_pc, m_pce, subject,
             s.size(), offset, 0, ovector, OVECCOUNT);
 #endif
+        size_t next = 0;
         for (int i = 0; i < rc; i++) {
             size_t start = ovector[2*i];
             size_t end = ovector[2*i+1];
@@ -174,12 +175,28 @@ std::list<SMatch> Regex::searchAll(const std::string& s) const {
                 break;
             }
             std::string match = std::string(s, start, len);
-            offset = start + len;
             retList.push_front(SMatch(match, start));
+            next = end;
 
             if (len == 0) {
                 rc = 0;
                 break;
+            }
+        }
+
+        /* Continue after the last capture group, as before. A capture
+         * inside a lookbehind can end at or before the start of the
+         * match, and restarting there finds the same match forever: in
+         * that case continue after the whole match (group 0) instead.
+         */
+        if (rc > 0) {
+            if (next <= static_cast<size_t>(ovector[0])) {
+                next = ovector[1];
+            }
+            if (next <= static_cast<size_t>(offset)) {
+                rc = 0;
+            } else {
+                offset = next;
             }
         }
     } while (rc > 0);
