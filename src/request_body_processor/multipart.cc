@@ -1598,9 +1598,6 @@ bool Multipart::init(std::string *error) {
         if ((len >= 2) && (*b == '"') && (*(b + len - 1) == '"')) {
             /* Quoted. */
             m_boundary.assign(std::string(b + 1, len - 2));
-            if (m_boundary.empty()) {
-                return false;
-            }
             m_flag_boundary_quoted = 1;
         } else {
             /* Not quoted. */
@@ -1616,10 +1613,6 @@ bool Multipart::init(std::string *error) {
             }
 
             m_boundary.assign(b);
-            if (m_boundary.empty()) {
-                return false;
-            }
-
             m_flag_boundary_quoted = 0;
         }
 
