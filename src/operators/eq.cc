@@ -15,6 +15,7 @@
 
 #include "src/operators/eq.h"
 
+#include <charconv>
 #include <string>
 
 #include "src/operators/operator.h"
@@ -25,22 +26,32 @@ namespace operators {
 
 
 bool Eq::evaluate(Transaction *transaction, const std::string &input) {
-    int p = 0;
-    int i = 0;
-    std::string pt(m_string->evaluate(transaction));
+    // Keep the original behavior that used `std::stoi` function
+    const auto parse = [](std::string_view s) -> int {
+        while (!s.empty() &&
+               std::isspace(static_cast<unsigned char>(s.front()))) {
+            s.remove_prefix(1);
+        }
 
-    try {
-        p = std::stoi(pt);
-    } catch (...) {
-        p = 0;
-    }
-    try {
-        i = std::stoi(input);
-    } catch (...) {
-        i = 0;
-    }
+        if (s.empty()) {
+            return 0;
+        }
 
-    return p == i;
+        if (s.front() == '+') {
+            s.remove_prefix(1);
+            if (s.empty() || s.front() == '-') {
+                return 0;
+            }
+        }
+
+        int value = 0;
+        std::from_chars(s.data(), s.data() + s.size(), value);
+        return value;
+    };
+
+    const std::string pt(m_string->evaluate(transaction));
+
+    return parse(pt) == parse(input);
 }
 
 
