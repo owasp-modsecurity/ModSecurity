@@ -2460,8 +2460,13 @@ char *construct_single_var(modsec_rec *msr, char *name) {
             varname, param, msr, &my_error_msg);
     if (var == NULL) return NULL;
 
-    /* Generate variable. */
-    vx = generate_single_var(msr, var, NULL, NULL, msr->msc_rule_mptmp);
+    /* Generate variable. The rule pool is created only when
+     * the first rule runs, so it is NULL if no rule has run in
+     * this transaction (SecRuleEngine Off, no rule applies, or a
+     * context created by the error log hook).
+     */
+    vx = generate_single_var(msr, var, NULL, NULL,
+        (msr->msc_rule_mptmp != NULL) ? msr->msc_rule_mptmp : msr->mp);
     if (vx == NULL) return NULL;
 
     return (char *)vx->value;

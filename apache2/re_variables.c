@@ -440,11 +440,16 @@ static int var_rule_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 {
     assert(msr != NULL);
     assert(var != NULL);
-    assert(rule != NULL);
-    assert(rule->actionset != NULL);
     assert(vartab != NULL);
     assert(mptmp != NULL);
     msre_actionset *actionset = NULL;
+
+    /* Some callers expand macros without a rule, for example the
+     * mod_log_config handler (%{...}M in a LogFormat). The collection
+     * is empty then.
+     */
+    if (rule == NULL) return 0;
+    assert(rule->actionset != NULL);
 
     actionset = rule->actionset;
     if (rule->chain_starter != NULL) actionset = rule->chain_starter->actionset;
@@ -502,7 +507,16 @@ static int var_env_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     assert(msr != NULL);
     assert(msr->r != NULL);
     assert(var != NULL);
-    char *value = get_env_var(msr->r, (char *)var->param);
+    char *value = NULL;
+
+    /* Macro expansion, the mod_log_config handler and the Lua
+     * m.getvar()/m.getvars() functions create the variable without
+     * var_env_validate(), so a bare %{ENV} arrives here without a
+     * name (and getenv(NULL) would crash).
+     */
+    if (var->param == NULL) return 0;
+
+    value = get_env_var(msr->r, (char *)var->param);
     if (value != NULL) {
         return var_simple_generate(var, vartab, mptmp, value);
     }
@@ -677,8 +691,6 @@ static int var_xml_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     assert(msr != NULL);
     assert(var != NULL);
     assert(var->name != NULL);
-    assert(rule != NULL);
-    assert(rule->actionset != NULL);
     assert(vartab != NULL);
     assert(mptmp != NULL);
     const apr_array_header_t *tarr;
@@ -721,21 +733,33 @@ static int var_xml_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
     /* Look through the actionset of the associated rule
      * for the namespace information. Register them if any are found.
+     * Some callers expand macros without a rule (see
+     * var_rule_generate()): no namespaces are registered then.
      */
-    tarr = apr_table_elts(rule->actionset->actions);
-    telts = (const apr_table_entry_t*)tarr->elts;
-    for (i = 0; i < tarr->nelts; i++) {
+    tarr = NULL;
+    telts = NULL;
+    if (rule != NULL) {
+        assert(rule->actionset != NULL);
+        tarr = apr_table_elts(rule->actionset->actions);
+        telts = (const apr_table_entry_t*)tarr->elts;
+    }
+    for (i = 0; (tarr != NULL) && (i < tarr->nelts); i++) {
         msre_action *action = (msre_action *)telts[i].val;
 
         if (strcasecmp(action->metadata->name, "xmlns") == 0) {
             char *prefix, *href;
 
-            if (parse_name_eq_value(mptmp, action->param, &prefix, &href) < 0) return -1;
-            if ((prefix == NULL)||(href == NULL)) return -1;
+            if ((parse_name_eq_value(mptmp, action->param, &prefix, &href) < 0)
+                || (prefix == NULL) || (href == NULL))
+            {
+                xmlXPathFreeContext(xpathCtx);
+                return -1;
+            }
 
             if(xmlXPathRegisterNs(xpathCtx, (const xmlChar*)prefix, (const xmlChar*)href) != 0) {
                 msr_log(msr, 1, "Failed to register XML namespace href \"%s\" prefix \"%s\".",
                     log_escape(mptmp, prefix), log_escape(mptmp, href));
+                xmlXPathFreeContext(xpathCtx);
                 return -1;
             }
 
@@ -3481,6 +3505,8 @@ static int var_response_headers_names_generate(modsec_rec *msr, msre_var *var, m
     const apr_array_header_t *arr = NULL;
     const apr_table_entry_t *te = NULL;
     int i, count = 0;
+
+    if (msr->response_headers == NULL) return 0;
 
     arr = apr_table_elts(msr->response_headers);
     assert(arr != NULL);

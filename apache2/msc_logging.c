@@ -618,9 +618,9 @@ static void write_rule_json(modsec_rec *msr, const msre_rule *rule, yajl_gen g) 
             var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
             var->value = (char *)action->param;
             var->value_len = strlen(action->param);
-            expand_macros(msr, var, NULL, msr->mp);
+            expand_macros(msr, var, (msre_rule *)rule, msr->mp);
 
-            yajl_string(g, log_escape(msr->mp, var->value));
+            yajl_string(g, log_escape_ex(msr->mp, var->value, var->value_len));
         }
     }
 

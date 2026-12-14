@@ -1647,35 +1647,41 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
             tag_tarr = apr_table_elts(rule->actionset->actions);
             tag_telts = (const apr_table_entry_t*)tag_tarr->elts;
 
-            for (act = 0; act < tag_tarr->nelts; act++) {
+            /* Stop as soon as the rule is removed (by id, by msg or by an
+             * earlier tag): the remaining tags need not be expanded. */
+            for (act = 0; (do_process != 0) && (act < tag_tarr->nelts); act++) {
                 msre_action *action = (msre_action *)tag_telts[act].val;
 
-                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0)  {
+                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0
+                    && (action->param != NULL) && (msr->removed_rules_tag->nelts > 0))
+                {
+                    /* Expand variables in the tag argument, once for all the
+                     * ctl:ruleRemoveByTag exceptions: the result does not
+                     * depend on the exception, and a macro can be costly
+                     * (%{XML./...} runs an XPath query).
+                     */
+                    msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+
+                    var->value = (char *)action->param;
+                    var->value_len = strlen(action->param);
+                    expand_macros(msr, var, rule, msr->mp);
 
                     for(j = 0; j < msr->removed_rules_tag->nelts; j++) {
                         re = ((rule_exception **)msr->removed_rules_tag->elts)[j];
 
+                        if (msr->txcfg->debuglog_level >= 9) {
+                            msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s",
+                                log_escape_nq_ex(msr->mp, var->value, var->value_len), re->param);
+                        }
 
-                        if (action->param != NULL)   {
-                            /* Expand variables in the tag argument. */
-                            msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
-
-                            var->value = (char *)action->param;
-                            var->value_len = strlen(action->param);
-                            expand_macros(msr, var, NULL, msr->mp);
-
-                            if (msr->txcfg->debuglog_level >= 9) {
-                                msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s", var->value, re->param);
-                            }
-
-                            rc = msc_regexec(re->param_data,
-                                    var->value, strlen(var->value),
-                                    &my_error_msg);
-                            if (rc >= 0)    {
-                                do_process = 0;
-                                break;
-                            }
-
+                        /* The expanded tag can contain NUL bytes from the
+                         * request: match its whole length. */
+                        rc = msc_regexec(re->param_data,
+                                var->value, var->value_len,
+                                &my_error_msg);
+                        if (rc >= 0)    {
+                            do_process = 0;
+                            break;
                         }
                     }
                 }
@@ -2176,7 +2182,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->msg;
         var->value_len = strlen(actionset->msg);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         msg = apr_psprintf(msr->mp, " [msg \"%s\"]",
                 log_escape_ex(msr->mp, var->value, var->value_len));
@@ -2186,7 +2192,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->logdata;
         var->value_len = strlen(actionset->logdata);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         logdata = apr_psprintf(msr->mp, " [data \"%s",
                 log_escape_hex(msr->mp, (unsigned char *)var->value, var->value_len));
@@ -2233,10 +2239,10 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
 
             var->value = (char *)action->param;
             var->value_len = strlen(action->param);
-            expand_macros(msr, var, NULL, msr->mp);
+            expand_macros(msr, var, actionset->rule, msr->mp);
 
             tags = apr_psprintf(msr->mp, "%s [tag \"%s\"]", tags,
-               log_escape(msr->mp, var->value));
+               log_escape_ex(msr->mp, var->value, var->value_len));
         }
     }
 
