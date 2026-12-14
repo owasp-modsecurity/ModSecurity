@@ -15,7 +15,9 @@
 
 #include "html_entity_decode.h"
 
+#include <climits>
 #include <cstring>
+#include <charconv>
 
 #include "src/utils/string.h"
 
@@ -24,6 +26,9 @@
 #endif
 
 using namespace modsecurity::utils::string;
+using modsecurity::utils::string::is_ascii_xdigit;
+using modsecurity::utils::string::is_ascii_digit;
+using modsecurity::utils::string::is_ascii_alnum;
 
 namespace modsecurity::actions::transformations {
 
@@ -119,7 +124,7 @@ constexpr NamedEntity named_entities[] = {
 
 #undef NAMED_ENTITY
 
-bool lookup_named_entity(const unsigned char *name, std::size_t name_len,
+static bool lookup_named_entity(const unsigned char *name, std::size_t name_len,
                          unsigned char *out) {
     for (const auto &e : named_entities) {
         if (e.len == name_len &&
@@ -135,13 +140,34 @@ bool lookup_named_entity(const unsigned char *name, std::size_t name_len,
 }  // namespace
 
 
+/* Mimics strtol(): saturate to LONG_MAX on overflow, then truncate to a byte. */
+static inline unsigned char parse_numeric_entity(const unsigned char *b,
+                                                 const unsigned char *e,
+                                                 int base) {
+    long val = 0;
+    const auto r = std::from_chars(reinterpret_cast<const char *>(b),
+                                   reinterpret_cast<const char *>(e),
+                                   val, base);
+    if (r.ec == std::errc::result_out_of_range) {
+        val = LONG_MAX;
+    }
+    return static_cast<unsigned char>(val);
+}
+
+
 static inline bool inplace(std::string &value) {
+    const std::size_t first_amp = value.find('&');
+    if (first_amp == std::string::npos) {
+        return false;
+    }
+
     const auto input_len = value.length();
     auto d = reinterpret_cast<unsigned char*>(value.data());
     const unsigned char *input = d;
     const unsigned char *end = input + input_len;
 
-    std::string::size_type i = 0;
+    std::string::size_type i = first_amp;
+    d += first_amp;
     while (i < input_len) {
         std::string::size_type copy = 1;
 
@@ -170,17 +196,12 @@ static inline bool inplace(std::string &value) {
                     j++; /* j is the position of the first digit now. */
 
                     auto k = j;
-                    while ((j < input_len) && (isxdigit(input[j]))) {
+                    while ((j < input_len) && (is_ascii_xdigit(input[j]))) {
                         j++;
                     }
                     if (j > k) { /* Do we have at least one digit? */
                         /* Decode the entity. */
-                        char *x = new char[(j - k) + 1];
-                        std::copy(input + k, input + j, x);
-                        x[j - k] = '\0';
-
-                        *d++ = (unsigned char)strtol(x, nullptr, 16);
-                        delete[] x;
+                        *d++ = parse_numeric_entity(input + k, input + j, 16);
 
                         /* Skip over the semicolon if it's there. */
                         if ((j < input_len) && (input[j] == ';')) {
@@ -196,17 +217,12 @@ static inline bool inplace(std::string &value) {
                     /* Decimal entity. */
                     auto k = j;
 
-                    while ((j < input_len) && (isdigit(input[j]))) {
+                    while ((j < input_len) && (is_ascii_digit(input[j]))) {
                         j++;
                     }
                     if (j > k) { /* Do we have at least one digit? */
                         /* Decode the entity. */
-                        char *x = new char[j - k + 1];
-                        std::copy(input + k, input + j, x);
-
-                        x[j - k] = '\0';
-                        *d++ = (unsigned char)strtol(x, nullptr, 10);
-                        delete[] x;
+                        *d++ = parse_numeric_entity(input + k, input + j, 10);
 
                         /* Skip over the semicolon if it's there. */
                         if ((j < input_len) && (input[j] == ';')) {
@@ -222,7 +238,7 @@ static inline bool inplace(std::string &value) {
             } else {
                 /* Text entity. */
                 auto k = j;
-                while ((j < input_len) && (isalnum(input[j]))) {
+                while ((j < input_len) && (is_ascii_alnum(input[j]))) {
                     j++;
                 }
                 if (j > k) { /* Do we have at least one character? */
@@ -252,8 +268,6 @@ HTML_ENT_OUT:
             *d++ = input[i++];
         }
     }
-
-    *d = '\0';
 
     value.resize(d - input);
     return d != end;
