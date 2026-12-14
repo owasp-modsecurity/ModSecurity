@@ -32,7 +32,9 @@
 	),
 },
 
-# Same, with a variable that depends on a phase that never ran.
+# Same, with a response variable. The refused request is inspected, so
+# phase 3 runs on the error response and RESPONSE_HEADERS_NAMES holds its
+# headers.
 {
 	type => "misc",
 	comment => "%{VARNAME}M (request refused before post_read_request, RESPONSE_HEADERS_NAMES)",
@@ -47,7 +49,7 @@
 	match_log => {
 		error => [ qr/AH01095: prefetch request body failed/, 1 ],
 		-error => [ qr/exit signal/, 2 ],
-		"$ENV{LOGS_DIR}/modsecvar.log" => [ qr/^400 headers=-$/m, 1 ],
+		"$ENV{LOGS_DIR}/modsecvar.log" => [ qr/^400 headers=Content-Length$/m, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,

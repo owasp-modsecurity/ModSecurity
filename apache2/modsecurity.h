@@ -132,6 +132,7 @@ typedef struct msc_parm msc_parm;
 #endif
 
 #define NOTE_MSR "modsecurity-tx-context"
+#define NOTE_MSR_REFUSED "modsecurity-tx-refused"
 
 #define FATAL_ERROR "ModSecurity: Fatal error (memory allocation or unexpected internal error)!"
 

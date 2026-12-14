@@ -264,6 +264,20 @@ int perform_interception(modsec_rec *msr) {
                         phase_text,
                         log_escape_nq(msr->mp, msr->intercept_uri));
                 } else {
+                    /* For a request httpd failed before ModSecurity saw
+                     * it, the rules ran against the first request
+                     * (hook_request_early() and hook_request_late()), and
+                     * proxy:[nocanon] left its note there. mod_proxy reads
+                     * the request served here. Decide from the action and
+                     * not from the note on the first request: ProxyPass
+                     * ... nocanon sets the same note during translate_name.
+                     */
+                    if ((actionset->intercept_action_rec != NULL)
+                        && (actionset->intercept_action_rec->param != NULL)
+                        && (strncmp(actionset->intercept_action_rec->param, "[nocanon]", 9) == 0))
+                    {
+                        apr_table_setn(msr->r->notes, "proxy-nocanon", "1");
+                    }
                     msr->r->filename = apr_psprintf(msr->mp, "proxy:%s", msr->intercept_uri);
                     msr->r->proxyreq = PROXYREQ_REVERSE;
                     msr->r->handler = "proxy-server";
@@ -493,7 +507,20 @@ static void store_tx_context(modsec_rec *msr, request_rec *r) {
 /**
  * Creates a new transaction context.
  */
+static modsec_rec *create_tx_context_ex(request_rec *r, request_rec *idr);
+
 static modsec_rec *create_tx_context(request_rec *r) {
+    return create_tx_context_ex(r, r);
+}
+
+/**
+ * Creates a transaction context for the request r. The transaction id is
+ * taken from idr, which is r itself except for a request httpd refused
+ * while reading it: then r is the refused request and idr the internal
+ * redirect to its ErrorDocument (only the latter went through
+ * mod_unique_id).
+ */
+static modsec_rec *create_tx_context_ex(request_rec *r, request_rec *idr) {
     apr_allocator_t *allocator = NULL;
     modsec_rec *msr = NULL;
 
@@ -554,7 +581,7 @@ static modsec_rec *create_tx_context(request_rec *r) {
     }
     init_directory_config(msr->txcfg);
 
-    msr->txid = get_env_var(r, "UNIQUE_ID");
+    msr->txid = get_env_var(idr, "UNIQUE_ID");
     if (msr->txid == NULL) {
         ap_log_error(APLOG_MARK, APLOG_ERR | APLOG_NOERRNO, 0, r->server,
                 "ModSecurity: ModSecurity requires mod_unique_id to be installed.");
@@ -585,6 +612,15 @@ static modsec_rec *create_tx_context(request_rec *r) {
     msr->request_line = r->the_request;
     msr->request_uri = r->uri;
     msr->request_method = r->method;
+    if (idr != r) {
+        /* httpd turned the refused request into a GET for its
+         * ErrorDocument and kept the client's method here (ap_die_r()).
+         */
+        const char *method = apr_table_get(r->subprocess_env, "REQUEST_METHOD");
+        if (method != NULL) {
+            msr->request_method = method;
+        }
+    }
     msr->query_string = r->args;
     msr->request_protocol = r->protocol;
     msr->request_headers = apr_table_copy(msr->mp, r->headers_in);
@@ -867,22 +903,69 @@ static void hook_child_init(apr_pool_t *mp, server_rec *s) {
  */
 static int hook_request_early(request_rec *r) {
     modsec_rec *msr = NULL;
+    request_rec *origr = NULL;
+    request_rec *rx = NULL;
     int rc = DECLINED;
 
     /* This function needs to run only once per transaction
-     * (i.e. subrequests and redirects are excluded).
+     * (i.e. subrequests are excluded, see below for redirects).
      */
-    if ((r->main != NULL)||(r->prev != NULL)) {
+    if (r->main != NULL) {
         return DECLINED;
+    }
+
+    origr = r;
+    if (r->prev != NULL) {
+        /* A redirect normally belongs to a transaction created for one of
+         * the requests before it. But when httpd refuses a request while
+         * reading it (HTTP/1.1 without Host, unknown Expect), it redirects
+         * to a local ErrorDocument before the post_read_request hooks run
+         * for the client's request, and the handler behind the
+         * ErrorDocument still receives what the client sent. Create the
+         * transaction for the client's request then.
+         */
+        for (rx = r; rx != NULL; rx = rx->prev) {
+            if (apr_table_get(rx->notes, NOTE_MSR) != NULL) {
+                return DECLINED;
+            }
+            origr = rx;
+        }
+
+        /* Nothing to inspect without a parsed request line: httpd refused
+         * the request before it read the headers (for example 414 for a
+         * request line over LimitRequestLine) and dropped its input.
+         */
+        if ((origr->the_request == NULL)||(origr->method == NULL)
+            ||(origr->uri == NULL)||(origr->protocol == NULL))
+        {
+            return DECLINED;
+        }
     }
 
     /* Initialise transaction context and
      * create the initial configuration.
      */
-    msr = create_tx_context(r);
+    msr = create_tx_context_ex(origr, r);
     if (msr == NULL) return DECLINED;
     if (msr->txcfg->debuglog_level >= 9) {
         msr_log(msr, 9, "Context created after request failure.");
+    }
+    if ((origr != r)&&(msr->txcfg->debuglog_level >= 4)) {
+        msr_log(msr, 4, "Request refused by the server before inspection, "
+            "inspecting it on its redirect to %s.", log_escape(msr->mp, r->uri));
+    }
+    if (origr != r) {
+        /* Remember that httpd refused this request before ModSecurity saw
+         * it: its input may have been dropped (read_request_body() then
+         * takes EOF as the end of the body), and its Content-Length is
+         * not checked against the limits before the body is read.
+         */
+        apr_table_setn(origr->notes, NOTE_MSR_REFUSED, "1");
+        /* Only the redirect went through mod_unique_id. The rules and the
+         * error log lines run against origr, so give it the same id
+         * (get_env_var() looks at the notes first).
+         */
+        apr_table_setn(origr->notes, "UNIQUE_ID", msr->txid);
     }
 
 #ifdef REQUEST_EARLY
@@ -895,9 +978,16 @@ static int hook_request_early(request_rec *r) {
         return DECLINED;
     }
 
-    /* Process phase REQUEST_HEADERS */
-    if (modsecurity_process_phase(msr, PHASE_REQUEST_HEADERS) > 0) {
+    /* Process phase REQUEST_HEADERS. The rules see the client's request
+     * (msr->r is origr), the interception applies to the request being
+     * processed.
+     */
+    rc = modsecurity_process_phase(msr, PHASE_REQUEST_HEADERS);
+    msr->r = r;
+    if (rc > 0) {
         rc = perform_interception(msr);
+    } else {
+        rc = DECLINED;
     }
 
     if (    (msr->txcfg->is_enabled != MODSEC_DISABLED)
@@ -905,11 +995,14 @@ static int hook_request_early(request_rec *r) {
             && (rc == DECLINED))
     {
         /* Check request body limit (non-chunked requests only). */
-        if (msr->request_content_length > msr->txcfg->reqbody_limit) {
+        if ((origr == r)&&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
             msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                     "configured limit (%ld).", msr->txcfg->reqbody_limit);
-            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msr->txcfg->if_limit_action != REQUEST_BODY_LIMIT_ACTION_PARTIAL)
+            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msr->txcfg->if_limit_action != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
+                /* Rejected by us; a local ErrorDocument must not start phase 2. */
+                msr->phase_request_body_complete = 1;
                 return HTTP_REQUEST_ENTITY_TOO_LARGE;
+            }
         }
     }
 #endif
@@ -922,13 +1015,14 @@ static int hook_request_early(request_rec *r) {
  */
 static int hook_request_late(request_rec *r) {
     char *my_error_msg = NULL;
+    request_rec *origr = NULL;
     modsec_rec *msr = NULL;
     int rc;
 
     /* This function needs to run only once per transaction
-     * (i.e. subrequests and redirects are excluded).
+     * (i.e. subrequests are excluded; redirects see below).
      */
-    if ((r->main != NULL)||(r->prev != NULL)) {
+    if (r->main != NULL) {
         return DECLINED;
     }
 
@@ -943,6 +1037,24 @@ static int hook_request_late(request_rec *r) {
         return DECLINED;
     }
 
+    /* An internal redirect does not always mean we have been here
+     * already. When Apache fails a request before the fixups hook
+     * (encoded slash in the path, invalid escape, access control)
+     * and redirects it to a local ErrorDocument, the handler behind
+     * the ErrorDocument still receives what the client sent, so the
+     * transaction must be inspected now. Only skip the redirect if
+     * phase 2 was already run or we intercepted the request ourselves.
+     */
+    if ((r->prev != NULL)&&((msr->phase_request_body_complete)||(msr->was_intercepted))) {
+        return DECLINED;
+    }
+
+    /* Find the first request; that is the one the rules need to see. */
+    origr = r;
+    while(origr->prev) {
+        origr = origr->prev;
+    }
+
     /* Has this phase been completed already? */
     if (msr->phase_request_body_complete) {
         msr_log(msr, 1, "Internal Error: Attempted to process the request body more than once.");
@@ -952,8 +1064,15 @@ static int hook_request_late(request_rec *r) {
     msr->phase_request_body_complete = 1;
     msr->remote_user = r->user;
 
-    /* Get the second configuration context. */
-    msr->dcfg2 = (directory_config *)ap_get_module_config(r->per_dir_config,
+    /* Get the second configuration context. It belongs to the request
+     * the client sent: for a redirect to a local ErrorDocument (see
+     * above) that is the first request, not the location of the error
+     * document. If httpd failed the first request before its location
+     * walk (refused while read, invalid or %2F path), that is the server
+     * configuration; after it (access control), the configuration of
+     * the client's URI.
+     */
+    msr->dcfg2 = (directory_config *)ap_get_module_config(origr->per_dir_config,
             &security2_module);
 
     /* Create a transaction context. */
@@ -983,7 +1102,10 @@ static int hook_request_late(request_rec *r) {
     }
 
     /* Process phase REQUEST_HEADERS */
-    if (modsecurity_process_phase(msr, PHASE_REQUEST_HEADERS) > 0) {
+    msr->r = origr;
+    rc = modsecurity_process_phase(msr, PHASE_REQUEST_HEADERS);
+    msr->r = r;
+    if (rc > 0) {
         /* There was a match; see if we need to intercept. */
         rc = perform_interception(msr);
         if (rc != DECLINED) {
@@ -1013,7 +1135,8 @@ static int hook_request_late(request_rec *r) {
     msr->inbound_error = 0;
     if (msr->txcfg->reqbody_access == 1) {
         /* Check request body limit (non-chunked requests only). */
-        if (msr->request_content_length > msr->txcfg->reqbody_limit) {
+        if ((apr_table_get(origr->notes, NOTE_MSR_REFUSED) == NULL)
+            &&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
 
             if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                 msr->inbound_error = 1;
@@ -1076,10 +1199,18 @@ static int hook_request_late(request_rec *r) {
      */
     msr->request_headers = apr_table_copy(msr->mp, r->headers_in);
 
-    /* Process phase REQUEST_BODY */
-    rc = DECLINED;
-    if (modsecurity_process_phase(msr, PHASE_REQUEST_BODY) > 0) {
+    /* Process phase REQUEST_BODY. The rules are evaluated against the
+     * first request (REQUEST_URI, REQUEST_FILENAME, PATH_INFO, ... come
+     * from msr->r), which is the request the client actually sent; the
+     * interception, if any, is applied to the request being processed.
+     */
+    msr->r = origr;
+    rc = modsecurity_process_phase(msr, PHASE_REQUEST_BODY);
+    msr->r = r;
+    if (rc > 0) {
         rc = perform_interception(msr);
+    } else {
+        rc = DECLINED;
     }
 
     if(msr->txcfg->stream_inbody_inspection && msr->msc_reqbody_read)    {
