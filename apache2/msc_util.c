@@ -2767,12 +2767,41 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     struct in_addr in;
 #if APR_HAVE_IPV6
     struct in6_addr in6;
+    char unscoped[INET6_ADDRSTRLEN];
+    const char *zone = NULL;
 #endif
 
     if (rtree == NULL)
     {
         return 0;
     }
+
+#if APR_HAVE_IPV6
+    /* An IPv6 address may carry a zone id ("fe80::1%eth0", RFC 4007).
+     * inet_pton() does not accept it: compare the address without it. Only
+     * a short interface name or number counts as a zone id, after an address
+     * part with a ':' in it; any other value is left as it is (not an
+     * address). The value is echoed in the messages, so the zone id must not
+     * carry anything else. The longest zone id accepted is an interface
+     * name (IFNAMSIZ - 1 on Linux) or number. */
+#define IPMATCH_ZONE_MAX 15
+    zone = strchr(value, '%');
+    if (zone != NULL && (size_t)(zone - value) < sizeof(unscoped)
+        && memchr(value, ':', zone - value) != NULL) {
+        size_t i;
+
+        for (i = 1; i <= IPMATCH_ZONE_MAX
+            && ((zone[i] >= 'a' && zone[i] <= 'z')
+                || (zone[i] >= 'A' && zone[i] <= 'Z')
+                || (zone[i] >= '0' && zone[i] <= '9')
+                || zone[i] == '.' || zone[i] == '_' || zone[i] == '-'); i++);
+        if (i > 1 && zone[i] == '\0') {
+            memcpy(unscoped, value, zone - value);
+            unscoped[zone - value] = '\0';
+            value = unscoped;
+        }
+    }
+#endif
 
     if (strchr(value, ':') == NULL) {
         if (inet_pton(AF_INET, value, &(in.s_addr)) <= 0) {
