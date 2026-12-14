@@ -79,6 +79,67 @@ RuleWithOperator::~RuleWithOperator() {
 }
 
 
+namespace {
+
+/**
+ * For sanitizeMatchedBytes: the bytes of value an operator matched. It logs
+ * each match as "o<offset>,<length>" after referenceSize, the whole match
+ * before its groups; @rxGlobal logs every match. An empty result means the
+ * whole value: when the operator logged no range, or a range that is not in
+ * value (@within and @validateUrlEncoding log other offsets).
+ * ponytail: parses the reference text; give operators a structured match
+ * range if more callers need it.
+ */
+void matchedRanges(const std::string &reference, size_t referenceSize,
+    const std::string &value, std::vector<std::string> *ranges) {
+    ranges->clear();
+    size_t p = referenceSize;
+    while ((p = reference.find('o', p)) != std::string::npos) {
+        size_t off;
+        size_t len;
+        int consumed = 0;
+        if (sscanf(reference.c_str() + p, "o%zu,%zu%n", &off, &len,
+                &consumed) != 2) {
+            p++;
+            continue;
+        }
+        if (off > value.size() || len > value.size() - off) {
+            ranges->clear();
+            return;
+        }
+        if (len > 0) {
+            ranges->push_back(value.substr(off, len));
+        }
+        p += consumed;
+    }
+}
+
+
+/**
+ * Records where the value of the matched variable is in the match message
+ * that Operator::resolveMatchMessage wrote, for the sanitize* actions. A
+ * message of another form is all taken as the value.
+ */
+void matchValueSpan(RuleMessage &rm, const std::string &key,
+    const std::string &value) {
+    static const std::string kEnd = "' )";
+    const std::string shown = utils::string::limitTo(100,
+        utils::string::toHexIfNeeded(value));
+    const std::string &m = rm.m_match;
+    if (m.size() >= shown.size() + kEnd.size()
+        && m.compare(m.size() - kEnd.size(), kEnd.size(), kEnd) == 0
+        && m.compare(m.size() - kEnd.size() - shown.size(), shown.size(),
+            shown) == 0) {
+        rm.m_matchSpans.push_back({m.size() - kEnd.size() - shown.size(),
+            shown.size(), key});
+    } else {
+        rm.m_matchSpans.push_back({0, m.size(), key});
+    }
+}
+
+}  // namespace
+
+
 void RuleWithOperator::updateMatchedVars(Transaction *trans, const std::string &key,
     const std::string &value) {
     ms_dbg_a(trans, 9, "Matched vars updated.");
@@ -292,11 +353,20 @@ bool RuleWithOperator::evaluate(Transaction *trans,
             for (const auto &valueTemp : values) {
                 const auto &valueAfterTrans = valueTemp.first;
 
+                const size_t referenceSize = ruleMessage.m_reference.size();
                 const bool ret = executeOperatorAt(trans, key, valueAfterTrans, ruleMessage);
 
                 if (ret == true) {
+                    if (trans->m_rules->m_sanitizeActionsUsed) {
+                        matchedRanges(ruleMessage.m_reference, referenceSize,
+                            valueAfterTrans, &trans->m_sanitizeMatchedBytes);
+                    }
                     ruleMessage.m_match = m_operator->resolveMatchMessage(trans,
                         key, value);
+                    ruleMessage.m_matchSpans.clear();
+                    if (trans->m_rules->m_sanitizeActionsUsed) {
+                        matchValueSpan(ruleMessage, key, value);
+                    }
                     for (const auto &i : v->getOrigin()) {
                         operators::Operator::appendReference(ruleMessage,
                             i.toText());

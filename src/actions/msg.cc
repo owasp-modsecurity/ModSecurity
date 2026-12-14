@@ -23,6 +23,7 @@
 #include "modsecurity/transaction.h"
 #include "modsecurity/rule.h"
 #include "modsecurity/rule_message.h"
+#include "modsecurity/rules_set.h"
 
 /*
  * Description: Assigns a custom message to the rule or chain in which it
@@ -47,7 +48,10 @@ namespace actions {
 
 
 bool Msg::evaluate(RuleWithActions *rule, Transaction *transaction, RuleMessage &ruleMessage) {
-    const auto msg = data(transaction);
+    ruleMessage.m_messageSpans.clear();
+    const auto msg = m_string->evaluate(transaction, nullptr,
+        transaction->m_rules->m_sanitizeActionsUsed
+            ? &ruleMessage.m_messageSpans : nullptr);
     ruleMessage.m_message = msg;
     ms_dbg_a(transaction, 9, "Saving msg: " + msg);
 

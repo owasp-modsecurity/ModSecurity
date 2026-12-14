@@ -62,6 +62,7 @@ class Driver;
 #include "src/actions/set_uid.h"
 #include "src/actions/set_var.h"
 #include "src/actions/severity.h"
+#include "src/actions/sanitize.h"
 #include "src/actions/skip_after.h"
 #include "src/actions/skip.h"
 #include "src/actions/tag.h"
@@ -536,11 +537,11 @@ using namespace modsecurity::operators;
   ACTION_PROXY                                 "Proxy"
   ACTION_REDIRECT                              "Redirect"
   ACTION_REV                                   "Rev"
-  ACTION_SANITISE_ARG                          "SanitiseArg"
-  ACTION_SANITISE_MATCHED                      "SanitiseMatched"
-  ACTION_SANITISE_MATCHED_BYTES                "SanitiseMatchedBytes"
-  ACTION_SANITISE_REQUEST_HEADER               "SanitiseRequestHeader"
-  ACTION_SANITISE_RESPONSE_HEADER              "SanitiseResponseHeader"
+  ACTION_SANITIZE_ARG                          "SanitizeArg"
+  ACTION_SANITIZE_MATCHED                      "SanitizeMatched"
+  ACTION_SANITIZE_MATCHED_BYTES                "SanitizeMatchedBytes"
+  ACTION_SANITIZE_REQUEST_HEADER               "SanitizeRequestHeader"
+  ACTION_SANITIZE_RESPONSE_HEADER              "SanitizeResponseHeader"
   ACTION_SETENV                                "SetEnv"
   ACTION_SETRSC                                "SetRsc"
   ACTION_SETSID                                "SetSid"
@@ -2915,25 +2916,25 @@ act:
       {
         ACTION_CONTAINER($$, new actions::Rev($1));
       }
-    | ACTION_SANITISE_ARG
+    | ACTION_SANITIZE_ARG
       {
-        ACTION_NOT_SUPPORTED("SanitiseArg", @0);
+        ACTION_CONTAINER($$, new actions::Sanitize($1, actions::Sanitize::Target::Arg));
       }
-    | ACTION_SANITISE_MATCHED
+    | ACTION_SANITIZE_MATCHED
       {
-        ACTION_NOT_SUPPORTED("SanitiseMatched", @0);
+        ACTION_CONTAINER($$, new actions::Sanitize($1, actions::Sanitize::Target::Matched));
       }
-    | ACTION_SANITISE_MATCHED_BYTES
+    | ACTION_SANITIZE_MATCHED_BYTES
       {
-        ACTION_NOT_SUPPORTED("SanitiseMatchedBytes", @0);
+        ACTION_CONTAINER($$, new actions::Sanitize($1, actions::Sanitize::Target::MatchedBytes));
       }
-    | ACTION_SANITISE_REQUEST_HEADER
+    | ACTION_SANITIZE_REQUEST_HEADER
       {
-        ACTION_NOT_SUPPORTED("SanitiseRequestHeader", @0);
+        ACTION_CONTAINER($$, new actions::Sanitize($1, actions::Sanitize::Target::RequestHeader));
       }
-    | ACTION_SANITISE_RESPONSE_HEADER
+    | ACTION_SANITIZE_RESPONSE_HEADER
       {
-        ACTION_NOT_SUPPORTED("SanitiseResponseHeader", @0);
+        ACTION_CONTAINER($$, new actions::Sanitize($1, actions::Sanitize::Target::ResponseHeader));
       }
     | ACTION_SETENV run_time_string
       {

@@ -40,7 +40,8 @@ bool Deny::evaluate(RuleWithActions *rule, Transaction *transaction,
     intervention::freeLog(&transaction->m_it);
     ruleMessage.m_isDisruptive = true;
     transaction->m_it.log = strdup(
-        ruleMessage.log(RuleMessage::LogMessageInfo::ClientLogMessageInfo).c_str());
+        transaction->sanitized(ruleMessage).log(
+            RuleMessage::LogMessageInfo::ClientLogMessageInfo).c_str());
 
     return true;
 }

@@ -87,6 +87,15 @@ class RuleWithActions : public Rule {
     inline bool hasCaptureAction() const { return m_containsCaptureAction == true; }
     inline void setChained(bool b) { m_isChained = b; }
     inline bool hasDisruptiveAction() const { return m_disruptiveAction != NULL; }
+    inline bool hasSanitizeActions() const {
+        return !m_actionsSanitize.empty();
+    }
+
+    /**
+     * Runs the sanitize* actions of this rule (from SecDefaultAction, the
+     * rule and SecRuleUpdateActionById) for the current match.
+     */
+    void executeSanitizeActions(Transaction *trans);
     inline bool hasBlockAction() const { return m_containsStaticBlockAction == true; }
     inline bool hasMultimatch() const { return m_containsMultiMatchAction == true; }
 
@@ -109,6 +118,7 @@ class RuleWithActions : public Rule {
     RuleWithActions *m_chainedRuleParent;
 
  private:
+
     inline void executeTransformation(
         const actions::transformations::Transformation &a,
         std::string &value,
@@ -125,6 +135,8 @@ class RuleWithActions : public Rule {
     MatchActions m_actionsRuntimePos;
     SetVars m_actionsSetVar;
     Tags m_actionsTag;
+    /* sanitize* actions: run on every match, like setvar (ADR-0033). */
+    std::vector<actions::Action *> m_actionsSanitize;
 
     /* actions > transformations */
     Transformations m_transformations;

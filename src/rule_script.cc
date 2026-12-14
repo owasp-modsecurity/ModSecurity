@@ -35,6 +35,7 @@ bool RuleScript::evaluate(Transaction *trans,
     bool ret = m_lua.run(trans);
 
     if (ret) {
+        executeSanitizeActions(trans);
         executeActionsAfterFullMatch(trans, containsDisruptive, ruleMessage);
     }
 
