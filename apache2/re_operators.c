@@ -709,16 +709,13 @@ nextround:
         free(msr->stream_input_data);
         msr->stream_input_data = NULL;
         msr->stream_input_length = 0;
-#ifdef MSC_LARGE_STREAM_INPUT
         msr->stream_input_allocated_length  = 0;
-#endif
         msr->stream_input_data = (char *)malloc(size+1);
         if(msr->stream_input_data == NULL) return -1;
 
         msr->stream_input_length = size;
-#ifdef MSC_LARGE_STREAM_INPUT
-        msr->stream_input_allocated_length = size;
-#endif
+        /* The capacity includes the terminating NUL */
+        msr->stream_input_allocated_length = size + 1;
         msr->if_stream_changed = 1;
 
         memcpy(msr->stream_input_data, data, size);

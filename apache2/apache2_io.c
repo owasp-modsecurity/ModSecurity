@@ -158,6 +158,7 @@ apr_status_t input_filter(ap_filter_t *f, apr_bucket_brigade *bb_out,
                 if(msr->stream_input_data != NULL) {
                     free(msr->stream_input_data);
                     msr->stream_input_data = NULL;
+                    msr->stream_input_allocated_length = 0;
                 }
             }
 
@@ -318,12 +319,10 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
             if (msr->txcfg->stream_inbody_inspection == 1)   {
 #ifndef MSC_LARGE_STREAM_INPUT
                 msr->stream_input_length+=buflen;
-                modsecurity_request_body_to_stream(msr, buf, buflen, error_msg);
-#else
+#endif
                 if (modsecurity_request_body_to_stream(msr, buf, buflen, error_msg) < 0) {
                     return HTTP_INTERNAL_SERVER_ERROR;
                 }
-#endif
             }
 
             msr->reqbody_length += buflen;
