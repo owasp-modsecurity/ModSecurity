@@ -134,6 +134,7 @@ Multipart::Multipart(const std::string &header, Transaction *transaction)
     m_flag_lf_line(0),
     m_flag_crlf_line(0),
     m_flag_unmatched_boundary(0),
+    m_flag_unmatched_boundary_preamble(0),
     m_flag_boundary_whitespace(0),
     m_flag_missing_semicolon(0),
     m_flag_invalid_quoting(0),
@@ -285,13 +286,59 @@ void Multipart::validate_quotes(const char *data, char quote)  {
 }
 
 
+const char *contentDispositionErrorMessage(int rc) {
+    switch (rc) {
+        case CD_ERR_NOT_FORM_DATA:
+            return "disposition type is not form-data";
+        case CD_ERR_SEMICOLON_EXPECTED:
+            return "expected ';' after form-data";
+        case CD_ERR_PARAMETER_MISSING:
+            return "missing parameter after ';'";
+        case CD_ERR_VALUE_MISSING:
+            return "parameter has no value";
+        case CD_ERR_EQUALS_MISSING:
+            return "missing '=' after parameter name";
+        case CD_ERR_VALUE_EMPTY:
+            return "parameter value is empty";
+        case CD_ERR_QUOTE_EMPTY_UNTERMINATED:
+            return "end of header after opening quote";
+        case CD_ERR_ESCAPE_INCOMPLETE:
+            return "backslash at end of quoted value";
+        case CD_ERR_UNKNOWN_PARAMETER:
+            return "unknown parameter";
+        case CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE:
+            return "expected ';' after parameter value";
+        case CD_ERR_EQUALS_EXPECTED:
+            return "expected '=' after parameter name";
+        case CD_ERR_DUPLICATE_NAME:
+            return "duplicate name parameter";
+        case CD_ERR_QUOTE_UNTERMINATED:
+            return "closing quote not found";
+        case CD_ERR_FILENAME_STAR_CHARSET:
+            return "filename*: missing or invalid charset";
+        case CD_ERR_FILENAME_STAR_LANGUAGE:
+            return "filename*: closing quote of language not found";
+        case CD_ERR_FILENAME_STAR_PCT_ENCODING:
+            return "filename*: invalid percent-encoding";
+        case CD_ERR_FILENAME_STAR_CHARACTER:
+            return "filename*: invalid character";
+        case CD_ERR_DUPLICATE_FILENAME:
+            return "duplicate filename or filename* parameter";
+        case CD_ERR_EXCEPTION:
+            return "unexpected exception";
+        default:
+            return "unknown error";
+    }
+}
+
+
 int Multipart::parse_content_disposition(const char *c_d_value, int offset,
     bool *filename_param_space) {
     const char *p = NULL;
 
     /* accept only what we understand */
     if (strncmp(c_d_value, "form-data", 9) != 0) {
-        return -1;
+        return CD_ERR_NOT_FORM_DATA;
     }
 
     /* see if there are any other parts to parse */
@@ -303,7 +350,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
     }
 
     if (*p != ';') {
-        return -2;
+        return CD_ERR_SEMICOLON_EXPECTED;
     }
     p++;
 
@@ -320,7 +367,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p == '\0') {
-            return -3;
+            return CD_ERR_PARAMETER_MISSING;
         }
 
         start = p;
@@ -329,7 +376,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p == '\0') {
-            return -4;
+            return CD_ERR_VALUE_MISSING;
         }
 
         name = std::string(start, (p - start));
@@ -340,11 +387,11 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p == '\0') {
-            return -5;
+            return CD_ERR_EQUALS_MISSING;
         }
 
         if (*p != '=') {
-            return -13;
+            return CD_ERR_EQUALS_EXPECTED;
         }
 
         if (space_before_eq
@@ -359,7 +406,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p == '\0') {
-            return -6;
+            return CD_ERR_VALUE_EMPTY;
         }
 
         char quote = '\0';
@@ -383,7 +430,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 if (*p == '"') {
                     m_flag_invalid_quoting = 1;
                 }
-                return -16; // Must be at least one legit char before ' for start of language
+                return CD_ERR_FILENAME_STAR_CHARSET; // Must be at least one legit char before ' for start of language
             }
             m_mpp->m_filename_charset.assign(start_of_charset, (p - start_of_charset));
             m_mpp->m_filename_charsetOffset = offset + ((p - c_d_value) - m_mpp->m_filename_charset.size());
@@ -398,7 +445,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             }
             if (*p != '\'') {
                 m_flag_invalid_quoting = 1;
-                return -17; // Single quote for end-of-language not found
+                return CD_ERR_FILENAME_STAR_LANGUAGE; // Single quote for end-of-language not found
             }
             m_mpp->m_filename_language.assign(start_of_language, (p - start_of_language));
             m_mpp->m_filename_languageOffset = offset + ((p - c_d_value) - m_mpp->m_filename_language.size());
@@ -412,7 +459,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             while ((*p != '\0') && (*p != ';')) {
                 if (*p == '%') {
                     if ((*(p+1) == '\0') || (*(p+2) == '\0') || (!isxdigit(static_cast<unsigned char>(*(p+1)))) || (!isxdigit(static_cast<unsigned char>(*(p+2))))) {
-                        return -18;
+                        return CD_ERR_FILENAME_STAR_PCT_ENCODING;
                     }
                     p += 3;
                 } else if (isalnum(static_cast<unsigned char>(*p)) || strchr(attr_char_special, *p)) {
@@ -422,7 +469,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                     if ((*p == '"') || (*p == '\'')) {
                         m_flag_invalid_quoting = 1;
                     }
-                    return -19;
+                    return CD_ERR_FILENAME_STAR_CHARACTER;
                 }
             }
             value.assign(start_of_filename, p - start_of_filename);
@@ -440,7 +487,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             p++;
             if (*p == '\0') {
                 m_flag_invalid_quoting = 1;
-                return -7; /* nothing after the opening quote */
+                return CD_ERR_QUOTE_EMPTY_UNTERMINATED; /* nothing after the opening quote */
             }
 
             while (*p != '\0') {
@@ -448,7 +495,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
                         m_flag_invalid_quoting = 1;
-                        return -8;
+                        return CD_ERR_ESCAPE_INCOMPLETE;
                     }
                     /* only quote and \ can be escaped */
                     if ((*(p + 1) == quote) || (*(p + 1) == '\\')) {
@@ -474,7 +521,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 p++; /* go over the quote at the end */
             } else {
                 m_flag_invalid_quoting = 1;
-                return -10; /* closing quote not found */
+                return CD_ERR_QUOTE_UNTERMINATED; /* closing quote not found */
             }
 
         } else {
@@ -491,16 +538,19 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         if (name == "name") {
             validate_quotes(value.c_str(), quote);
 
-            m_transaction->m_variableMultipartName.set(value, value,
-                offset + ((p - c_d_value) - value.size()));
-
+            /* a duplicate name rejects the header: check for it before
+             * the value is added to MULTIPART_NAME */
             if (!m_mpp->m_name.empty()) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
                     "name: " + value + ". Previously: " + m_mpp->m_name + "");
-                return -14;
+                return CD_ERR_DUPLICATE_NAME;
             }
+
+            m_transaction->m_variableMultipartName.set(value, value,
+                offset + ((p - c_d_value) - value.size()));
+
             m_mpp->m_name.assign(value);
             m_mpp->m_nameOffset = offset + ((p - c_d_value) - value.size());
             ms_dbg_a(m_transaction, 9,
@@ -513,7 +563,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
                     "filename: " + value + ".");
-                return -15;
+                return CD_ERR_DUPLICATE_FILENAME;
             }
             else {
                 validate_quotes(value.c_str(), quote);
@@ -531,7 +581,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
                     "filename*: " + value + ".");
-                return -15;
+                return CD_ERR_DUPLICATE_FILENAME;
             }
 
             int invalid_count;
@@ -545,7 +595,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             ms_dbg_a(m_transaction, 9,
                 "Multipart: Content-Disposition filename*: " + decoded_value + ".");
         } else {
-            return -11;
+            return CD_ERR_UNKNOWN_PARAMETER;
         }
 
         if (*p != '\0') {
@@ -574,7 +624,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                         m_flag_invalid_quoting = 1;
                     }
                     /* p++; */
-                    return -12;
+                    return CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE;
                 }
                 p++; /* move over the semi-colon */
             }
@@ -704,6 +754,9 @@ int Multipart::process_part_data(std::string *error, size_t offset) {
                         + m_mpp->m_tmp_file->getFilename() + "\" failed");
                     return -1;
                 }
+
+                /* FILES_TMP_CONTENT holds the bytes written to the file */
+                m_mpp->m_value.append(&m_reserve[1], m_reserve[0]);
 
                 m_mpp->m_tmp_file_size.first += m_reserve[0];
                 if (m_mpp->m_tmp_file_size.second == 0) {
@@ -865,15 +918,17 @@ int Multipart::process_part_header(std::string *error, int offset) {
         } catch (...) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Unexpected error parsing Content-Disposition header.");
-            rc = -99;
+            rc = CD_ERR_EXCEPTION;
         }
         if (rc < 0) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Invalid Content-Disposition header ("
-                + std::to_string(rc) + "): " + header_value);
+                + std::to_string(rc) + "): " + contentDispositionErrorMessage(rc)
+                + ": " + header_value);
 
             error->assign("Multipart: Invalid Content-Disposition header ("
-                + std::to_string(rc) + "): " + header_value);
+                + std::to_string(rc) + "): " + contentDispositionErrorMessage(rc)
+                + ": " + header_value);
             return -1;
         }
 
@@ -1302,6 +1357,18 @@ int Multipart::multipart_complete(std::string *error) {
                         return -1;
                     }
 
+                    /* Same transition as in process(): the unmatched line
+                       was followed by a valid (final) boundary. The variable
+                       was already set at the beginning of this function, so
+                       update it here too. */
+                    if (m_flag_unmatched_boundary == 1
+                        && m_flag_unmatched_boundary_preamble == 0) {
+                        m_flag_unmatched_boundary = 2;
+                        m_transaction->m_variableMultipartUnmatchedBoundary.set(
+                            std::to_string(m_flag_unmatched_boundary),
+                            m_transaction->m_variableOffset);
+                    }
+
                     /* The payload is complete after all. */
                     m_is_complete = 1;
                 }
@@ -1537,9 +1604,6 @@ bool Multipart::init(std::string *error) {
         if ((len >= 2) && (*b == '"') && (*(b + len - 1) == '"')) {
             /* Quoted. */
             m_boundary.assign(std::string(b + 1, len - 2));
-            if (m_boundary.empty()) {
-                return false;
-            }
             m_flag_boundary_quoted = 1;
         } else {
             /* Not quoted. */
@@ -1555,10 +1619,6 @@ bool Multipart::init(std::string *error) {
             }
 
             m_boundary.assign(b);
-            if (m_boundary.empty()) {
-                return false;
-            }
-
             m_flag_boundary_quoted = 0;
         }
 
@@ -1699,17 +1759,6 @@ bool Multipart::process(const std::string& data, std::string *error,
 
                     } else {
                         char *boundary_end = m_buf + 2 + m_boundary.size();
-                        /* if it match, AND there was a matched boundary at least,
-                           set the m_flag_unmatched_boundary flag to 2
-                           this indicates that there were an opened boundary, which
-                           matches the reference, and here is the final boundary.
-                           The flag will differ from 0, so the previous rules ("!@eq 0")
-                           will catch all "errors", without any modification, but we can
-                           use the new, permission mode with "@eq 1"
-                        */
-                        if (m_boundary_count > 0) {
-                            m_flag_unmatched_boundary = 2;
-                        }
                         int is_final = 0;
 
                         /* Is this the final boundary? */
@@ -1745,6 +1794,25 @@ bool Multipart::process(const std::string& data, std::string *error,
                             if (process_boundary((is_final ? 1 : 0)) < 0) {
                                 m_flag_error = true;
                                 return false;
+                            }
+
+                            /* The line is a valid boundary. If an unmatched
+                               boundary was seen earlier inside a part (flag is 1),
+                               set the flag to 2: the suspicious line was followed
+                               by a valid boundary, so it was most likely part data
+                               starting with "--". An unmatched line seen before
+                               the first boundary (preamble) is not part data, so
+                               the flag stays 1 in that case.
+                               If no unmatched boundary was seen, the flag stays 0.
+                               Rules using "!@eq 0" (strict) catch both 1 and 2,
+                               while "@eq 1" (permissive) catches only unmatched
+                               boundaries that are not followed by a valid one.
+                               The same transition is done in multipart_complete()
+                               for a final boundary without a trailing newline.
+                            */
+                            if (m_flag_unmatched_boundary == 1
+                                && m_flag_unmatched_boundary_preamble == 0) {
+                                m_flag_unmatched_boundary = 2;
                             }
 
                             if (is_final) {
@@ -1801,6 +1869,11 @@ bool Multipart::process(const std::string& data, std::string *error,
                     }
 
                     m_flag_unmatched_boundary = 1;
+                    if (m_boundary_count == 0) {
+                        /* Seen before the first boundary (preamble): it is not
+                           part data, so it must not be changed to 2 later. */
+                        m_flag_unmatched_boundary_preamble = 1;
+                    }
                 }
             } else { /* We do not think the buffer contains a boundary. */
                 /* Look into the buffer to see if there's anything
@@ -1816,6 +1889,11 @@ bool Multipart::process(const std::string& data, std::string *error,
                             if (strncmp(p + i + 2, m_boundary.c_str(),
                                 m_boundary.size()) == 0) {
                                 m_flag_unmatched_boundary = 1;
+                                if (m_boundary_count == 0) {
+                                    /* Preamble, not part data: the flag
+                                       must not be changed to 2 later. */
+                                    m_flag_unmatched_boundary_preamble = 1;
+                                }
                                 break;
                             }
                         }
