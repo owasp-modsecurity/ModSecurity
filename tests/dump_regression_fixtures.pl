@@ -119,13 +119,23 @@ open(my $fh, "<", $fn) or die "Failed to open $fn: $!\n";
 my @data = <$fh>;
 close $fh;
 
-my @C;
-{
+# run-regression-tests.pl sets $HAVE_YAJL from configure, and .t files use it
+# in a "skip" key. Evaluate the file once with and once without yajl, so a
+# skip that depends on the build is recorded as such instead of baked in.
+our $HAVE_YAJL;
+sub eval_tests {
+    local $HAVE_YAJL = shift;
+    my @C;
     no strict;
     my $edata = '@C = (' . join("", @data) . ')';
     eval $edata;
     die "Failed to eval $fn: $@" if $@;
+    return @C;
 }
+my @C = eval_tests(1);
+my @C_without_yajl = eval_tests(0);
+die "$fn: yajl decides which tests exist, the skip reasons cannot be matched up\n"
+    unless @C == @C_without_yajl;
 
 sub resolve_platform {
     my ($val) = @_;
@@ -211,12 +221,20 @@ sub serialize_request {
 }
 
 my @out;
-for my $t (@C) {
-    my %h = %{ $t || {} };
+for my $i (0 .. $#C) {
+    my %h = %{ $C[$i] || {} };
     my %entry;
 
     $entry{type} = $h{type} if exists $h{type};
     $entry{comment} = $h{comment} if exists $h{comment};
+
+    # "skip" holds the reason, or a false value to run the test.
+    if ($h{skip}) {
+        $entry{skip} = $h{skip};
+    }
+    elsif (my $reason = ($C_without_yajl[$i] || {})->{skip}) {
+        $entry{skip_without_yajl} = $reason;
+    }
 
     if (exists $h{conf}) {
         my $conf = $h{conf};

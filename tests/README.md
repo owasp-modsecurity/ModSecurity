@@ -125,6 +125,11 @@ case shows up as skipped with a message pointing at the `.t` file entry, not as 
 
 A handful of regression cases are intentionally skipped rather than failed:
 
+- A `.t` entry's own `skip` key (the reason, e.g. `skip => ($HAVE_YAJL ? 0 : "needs a build with
+  yajl")`) is kept: the dumper records a reason that holds regardless of the build as `skip`, and one
+  that only applies to a build without yajl as `skip_without_yajl`, checked against this build's
+  `run-regression-tests.pl` at test time.
+
 - One `test => sub {...}` in `config/10-misc-directives.t` does real file-upload verification via a
   Perl coderef this migration doesn't execute (see "unsupported" above).
 - Four `target/00-targets.t` cases check the exact byte content of ModSecurity's `FULL_REQUEST`/
