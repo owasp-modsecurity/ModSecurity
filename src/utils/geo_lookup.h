@@ -17,6 +17,8 @@
 #include <fstream>
 #include <string>
 #include <functional>
+#include <mutex>
+#include <shared_mutex>
 
 #if WITH_MAXMIND
 #include <maxminddb.h>
@@ -63,12 +65,16 @@ class GeoLookup {
     GeoLookup(GeoLookup const&);
     void operator=(GeoLookup const&);
 
+    void closeDatabase();
+
+    mutable std::shared_mutex m_databaseMutex;
     GeoLookupVersion m_version;
 #if WITH_MAXMIND
     MMDB_s mmdb;
 #endif
 #if WITH_GEOIP
     GeoIP *m_gi;
+    mutable std::mutex m_legacyLookupMutex;
 #endif
 
 };
