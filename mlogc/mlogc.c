@@ -803,6 +803,72 @@ static long read_timeout(const char *name, long default_seconds)
 }
 
 
+static int read_tls_protocol(int default_protocol)
+{
+    const char *value = apr_table_get(conf, "TLSProtocol");
+    char *end;
+    long protocol;
+
+    if (value == NULL) return default_protocol;
+
+    /* TLS minimum: TLSv1.0 (0), TLSv1.1 (1), or TLSv1.2 (2). */
+    protocol = strtol(value, &end, 10);
+    if (end == value || *end != '\0' || protocol < 0 || protocol > 2) {
+        return default_protocol;
+    }
+    return (int)protocol;
+}
+
+
+static void read_tls_verification(void)
+{
+    const char *value = apr_table_get(conf, "InsecureNoCheckCert");
+    if (value != NULL) {
+        int insecure = atoi(value);
+        ssl_validation = (insecure == 0);
+        error_log(LOG_DEBUG2, NULL, "InsecureNoCheckCert=%d", insecure);
+    }
+
+    value = apr_table_get(conf, "TLSCAFile");
+    if (value != NULL) {
+        tls_ca_file = file_path(value);
+        if (tls_ca_file == NULL) {
+            error_log(LOG_ERROR, NULL, "Unable to resolve TLSCAFile.");
+            logc_shutdown(1);
+        }
+    }
+}
+
+
+static const char *read_required_setting(const char *name, const char *missing_message)
+{
+    const char *value = apr_table_get(conf, name);
+    if (value == NULL) {
+        error_log(LOG_ERROR, NULL, "%s", missing_message);
+        logc_shutdown(1);
+    }
+    return value;
+}
+
+
+static void read_worker_limits(void)
+{
+    const char *value = apr_table_get(conf, "MaxConnections");
+    if (value != NULL) {
+        int limit = atoi(value);
+        if (limit >= 0) max_connections = limit;
+        error_log(LOG_DEBUG2, NULL, "MaxConnections=%d", max_connections);
+    }
+
+    value = apr_table_get(conf, "MaxWorkerRequests");
+    if (value != NULL) {
+        int limit = atoi(value);
+        if (limit >= 0) max_worker_requests = limit;
+        error_log(LOG_DEBUG2, NULL, "MaxWorkerRequests=%d", max_worker_requests);
+    }
+}
+
+
 /**
  * Initialize the configuration.
  */
@@ -847,16 +913,7 @@ static void init_configuration(void)
         startup_delay = atoi(s);
     }
 
-    /* TLS minimum: TLSv1.0 (0), TLSv1.1 (1), or TLSv1.2 (2). */
-    s = apr_table_get(conf, "TLSProtocol");
-    if (s != NULL) {
-        char *end;
-        long protocol = strtol(s, &end, 10);
-        if (end != s && *end == '\0' && protocol >= 0 && protocol <= 2) {
-            tlsprotocol = (int)protocol;
-        }
-    }
-
+    tlsprotocol = read_tls_protocol(tlsprotocol);
     connect_timeout = read_timeout("ConnectTimeout", connect_timeout);
     transfer_timeout = read_timeout("TransferTimeout", transfer_timeout);
 
@@ -886,32 +943,11 @@ static void init_configuration(void)
                   "CheckpointInterval=%d", checkpoint_interval);
     }
 
-    s = apr_table_get(conf, "InsecureNoCheckCert");
-    if (s != NULL) {
-        int num = atoi(s);
-        ssl_validation = (num == 0);
-        error_log(LOG_DEBUG2, NULL, "InsecureNoCheckCert=%d", num);
-    }
+    read_tls_verification();
 
-    s = apr_table_get(conf, "TLSCAFile");
-    if (s != NULL) {
-        tls_ca_file = file_path(s);
-        if (tls_ca_file == NULL) {
-            error_log(LOG_ERROR, NULL, "Unable to resolve TLSCAFile.");
-            logc_shutdown(1);
-        }
-    }
-
-    s = apr_table_get(conf, "QueuePath");
-    if (s != NULL) {
-        queue_path = file_path(s);
-        error_log(LOG_DEBUG2, NULL, "QueuePath=%s", queue_path);
-    }
-    else {
-        error_log(LOG_ERROR, NULL,
-                  "QueuePath not defined in the configuration file.");
-        logc_shutdown(1);
-    }
+    queue_path = file_path(read_required_setting("QueuePath",
+        "QueuePath not defined in the configuration file."));
+    error_log(LOG_DEBUG2, NULL, "QueuePath=%s", queue_path);
 
     s = apr_table_get(conf, "LockFile");
     if (s != NULL) {
@@ -938,20 +974,7 @@ static void init_configuration(void)
         error_log(LOG_DEBUG2, NULL, "TransactionLog=%s", transaction_log_path);
     }
 
-    s = apr_table_get(conf, "MaxConnections");
-    if (s != NULL) {
-        int v = atoi(s);
-        if (v >= 0) max_connections = v;
-        error_log(LOG_DEBUG2, NULL, "MaxConnections=%d", max_connections);
-    }
-
-    s = apr_table_get(conf, "MaxWorkerRequests");
-    if (s != NULL) {
-        int v = atoi(s);
-        if (v >= 0) max_worker_requests = v;
-        error_log(LOG_DEBUG2, NULL,
-                  "MaxWorkerRequests=%d", max_worker_requests);
-    }
+    read_worker_limits();
 
     s = apr_table_get(conf, "KeepAlive");
     if (s != NULL) {
@@ -967,37 +990,16 @@ static void init_configuration(void)
         error_log(LOG_DEBUG2, NULL, "KeepAliveTimeout=%d", keep_alive_timeout);
     }
 
-    s = apr_table_get(conf, "LogStorageDir");
-    if (s != NULL) {
-        log_repository = file_path(s);
-        error_log(LOG_DEBUG2, NULL, "LogStorageDir=%s", log_repository);
-    }
-    else {
-        error_log(LOG_ERROR, NULL,
-                  "Missing mandatory parameter LogStorageDir.\n");
-        logc_shutdown(1);
-    }
+    log_repository = file_path(read_required_setting("LogStorageDir",
+        "Missing mandatory parameter LogStorageDir.\n"));
+    error_log(LOG_DEBUG2, NULL, "LogStorageDir=%s", log_repository);
 
-    s = apr_table_get(conf, "ConsoleURI");
-    if (s != NULL) {
-        console_uri = s;
-        error_log(LOG_DEBUG2, NULL, "ConsoleURI=%s", console_uri);
-    }
-    else {
-        error_log(LOG_ERROR, NULL, "Missing mandatory parameter ConsoleURI.\n");
-        logc_shutdown(1);
-    }
+    console_uri = read_required_setting("ConsoleURI", "Missing mandatory parameter ConsoleURI.\n");
+    error_log(LOG_DEBUG2, NULL, "ConsoleURI=%s", console_uri);
 
-    s = apr_table_get(conf, "SensorUsername");
-    if (s != NULL) {
-        sensor_username = s;
-        error_log(LOG_DEBUG2, NULL, "SensorUsername=%s", sensor_username);
-    }
-    else {
-        error_log(LOG_ERROR, NULL,
-                  "Missing mandatory parameter SensorUsername.\n");
-        logc_shutdown(1);
-    }
+    sensor_username = read_required_setting("SensorUsername",
+        "Missing mandatory parameter SensorUsername.\n");
+    error_log(LOG_DEBUG2, NULL, "SensorUsername=%s", sensor_username);
 
     s = apr_table_get(conf, "SensorPassword");
     if (s != NULL) {
@@ -1229,9 +1231,6 @@ static int curl_debugfunction(CURL *curl, curl_infotype infotype,
 }
 
 
-#define MLOGC_CURL_OPTION_FAILED(curl, res, option, value) \
-    (((res) = curl_easy_setopt(curl, option, value)) != CURLE_OK)
-
 static CURLcode set_collector_protocols(CURL *curl, int supports_tls)
 {
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -1255,12 +1254,54 @@ static CURLcode set_collector_protocols(CURL *curl, int supports_tls)
 #endif
 }
 
-static CURLcode configure_curl_handle(CURL *curl)
+struct curl_long_option {
+    CURLoption option;
+    long value;
+};
+
+static CURLcode set_curl_long_options(CURL *curl, const struct curl_long_option *options,
+                                    size_t count)
+{
+    size_t i;
+    for (i = 0; i < count; ++i) {
+        CURLcode res = curl_easy_setopt(curl, options[i].option, options[i].value);
+        if (res != CURLE_OK) {
+            return res;
+        }
+    }
+    return CURLE_OK;
+}
+
+static CURLcode configure_curl_tls(CURL *curl)
 {
     static const long tls_versions[] = {
         CURL_SSLVERSION_TLSv1_0,
         CURL_SSLVERSION_TLSv1_1,
         CURL_SSLVERSION_TLSv1_2
+    };
+    const struct curl_long_option tls_options[] = {
+        {CURLOPT_SSL_VERIFYPEER, ssl_validation ? 1L : 0L},
+        {CURLOPT_SSL_VERIFYHOST, ssl_validation ? 2L : 0L},
+        {CURLOPT_SSLVERSION, tls_versions[tlsprotocol]}
+    };
+    CURLcode res = set_curl_long_options(curl, tls_options,
+        sizeof(tls_options) / sizeof(tls_options[0]));
+
+    if (res != CURLE_OK || tls_ca_file == NULL) {
+        return res;
+    }
+    return curl_easy_setopt(curl, CURLOPT_CAINFO, tls_ca_file);
+}
+
+static CURLcode configure_curl_handle(CURL *curl)
+{
+    const struct curl_long_option options[] = {
+        {CURLOPT_FOLLOWLOCATION, 0L},
+        {CURLOPT_HTTPAUTH, (long)CURLAUTH_BASIC},
+        {CURLOPT_CONNECTTIMEOUT, connect_timeout},
+        {CURLOPT_TIMEOUT, transfer_timeout},
+        {CURLOPT_NOSIGNAL, 1L},
+        {CURLOPT_HEADER, 1L}
     };
     /* A libcurl build without TLS still supports plain HTTP collectors. */
     const int supports_tls = (curl_version_info(CURLVERSION_NOW)->features &
@@ -1271,34 +1312,28 @@ static CURLcode configure_curl_handle(CURL *curl)
         return res;
     }
 
-    if (MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_UPLOAD, 1L) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_URL, console_uri) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_FOLLOWLOCATION, 0L) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_HTTPAUTH, (long)CURLAUTH_BASIC) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_CONNECTTIMEOUT, connect_timeout) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_TIMEOUT, transfer_timeout) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_NOSIGNAL, 1L) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_HEADER, 1L) ||
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_WRITEFUNCTION, curl_writefunction)) {
+    res = curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
+    if (res != CURLE_OK) {
         return res;
     }
 
-    if (supports_tls &&
-        (MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSL_VERIFYPEER,
-                                  ssl_validation ? 1L : 0L) ||
-         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSL_VERIFYHOST,
-                                  ssl_validation ? 2L : 0L) ||
-         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_SSLVERSION,
-                                  tls_versions[tlsprotocol]) ||
-         (tls_ca_file != NULL &&
-          MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_CAINFO, tls_ca_file)))) {
+    res = curl_easy_setopt(curl, CURLOPT_URL, console_uri);
+    if (res != CURLE_OK) {
         return res;
     }
 
-    return CURLE_OK;
+    res = set_curl_long_options(curl, options, sizeof(options) / sizeof(options[0]));
+    if (res != CURLE_OK) {
+        return res;
+    }
+
+    res = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_writefunction);
+    if (res != CURLE_OK || !supports_tls) {
+        return res;
+    }
+
+    return configure_curl_tls(curl);
 }
-
-#undef MLOGC_CURL_OPTION_FAILED
 
 /**
  * Initialise the necessary resources and structures.
