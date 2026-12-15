@@ -132,6 +132,7 @@ typedef struct msc_parm msc_parm;
 #endif
 
 #define NOTE_MSR "modsecurity-tx-context"
+#define NOTE_MSR_REFUSED "modsecurity-tx-refused"
 
 #define FATAL_ERROR "ModSecurity: Fatal error (memory allocation or unexpected internal error)!"
 
@@ -293,9 +294,7 @@ struct modsec_rec {
     unsigned int         resbody_contains_html;
 
     apr_size_t           stream_input_length;
-#ifdef MSC_LARGE_STREAM_INPUT
     apr_size_t           stream_input_allocated_length;
-#endif
 
     char                *stream_input_data;
     apr_size_t           stream_output_length;
@@ -411,6 +410,10 @@ struct modsec_rec {
     unsigned int         intercept_phase;
     msre_actionset      *intercept_actionset;
     const char          *intercept_message;
+    /* Target of a redirect or proxy interception, expanded for this
+     * transaction when the disruptive action executed.
+     */
+    const char          *intercept_uri;
 
     /* performance measurement */
     apr_time_t       request_time;
@@ -475,6 +478,8 @@ struct modsec_rec {
     void                *reqbody_processor_ctx;
 
     htmlDocPtr          crypto_html_tree;
+    const char         *crypto_html_encoding;
+    const char         *crypto_html_declared;
 #if defined(WITH_LUA)
     #ifdef CACHE_LUA
     lua_State           *L;
@@ -482,6 +487,9 @@ struct modsec_rec {
 #endif
 
     int                 msc_sdbm_delete_error;
+
+    /* phase RESPONSE_HEADERS has run (output_filter_process_headers()) */
+    unsigned int         of_headers_processed;
 };
 
 struct directory_config {
@@ -740,7 +748,7 @@ apr_status_t DSOLOCAL modsecurity_request_body_store(modsec_rec *msr,
 
 apr_status_t DSOLOCAL modsecurity_request_body_end(modsec_rec *msr, char **error_msg);
 
-apr_status_t DSOLOCAL modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, int buflen, char **error_msg);
+apr_status_t DSOLOCAL modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, apr_size_t buflen, char **error_msg);
 
 apr_status_t DSOLOCAL modsecurity_request_body_retrieve_start(modsec_rec *msr, char **error_msg);
 

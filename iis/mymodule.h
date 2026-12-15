@@ -44,7 +44,7 @@ public:
     IN IHttpEventProvider * pProvider
     );
 
-    HRESULT ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf);
+    HRESULT ReadFileChunk(HTTP_DATA_CHUNK *chunk, char *buf, ULONGLONG maxLength);
 
     CMyHttpModule();
     ~CMyHttpModule();
