@@ -147,21 +147,13 @@ include_package(lua HAVE_LUA)
 if(HAVE_CURL)
   find_package(CURL REQUIRED)
 
-  # Check the API on the selected target so newer major releases work too.
-  include(CheckCXXSourceCompiles)
-  include(CMakePushCheckState)
-  cmake_push_check_state(RESET)
-  set(CMAKE_REQUIRED_LIBRARIES CURL::libcurl)
-  unset(CURL_HAS_NATIVE_CA CACHE)
-  check_cxx_source_compiles([=[
-    #include <curl/curl.h>
-    int main() {
-      return curl_easy_setopt(nullptr, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-    }
-  ]=] CURL_HAS_NATIVE_CA)
-  cmake_pop_check_state()
-  if(NOT CURL_HAS_NATIVE_CA)
-    message(FATAL_ERROR "Windows curl support requires libcurl 7.71.0 or newer with CURLSSLOPT_NATIVE_CA")
+  # Windows uses CURLSSLOPT_NATIVE_CA, introduced in libcurl 7.71.0.
+  set(curl_package_version "${CURL_VERSION}")
+  if(NOT curl_package_version)
+    set(curl_package_version "${CURL_VERSION_STRING}")
+  endif()
+  if(NOT curl_package_version OR curl_package_version VERSION_LESS 7.71.0)
+    message(FATAL_ERROR "Windows curl support requires libcurl 7.71.0 or newer (found '${curl_package_version}')")
   endif()
 endif()
 include_package(lmdb HAVE_LMDB)
