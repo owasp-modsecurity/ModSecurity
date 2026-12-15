@@ -28,8 +28,8 @@
 #else
 #include <WinSock2.h>
 #endif
-#include <exception>
-#include <limits>
+#include <new>
+#include <stdexcept>
 #include <string>
 
 #include <fstream>
@@ -52,30 +52,88 @@ constexpr size_t kWriteError = 0;
 #endif
 
 struct DownloadBuffer {
+    explicit DownloadBuffer(std::string& destination) : content(destination) { }
+
+    size_t append(const char* data, size_t size, size_t count) {
+        // Check before multiplying to keep the size bound valid on every platform.
+        if (size != 0 && count > (kMaxDownloadBytes - content.size()) / size) {
+            error = kDownloadSizeError;
+            return kWriteError;
+        }
+        const size_t bytes = size * count;
+        if (bytes == 0) {
+            return 0;
+        }
+        try {
+            content.append(data, bytes);
+        } catch (const std::bad_alloc&) {
+            error = "Unable to buffer the response";
+            return kWriteError;
+        } catch (const std::length_error&) {
+            error = "Response exceeds the capacity of the receive buffer";
+            return kWriteError;
+        }
+        return bytes;
+    }
+
     std::string& content;
     const char* error = nullptr;
 };
 
-size_t appendDownload(char* data, size_t size, size_t count, void* context) {
-    auto& buffer = *static_cast<DownloadBuffer*>(context);
-    if (size != 0 && count > std::numeric_limits<size_t>::max() / size) {
-        buffer.error = "Invalid response size";
-        return kWriteError;
-    }
-    const size_t bytes = size * count;
-    if (bytes > kMaxDownloadBytes - buffer.content.size()) {
-        buffer.error = kDownloadSizeError;
-        return kWriteError;
-    }
-    if (bytes != 0) {
-        try {
-            buffer.content.append(data, bytes);
-        } catch (const std::exception&) {
-            buffer.error = "Unable to buffer the response";
-            return kWriteError;
+constexpr curl_write_callback appendDownload = [](char* data, size_t size,
+        size_t count, auto* context) {
+    return static_cast<DownloadBuffer*>(context)->append(data, size, count);
+};
+
+CURLcode configureDownload(CURL* curl, DownloadBuffer& buffer) {
+    CURLcode result = CURLE_OK;
+    auto setOption = [&](CURLoption option, auto value) {
+        if (result == CURLE_OK) {
+            result = curl_easy_setopt(curl, option, value);
         }
+    };
+#if LIBCURL_VERSION_NUM >= 0x075500
+    setOption(CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+    setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+    setOption(CURLOPT_FOLLOWLOCATION, 0L);
+    setOption(CURLOPT_CONNECTTIMEOUT, kDownloadConnectSeconds);
+    setOption(CURLOPT_TIMEOUT, kDownloadTotalSeconds);
+    setOption(CURLOPT_NOSIGNAL, 1L);
+    setOption(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxDownloadBytes));
+    setOption(CURLOPT_WRITEFUNCTION, appendDownload);
+    setOption(CURLOPT_WRITEDATA, &buffer);
+    return result;
+}
+
+bool performDownload(CURL* curl, DownloadBuffer& buffer, std::string& error) {
+    CURLcode result = configureDownload(curl, buffer);
+    if (result == CURLE_OK) {
+        result = curl_easy_perform(curl);
     }
-    return bytes;
+    if (result != CURLE_OK) {
+        buffer.content.clear();
+        if (buffer.error != nullptr) {
+            error = buffer.error;
+        } else {
+            error = result == CURLE_FILESIZE_EXCEEDED ? kDownloadSizeError : curl_easy_strerror(result);
+        }
+        return false;
+    }
+
+    long responseCode = 0;
+    result = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+    if (result == CURLE_OK && responseCode == 200) {
+        return true;
+    }
+    buffer.content.clear();
+    if (result == CURLE_OK) {
+        error = "Unexpected HTTP response status " + std::to_string(responseCode);
+    } else {
+        error = curl_easy_strerror(result);
+    }
+    return false;
 }
 #endif
 
@@ -173,58 +231,17 @@ bool HttpsClient::download(const std::string &uri) {
     /* set HTTP headers for request */
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_chunk);
 
-    DownloadBuffer downloadBuffer{content};
     if (isDownload) {
-        res = CURLE_OK;
-        auto setOption = [&](CURLoption option, auto value) {
-            if (res == CURLE_OK) {
-                res = curl_easy_setopt(curl, option, value);
-            }
-        };
-#if LIBCURL_VERSION_NUM >= 0x075500
-        setOption(CURLOPT_PROTOCOLS_STR, "http,https");
-#else
-        setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-#endif
-        setOption(CURLOPT_FOLLOWLOCATION, 0L);
-        setOption(CURLOPT_CONNECTTIMEOUT, kDownloadConnectSeconds);
-        setOption(CURLOPT_TIMEOUT, kDownloadTotalSeconds);
-        setOption(CURLOPT_NOSIGNAL, 1L);
-        setOption(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxDownloadBytes));
-        setOption(CURLOPT_WRITEFUNCTION, &appendDownload);
-        setOption(CURLOPT_WRITEDATA, &downloadBuffer);
-        if (res != CURLE_OK) {
-            curl_slist_free_all(headers_chunk);
-            curl_easy_cleanup(curl);
-            error = curl_easy_strerror(res);
-            return false;
-        }
+        DownloadBuffer buffer{content};
+        const bool success = performDownload(curl, buffer, error);
+        curl_slist_free_all(headers_chunk);
+        curl_easy_cleanup(curl);
+        return success;
     }
 
     res = curl_easy_perform(curl);
 
     curl_slist_free_all(headers_chunk);
-
-    if (isDownload) {
-        if (res == CURLE_OK) {
-            long responseCode = 0;
-            res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
-            if (res == CURLE_OK && responseCode != 200) {
-                error = "Unexpected HTTP response status " + std::to_string(responseCode);
-                res = CURLE_HTTP_RETURNED_ERROR;
-            }
-        }
-        if (res != CURLE_OK) {
-            content.clear();
-            if (downloadBuffer.error) {
-                error = downloadBuffer.error;
-            } else if (error.empty()) {
-                error = res == CURLE_FILESIZE_EXCEEDED ? kDownloadSizeError : curl_easy_strerror(res);
-            }
-        }
-        curl_easy_cleanup(curl);
-        return res == CURLE_OK;
-    }
 
     if (res != CURLE_OK) {
         error = curl_easy_strerror(res);

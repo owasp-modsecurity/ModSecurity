@@ -201,7 +201,7 @@ rules_optimization_CPPFLAGS = \
 
 check_PROGRAMS = remote_download_test
 TESTS = remote_download_test
-remote_download_test_SOURCES = regression/remote_download_test.cc
-remote_download_test_CPPFLAGS = $(regression_tests_CPPFLAGS)
+remote_download_test_SOURCES = remote_download/remote_download_test.cc
+remote_download_test_CPPFLAGS = -I$(top_builddir) -I$(top_srcdir)/headers $(regression_tests_CPPFLAGS)
 remote_download_test_LDADD = $(top_builddir)/src/libmodsecurity.la $(CURL_LDADD) -lpthread
 
