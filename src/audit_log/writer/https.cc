@@ -49,12 +49,19 @@ bool Https::init(std::string *error) {
 
 bool Https::write(Transaction *transaction, int parts, std::string *error) {
     Utils::HttpsClient m_http_client;
-    ms_dbg_a(transaction, 7, "Sending logs to: " + m_audit->m_path1);
+    ms_dbg_a(transaction, 7, "Sending audit log to the collector.");
 
     std::string log = transaction->toJSON(parts);
+    if (log.empty()) {
+        *error = "Unable to serialize audit log as JSON";
+        return false;
+    }
     m_http_client.setRequestType("application/json");
     m_http_client.setRequestBody(log);
-    m_http_client.download(m_audit->m_path1);
+    if (!m_http_client.download(m_audit->m_path1)) {
+        *error = m_http_client.error;
+        return false;
+    }
     return true;
 }
 

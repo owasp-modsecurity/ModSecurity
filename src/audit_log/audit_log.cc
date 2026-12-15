@@ -15,6 +15,7 @@
  */
 
 #include "modsecurity/audit_log.h"
+#include "src/config.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -204,8 +205,23 @@ bool AuditLog::setType(AuditLogType audit_type) {
 }
 
 
+const char *AuditLog::configurationError() const {
+#ifndef MSC_WITH_CURL
+    if (m_type == HttpsAuditLogType) {
+        return "SecAuditLogType HTTPS requires libcurl support.";
+    }
+#endif
+    return nullptr;
+}
+
+
 bool AuditLog::init(std::string *error) {
     audit_log::writer::Writer *tmp_writer;
+
+    if (const char *message = configurationError()) {
+        error->assign(message);
+        return false;
+    }
 
     if ((m_status == OffAuditLogStatus || m_status == NotSetLogStatus)
         && !m_ctlAuditEngineActive) {

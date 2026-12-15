@@ -22,6 +22,7 @@
 #endif
 
 #include <ctime>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <list>
@@ -65,7 +66,8 @@ bool contains(const std::string &s, const std::string &pattern) {
 }
 
 void clearAuditLog(const std::string &filename) {
-    if (!filename.empty()) {
+    if (!filename.empty() && filename.find("http://") != 0 &&
+        filename.find("https://") != 0) {
         std::ofstream file{filename.c_str(), std::ofstream::out | std::ofstream::trunc};
         if (!file.is_open() || file.fail()) {
             std::cout << std::endl << "Failed to clear previous contents of audit log: " \
@@ -438,6 +440,26 @@ int main(int argc, char **argv)
 #endif
 #ifdef WITH_CURL
     resources.push_back("curl");
+
+    // Keep requests from loopback fixtures local when a proxy is configured.
+    const char *proxyBypass = std::getenv("no_proxy");
+    if (!proxyBypass || !*proxyBypass) {
+        proxyBypass = std::getenv("NO_PROXY");
+    }
+    std::string loopbackBypass = proxyBypass ? proxyBypass : "";
+    if (loopbackBypass != "*") {
+        if (!loopbackBypass.empty()) {
+            loopbackBypass += ',';
+        }
+        loopbackBypass += "127.0.0.1";
+    }
+#ifndef WIN32
+    setenv("no_proxy", loopbackBypass.c_str(), 1);
+#else
+    _putenv_s("no_proxy", loopbackBypass.c_str());
+#endif
+#else
+    resources.push_back("no-curl");
 #endif
 #ifdef WITH_SSDEEP
     resources.push_back("ssdeep");

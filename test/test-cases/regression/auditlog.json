@@ -883,5 +883,52 @@
       "SecAuditLogFileMode 0600",
       "SecAuditLogType Serial"
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "HTTPS audit writer reports an unreachable loopback HTTP collector",
+    "resource": "curl",
+    "client": {
+      "ip": "127.0.0.1",
+      "port": 2313
+    },
+    "server": {
+      "ip": "127.0.0.1",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost"
+      },
+      "uri": "/",
+      "method": "GET",
+      "http_version": 1.1
+    },
+    "expected": {
+      "debug_log": "Cannot save the audit log: ",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAuditEngine On",
+      "SecAuditLogType HTTPS",
+      "SecAuditLog http://127.0.0.1:0/audit"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "HTTPS audit writer configuration requires libcurl",
+    "resource": "no-curl",
+    "expected": {
+      "parser_error": "SecAuditLogType HTTPS requires libcurl support"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAuditEngine On",
+      "SecAuditLogType HTTPS",
+      "SecAuditLog http://127.0.0.1:0/audit"
+    ]
   }
 ]

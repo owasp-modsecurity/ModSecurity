@@ -39,6 +39,15 @@
 namespace modsecurity {
 namespace Utils {
 
+#ifdef MSC_WITH_CURL
+namespace {
+
+size_t discardAuditResponse(char *, size_t size, size_t nmemb, void *) {
+    return size * nmemb;
+}
+
+}  // namespace
+#endif
 
 size_t HttpsClient::handle(char * data, size_t size, size_t nmemb, void * p) {
     return static_cast<HttpsClient*>(p)->handle_impl(data, size, nmemb);
@@ -115,7 +124,17 @@ bool HttpsClient::download(const std::string &uri) {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1);
 
     if (m_requestBody.empty() == false) {
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str());
+        // Audit delivery runs synchronously during transaction logging.
+        if ((res = curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L)) != CURLE_OK ||
+            (res = curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L)) != CURLE_OK ||
+            (res = curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L)) != CURLE_OK ||
+            (res = curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str())) != CURLE_OK ||
+            (res = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &discardAuditResponse)) != CURLE_OK) {
+            error = curl_easy_strerror(res);
+            curl_slist_free_all(headers_chunk);
+            curl_easy_cleanup(curl);
+            return false;
+        }
         headers_chunk = curl_slist_append(headers_chunk, "Expect:"); // Disable Expect: 100-continue
     }
 
@@ -128,6 +147,18 @@ bool HttpsClient::download(const std::string &uri) {
 
     if (res != CURLE_OK) {
         error = curl_easy_strerror(res);
+    }
+
+    if (!m_requestBody.empty() && (res == CURLE_OK || res == CURLE_HTTP_RETURNED_ERROR)) {
+        long responseCode = 0;
+        const auto info = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+        if (info != CURLE_OK) {
+            res = info;
+            error = curl_easy_strerror(info);
+        } else if (responseCode < 200 || responseCode >= 300) {
+            res = CURLE_HTTP_RETURNED_ERROR;
+            error = "Unexpected audit log response status " + std::to_string(responseCode);
+        }
     }
 
     curl_easy_cleanup(curl);
