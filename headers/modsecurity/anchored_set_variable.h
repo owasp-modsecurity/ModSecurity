@@ -120,11 +120,6 @@ class AnchoredSetVariable : public std::unordered_multimap<std::string,
 
     Transaction *m_transaction;
     std::string m_name;
-
- private:
-    void resolveKey(const std::string &key,
-        std::vector<const VariableValue *> *l,
-        const variables::KeyExclusions *ke) const;
 };
 
 }  // namespace modsecurity

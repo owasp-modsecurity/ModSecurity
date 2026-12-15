@@ -69,7 +69,7 @@ class AnchoredSetVariableTranslationProxy {
 
     void resolve(const std::string &key,
         std::vector<const VariableValue *> *l,
-        const variables::KeyExclusions &ke) {
+        const variables::KeyExclusions &ke) const {
         const size_t first = l->size();
         m_fount->resolve(key, l, ke);
         translateNames(&m_name, l, first);
@@ -118,8 +118,8 @@ class AnchoredSetVariableTranslationProxy {
             for (const auto &origin : oldValue->getOrigin()) {
                 newValue->addOrigin(key.size(), origin.m_offset - key.size() - 1);
             }
+            const std::unique_ptr<const VariableValue> replacedValue(oldValue);
             (*l)[i] = newValue.release();
-            delete oldValue;
         }
     }
 
