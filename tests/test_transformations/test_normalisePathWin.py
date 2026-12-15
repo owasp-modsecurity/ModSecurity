@@ -34,6 +34,22 @@ import pytest
     (b'dir\\.\\subdir\\..\\subsubdir\\..\\subsubsubdir\\..', b'dir', 1, 'Test case 29'),
     (b'\\dir\\.\\subdir\\..\\subsubdir\\..\\subsubsubdir\\..\\', b'/dir/', 1, 'Test case 30'),
     (b'\\.\\..\\.\\..\\..\\..\\..\\..\\..\\..\\\x00\\..\\etc\\.\\passwd', b'/etc/passwd', 1, 'Test case 31'),
+    (b'c:\\\\\\windows\\\\\\system32\\\\\\config\\\\\\sam', b'c:/windows/system32/config/sam', 1, 'Test case 32'),
+    (b'a//\\b', b'a/b', 1, 'Test case 33'),
+    (b'a\\//b', b'a/b', 1, 'Test case 34'),
+    (b'\\\\\\', b'/', 1, 'Test case 35'),
+    (b'a\\\\\\\\b', b'a/b', 1, 'Test case 36'),
+    (b'C:\\windows\\win.ini..', b'C:/windows/win.ini..', 1, 'Test case 37'),
+    (b'..\\..\\windows\\win.ini..', b'../../windows/win.ini..', 1, 'Test case 38'),
+    (b'\\a\\...\\b', b'/a/.../b', 1, 'Test case 39'),
+    (b'..\\dir\\..\\..\\file', b'../../file', 1, 'Test case 40'),
+    (b'a\\..\\b\\..\\secret\\x', b'secret/x', 1, 'Test case 41'),
+    (b'\\', b'/', 1, 'Test case 42'),
+    (b'\\.', b'/', 1, 'Test case 43'),
+    (b'\\tmp\\..', b'/', 1, 'Test case 44'),
+    (b'/tmp\\..', b'/', 1, 'Test case 45'),
+    (b'/admin/x/..', b'/admin', 1, 'Test case 46'),
+    (b'/a/b', b'/a/b', 0, 'Test case 47'),
 ])
 def test_normalisepathwin_transformation(unit_test, input_data, expected_output, expected_ret, test_name):
     """Test the normalisePathWin transformation with various inputs"""

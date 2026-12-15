@@ -3626,6 +3626,13 @@ import pytest
     (b'a:b:c:d:e:f:0::', b'a:b:c:d:e:f:0::', 1, 'Test case 3621'),
     (b'a:b:c:d:e:f:0::', b'a:b:c:d:e:f:0::', 1, 'Test case 3622'),
     (b'a:b:c:d:e:f:0::', b'a:b:c:d:e:f:0::', 1, 'Test case 3623'),
+    (b'10.10.10.10', b'unknown', 0, 'Test case 3624'),
+    (b'10.10.10.10', b'10.10.10.10, 9.9.9.9', 0, 'Test case 3625'),
+    (b'10.10.10.10', b'', 0, 'Test case 3626'),
+    (b'::1', b'::zz', 0, 'Test case 3627'),
+    (b'10.10.10.10', b'10.10.10.10\x00x', 1, 'Test case 3628'),
+    (b'10.10.10.10', b'192.168.0.1\x00x', 0, 'Test case 3629'),
+    (b'10.10.10.10', b'\x0010.10.10.10', 0, 'Test case 3630'),
 ])
 def test_ipmatch_operator(unit_test, param, input_data, expected_ret, test_name):
     """Test the @ipMatch operator with various inputs"""
