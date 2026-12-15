@@ -16,6 +16,7 @@
 
 #include <ctime>
 #include <iostream>
+#include <iterator>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -70,9 +71,13 @@ void AnchoredSetVariable::set(const std::string &key,
 
 
 namespace {
-// Puts `found` in front of `l`, the last first (as inserting each at the
-// front did), without a step that can throw once the room is there: the
-// copies stay owned by `found` until then (no leak on bad_alloc).
+// Puts `found` in front of `l` in reverse order: the resolve() and
+// resolveRegularExpression() overloads below return the values in reverse
+// iteration order, ahead of what `l` already held (resolve(key, l) appends
+// in iteration order instead). Do not insert them one at a time at
+// l->begin(): that is quadratic in their number. Nothing can throw once the
+// room is reserved, and the copies stay owned by `found` until then, so a
+// bad_alloc leaks nothing.
 void moveToFront(std::vector<const VariableValue *> *l,
     std::vector<std::unique_ptr<VariableValue>> *found) {
     l->reserve(l->size() + found->size());
@@ -85,8 +90,6 @@ void moveToFront(std::vector<const VariableValue *> *l,
 
 void AnchoredSetVariable::resolve(
     std::vector<const VariableValue *> *l) const {
-    // Each value went to the front of `l` (O(n^2) over n arguments);
-    // collected first, then put in front at once in the same order.
     std::vector<std::unique_ptr<VariableValue>> found;
     found.reserve(size());
     for (const auto& x : *this) {
@@ -129,8 +132,17 @@ void AnchoredSetVariable::resolve(
 void AnchoredSetVariable::resolve(const std::string &key,
     std::vector<const VariableValue *> *l) {
     auto range = this->equal_range(key);
+    // The copies stay owned by `found` until nothing can throw: a bad_alloc
+    // on any of them adds nothing to `l` and leaks nothing, as in the other
+    // overloads. Unlike them, the values are appended in iteration order.
+    std::vector<std::unique_ptr<VariableValue>> found;
+    found.reserve(std::distance(range.first, range.second));
     for (auto it = range.first; it != range.second; ++it) {
-        l->push_back(new VariableValue(it->second));
+        found.push_back(std::make_unique<VariableValue>(it->second));
+    }
+    l->reserve(l->size() + found.size());
+    for (auto &v : found) {
+        l->push_back(v.release());
     }
 }
 
