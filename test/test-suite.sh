@@ -34,9 +34,24 @@ if [[ ! -f "$file" ]]; then
     exit 1
 fi
 
-# Keep Automake logs in the build tree and resolve fixtures from the source tree.
-runtime_dir="$test_dir/runtime"
-[[ -d "$runtime_dir/test-cases" ]] || runtime_dir="$test_dir"
+if ! source_test_dir=$(cd -- "$(dirname -- "$0")" && pwd -P); then
+    printf ':test-result: FAIL could not locate source test directory\n'
+    exit 1
+fi
+
+runtime_dir="$test_dir"
+if [[ ! "$test_dir" -ef "$source_test_dir" ]]; then
+    # Keep writable test files in the build tree and share the source fixtures.
+    if ! runtime_dir=$(mktemp -d "$test_dir/runtime.XXXXXXXX"); then
+        printf ':test-result: FAIL could not create test runtime directory\n'
+        exit 1
+    fi
+    trap 'rm -rf -- "$runtime_dir"' EXIT
+    if ! ln -s "$source_test_dir/test-cases" "$runtime_dir/test-cases"; then
+        printf ':test-result: FAIL could not link the test fixtures\n'
+        exit 1
+    fi
+fi
 if ! cd "$runtime_dir"; then
     printf ':test-result: FAIL could not enter test directory: %s\n' "$runtime_dir"
     exit 1
