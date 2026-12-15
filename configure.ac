@@ -281,6 +281,7 @@ if test "$debugLogs" != "true"; then
 fi
 
 MSC_ARG_ENABLE_BOOL([afl-fuzz], [Turn on the afl fuzzer compilation utilities], [false], [aflFuzzer])
+MSC_ARG_ENABLE_BOOL([llvm-fuzz], [Build the Clang/libFuzzer transformation target], [false], [llvmFuzzer])
 MSC_ARG_ENABLE_BOOL([examples], [Turn on the examples compilation (default option)], [true], [buildExamples])
 MSC_ARG_ENABLE_BOOL([parser-generation], [Enables parser generation during the build], [false], [buildParser])
 MSC_ARG_ENABLE_BOOL([mutex-on-pm], [Treat pm operations as critical section], [false], [mutexPm])
@@ -357,6 +358,38 @@ AC_SUBST(GLOBAL_LDADD)
 AC_SUBST(GLOBAL_CPPFLAGS)
 
 AM_CONDITIONAL([AFL_FUZZER], [test $aflFuzzer = true])
+AM_CONDITIONAL([LLVM_FUZZER], [test "$llvmFuzzer" = "true"])
+
+if test "$llvmFuzzer" = "true"; then
+    LLVM_FUZZER_CXXFLAGS="-fsanitize=fuzzer-no-link,address"
+    LLVM_FUZZER_LDFLAGS="-fsanitize=fuzzer,address"
+
+    AC_LANG_PUSH([C++])
+    msc_save_CXXFLAGS=$CXXFLAGS
+    msc_save_LDFLAGS=$LDFLAGS
+    CXXFLAGS="$CXXFLAGS $LLVM_FUZZER_CXXFLAGS"
+    LDFLAGS="$LDFLAGS $LLVM_FUZZER_LDFLAGS"
+
+    AC_MSG_CHECKING([whether $CXX can link a libFuzzer target with AddressSanitizer])
+    AC_LINK_IFELSE([AC_LANG_SOURCE([[
+#include <cstddef>
+#include <cstdint>
+
+extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *, std::size_t) {
+    return 0;
+}
+    ]])], [AC_MSG_RESULT([yes])], [
+        AC_MSG_RESULT([no])
+        AC_MSG_ERROR([--enable-llvm-fuzz requires Clang with libFuzzer and AddressSanitizer runtimes])
+    ])
+
+    CXXFLAGS=$msc_save_CXXFLAGS
+    LDFLAGS=$msc_save_LDFLAGS
+    AC_LANG_POP([C++])
+fi
+
+AC_SUBST([LLVM_FUZZER_CXXFLAGS])
+AC_SUBST([LLVM_FUZZER_LDFLAGS])
 
 GLOBAL_CFLAGS=""
 AC_SUBST(GLOBAL_CFLAGS)
