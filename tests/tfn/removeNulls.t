@@ -60,3 +60,12 @@
 	output => "TestCase",
 	ret => 1,
 },
+
+### NUL bytes only
+{
+	type => "tfn",
+	name => "removeNulls",
+	input => "\0\0\0",
+	output => "",
+	ret => 1,
+},

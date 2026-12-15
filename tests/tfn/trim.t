@@ -66,3 +66,21 @@
 	output => "Test \0 Case",
 	ret => 1,
 },
+
+### Whitespace only
+{
+	type => "tfn",
+	name => "trim",
+	input => " \t\r\n ",
+	output => "",
+	ret => 1,
+},
+
+### NUL bytes at the output boundaries
+{
+	type => "tfn",
+	name => "trim",
+	input => "\t\0TestCase\0\r\n",
+	output => "\0TestCase\0",
+	ret => 1,
+},
