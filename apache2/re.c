@@ -1181,7 +1181,6 @@ msre_actionset *msre_actionset_create(msre_engine *engine, apr_pool_t *mp, const
     actionset->intercept_action_rec = NOT_SET_P;
     actionset->parent_intercept_action = NOT_SET;
     actionset->intercept_action = NOT_SET;
-    actionset->intercept_uri = NOT_SET_P;
     actionset->intercept_status = NOT_SET;
     actionset->intercept_pause = NOT_SET_P;
 
@@ -1270,7 +1269,6 @@ msre_actionset *msre_actionset_merge(msre_engine *engine, apr_pool_t *mp, msre_a
     if (child->intercept_action != NOT_SET) {
         merged->intercept_action_rec = child->intercept_action_rec;
         merged->intercept_action = child->intercept_action;
-        merged->intercept_uri = child->intercept_uri;
     }
 
     if (child->intercept_status != NOT_SET) merged->intercept_status = child->intercept_status;
@@ -1335,7 +1333,6 @@ void msre_actionset_set_defaults(msre_actionset *actionset) {
     if (actionset->intercept_action_rec == NOT_SET_P) actionset->intercept_action_rec = NULL;
     if (actionset->parent_intercept_action == NOT_SET) actionset->parent_intercept_action = ACTION_NONE;
     if (actionset->intercept_action == NOT_SET) actionset->intercept_action = ACTION_NONE;
-    if (actionset->intercept_uri == NOT_SET_P) actionset->intercept_uri = NULL;
     if (actionset->intercept_status == NOT_SET) actionset->intercept_status = 403;
     if (actionset->intercept_pause == NOT_SET_P) actionset->intercept_pause = NULL;
 
@@ -1463,7 +1460,6 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
         apr_status_t rc;
         const char *skip_after = NULL;
         msre_rule *last_rule = NULL;
-        msre_rule *rule_starter = NULL;
         int i, mode, skip, skipped, saw_starter;
 
         /* First determine which set of rules we need to use. */
@@ -1651,35 +1647,41 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
             tag_tarr = apr_table_elts(rule->actionset->actions);
             tag_telts = (const apr_table_entry_t*)tag_tarr->elts;
 
-            for (act = 0; act < tag_tarr->nelts; act++) {
+            /* Stop as soon as the rule is removed (by id, by msg or by an
+             * earlier tag): the remaining tags need not be expanded. */
+            for (act = 0; (do_process != 0) && (act < tag_tarr->nelts); act++) {
                 msre_action *action = (msre_action *)tag_telts[act].val;
 
-                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0)  {
+                if ((action != NULL) && (action->metadata != NULL ) && strcmp("tag", action->metadata->name) == 0
+                    && (action->param != NULL) && (msr->removed_rules_tag->nelts > 0))
+                {
+                    /* Expand variables in the tag argument, once for all the
+                     * ctl:ruleRemoveByTag exceptions: the result does not
+                     * depend on the exception, and a macro can be costly
+                     * (%{XML./...} runs an XPath query).
+                     */
+                    msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+
+                    var->value = (char *)action->param;
+                    var->value_len = strlen(action->param);
+                    expand_macros(msr, var, rule, msr->mp);
 
                     for(j = 0; j < msr->removed_rules_tag->nelts; j++) {
                         re = ((rule_exception **)msr->removed_rules_tag->elts)[j];
 
+                        if (msr->txcfg->debuglog_level >= 9) {
+                            msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s",
+                                log_escape_nq_ex(msr->mp, var->value, var->value_len), re->param);
+                        }
 
-                        if (action->param != NULL)   {
-                            /* Expand variables in the tag argument. */
-                            msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
-
-                            var->value = (char *)action->param;
-                            var->value_len = strlen(action->param);
-                            expand_macros(msr, var, NULL, msr->mp);
-
-                            if (msr->txcfg->debuglog_level >= 9) {
-                                msr_log(msr, 9, "Checking removal of rule tag=\"%s\" against: %s", var->value, re->param);
-                            }
-
-                            rc = msc_regexec(re->param_data,
-                                    var->value, strlen(var->value),
-                                    &my_error_msg);
-                            if (rc >= 0)    {
-                                do_process = 0;
-                                break;
-                            }
-
+                        /* The expanded tag can contain NUL bytes from the
+                         * request: match its whole length. */
+                        rc = msc_regexec(re->param_data,
+                                var->value, var->value_len,
+                                &my_error_msg);
+                        if (rc >= 0)    {
+                            do_process = 0;
+                            break;
                         }
                     }
                 }
@@ -1784,28 +1786,6 @@ static apr_status_t msre_ruleset_process_phase_(msre_ruleset *ruleset, modsec_re
                  */
                 if (msr->txcfg->debuglog_level >= 9) {
                     msr_log(msr, 9, "Match, intercepted -> returning.");
-                }
-
-                if (i-1 >= 0)
-                    last_rule = rules[i-1];
-                else
-                    last_rule = rules[0];
-
-                if ((last_rule != NULL) && (last_rule->actionset != NULL) && last_rule->actionset->is_chained) {
-
-                    int st = 0;
-
-                    for(st=i;st>=0;st--)  {
-
-                        rule_starter = rules[st];
-
-                        if (rule_starter != NULL && rule_starter->chain_starter != NULL)    {
-                            if ((msr != NULL) && (msr->intercept_actionset != NULL) && (rule_starter->actionset != NULL))
-                                msr->intercept_actionset->intercept_uri = rule_starter->actionset->intercept_uri;
-                            break;
-                        }
-                    }
-
                 }
 
                 apr_table_clear(msr->matched_vars);
@@ -2202,7 +2182,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->msg;
         var->value_len = strlen(actionset->msg);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         msg = apr_psprintf(msr->mp, " [msg \"%s\"]",
                 log_escape_ex(msr->mp, var->value, var->value_len));
@@ -2212,7 +2192,7 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
         var->value = (char *)actionset->logdata;
         var->value_len = strlen(actionset->logdata);
-        expand_macros(msr, var, NULL, msr->mp);
+        expand_macros(msr, var, actionset->rule, msr->mp);
 
         logdata = apr_psprintf(msr->mp, " [data \"%s",
                 log_escape_hex(msr->mp, (unsigned char *)var->value, var->value_len));
@@ -2259,10 +2239,10 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
 
             var->value = (char *)action->param;
             var->value_len = strlen(action->param);
-            expand_macros(msr, var, NULL, msr->mp);
+            expand_macros(msr, var, actionset->rule, msr->mp);
 
             tags = apr_psprintf(msr->mp, "%s [tag \"%s\"]", tags,
-               log_escape(msr->mp, var->value));
+               log_escape_ex(msr->mp, var->value, var->value_len));
         }
     }
 
@@ -2503,6 +2483,9 @@ static void msre_perform_disruptive_actions(modsec_rec *msr, msre_rule *rule,
     const apr_table_entry_t *telts;
     int i;
 
+    /* A redirect or proxy action sets the target of this match again. */
+    msr->intercept_uri = NULL;
+
     /* Execute the disruptive actions. Do note that this does
      * not mean the request will be interrupted straight away. All
      * disruptive actions need to do here is update the information
@@ -2738,13 +2721,13 @@ static int execute_operator(msre_var *var, msre_rule *rule, modsec_rec *msr,
 
             msr->matched_var->name = apr_pstrdup(msr->mp, var->name);
             msr->matched_var->name_len = strlen(msr->matched_var->name);
-            msr->matched_var->value = apr_pmemdup(msr->mp, var->value, var->value_len);
+            msr->matched_var->value = apr_pstrmemdup(msr->mp, var->value, var->value_len);
             msr->matched_var->value_len = var->value_len;
 
             mvar = apr_palloc(msr->mp, sizeof(msc_string));
             mvar->name = apr_pstrdup(msr->mp, var->name);
             mvar->name_len = strlen(mvar->name);
-            mvar->value = apr_pmemdup(msr->mp, var->value, var->value_len);
+            mvar->value = apr_pstrmemdup(msr->mp, var->value, var->value_len);
             mvar->value_len = var->value_len;
 
             apr_table_addn(msr->matched_vars, mvar->name, (void *)mvar);
@@ -2966,7 +2949,13 @@ static apr_status_t msre_rule_process_normal(msre_rule *rule, modsec_rec *msr) {
                     usecache = 0;
 
                     if (msr->txcfg->debuglog_level >= 9) {
-                        msr_log(msr, 9, "CACHE: %s transformations are not cacheable", var->name);
+                        /* MATCHED_VARS and MATCHED_VARS_NAMES entries carry the
+                         * name of the matched variable, so name both. */
+                        if (strncasecmp(var->name, var->metadata->name, strlen(var->metadata->name)) == 0) {
+                            msr_log(msr, 9, "CACHE: %s transformations are not cacheable", var->name);
+                        } else {
+                            msr_log(msr, 9, "CACHE: %s (%s) transformations are not cacheable", var->metadata->name, var->name);
+                        }
                     }
                 }
             }
@@ -3057,7 +3046,7 @@ static apr_status_t msre_rule_process_normal(msre_rule *rule, modsec_rec *msr) {
                 crec->hits++;
 
                 if (crec->changed) {
-                    var->value = apr_pmemdup(mptmp, crec->val, crec->val_len);
+                    var->value = apr_pstrmemdup(mptmp, crec->val, crec->val_len);
                     var->value_len = crec->val_len;
                 }
 

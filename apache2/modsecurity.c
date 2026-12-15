@@ -345,6 +345,14 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
     /* XML processor cleanup. */
     if (msr->xml != NULL) xml_cleanup(msr);
 
+    /* Hash engine: the HTML tree from init_response_body_html_parser() is
+     * still there when hash_response_body_links() returned early (error,
+     * no hash rule configured). */
+    if (msr->crypto_html_tree != NULL) {
+        xmlFreeDoc(msr->crypto_html_tree);
+        msr->crypto_html_tree = NULL;
+    }
+
 #ifdef WITH_YAJL
     /* JSON processor cleanup. */
     if (msr->json != NULL) json_cleanup(msr);
@@ -374,15 +382,21 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
         free(msr->stream_input_data);
         msr->stream_input_data = NULL;
         msr->stream_input_length = 0;
-#ifdef MSC_LARGE_STREAM_INPUT
         msr->stream_input_allocated_length = 0;
-#endif
     }
     if (msr->stream_output_data != NULL) {
         free(msr->stream_output_data);
         msr->stream_output_data = NULL;
         msr->stream_output_length = 0;
     }
+
+    /* The transaction pool is going away, but msr itself is allocated
+     * from r->pool and can still be found (e.g. by hook_error_log) while
+     * the cleanups of r->pool run. Code that can run at that point must
+     * check msr->mp before using it. This cleanup is registered first,
+     * so it runs last: keep this the last statement.
+     */
+    msr->mp = NULL;
 
     return APR_SUCCESS;
 }

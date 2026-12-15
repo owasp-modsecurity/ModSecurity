@@ -1144,6 +1144,18 @@ char *log_escape_re(apr_pool_t *mp, const char *text) {
     return _log_escape(mp, (const unsigned char *)text, text ? strlen(text) : 0, 1, 1, 1);
 }
 
+/**
+ * Escapes text_length bytes for use as a literal in a PCRE pattern: every
+ * metacharacter outside a character class gets a backslash, and control
+ * (NUL included) and non-ASCII bytes are written as \xHH (\n, \r, \t as
+ * such). Callers must not compile the result with the EXTENDED option (white
+ * space and # are not escaped). log_escape_re() escapes fewer characters and
+ * is kept as it was for @validateHash and the debug log.
+ */
+char *log_escape_re_literal(apr_pool_t *mp, const char *text, unsigned long int text_length) {
+    return _log_escape(mp, (const unsigned char *)text, text_length, 1, 1, 2);
+}
+
 char *log_escape(apr_pool_t *mp, const char *text) {
     return _log_escape(mp, (const unsigned char *)text, text ? strlen(text) : 0, 1, 0, 0);
 }
@@ -1243,7 +1255,10 @@ char *log_escape_hex(apr_pool_t *mp, const unsigned char *text, unsigned long in
 }
 
 /**
- * Transform input into a form safe for logging.
+ * Transform input into a form safe for logging. escape_re 1 also escapes
+ * + . [ ] ( ) ? / (log_escape_re()); escape_re 2 escapes every regex
+ * metacharacter and writes backspace and vertical tab as \xHH
+ * (log_escape_re_literal()).
  */
 static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned long int input_len,
         int escape_quotes, int escape_colon, int escape_re)
@@ -1341,9 +1356,27 @@ static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned lo
                     *d++ = input[i];
                 }
                 break;
+            case '*' :
+            case '|' :
+            case '^' :
+            case '$' :
+            case '{' :
+            case '}' :
+                if (escape_re == 2) {
+                    *d++ = '\\';
+                }
+                *d++ = input[i];
+                break;
             case '\b' :
                 *d++ = '\\';
-                *d++ = 'b';
+                if (escape_re == 2) {
+                    /* In a regex, \b is a word boundary. */
+                    *d++ = 'x';
+                    c2x(input[i], d);
+                    d += 2;
+                } else {
+                    *d++ = 'b';
+                }
                 break;
             case '\n' :
                 *d++ = '\\';
@@ -1359,7 +1392,14 @@ static char *_log_escape(apr_pool_t *mp, const unsigned char *input, unsigned lo
                 break;
             case '\v' :
                 *d++ = '\\';
-                *d++ = 'v';
+                if (escape_re == 2) {
+                    /* In a regex, \v is any vertical white space. */
+                    *d++ = 'x';
+                    c2x(input[i], d);
+                    d += 2;
+                } else {
+                    *d++ = 'v';
+                }
                 break;
             case '\\' :
                 *d++ = '\\';
@@ -2014,180 +2054,119 @@ int ansi_c_sequences_decode_inplace(unsigned char *input, int input_len) {
     return count;
 }
 
+/* A path separator: "/", and also a backslash for the Windows variant. */
+static int np_is_sep(unsigned char c, int win) {
+    return ((c == '/') || (win && (c == '\\'))) ? 1 : 0;
+}
+
 /**
+ * Normalise a path in place (t:normalizePath, t:normalizePathWin).
  *
- * IMP1 Assumes NUL-terminated
+ * The value is split into segments at "/" (and at "\" when win is set):
+ * - empty segments (repeated separators) and "." segments are removed;
+ * - a ".." segment removes the segment before it; in an absolute path
+ *   it cannot go above the root and is dropped, in a relative path a
+ *   ".." with nothing left to remove is kept (so "../a/../../b" keeps
+ *   both: "../../b"). Only a segment that is exactly ".." counts: a
+ *   name that merely ends in two dots ("win.ini..") is a regular name.
+ *
+ * The result has "/" as its only separator, starts with "/" when the
+ * input did (an absolute path that resolves to the root is "/", never
+ * empty), and ends with "/" when the input ended with a separator and
+ * at least one segment is left.
+ *
+ * The output is never longer than the input, and each byte is written
+ * at or before the position it was read from, so the work is done in
+ * place. The result is NUL terminated: input must have room for
+ * input_len + 1 bytes, as before.
+ *
+ * *changed is set to 1 exactly when the result differs from the input.
+ *
+ * ENH: Deal with UNC and drive letters?
  */
 int normalize_path_inplace(unsigned char *input, int input_len, int win, int *changed) {
-    unsigned char *src;
-    unsigned char *dst;
-    unsigned char *end;
-    int ldst = 0;
-    int hitroot = 0;
-    int done = 0;
-    int relative;
+    int r = 0;          /* read position */
+    int w = 0;          /* write position (w <= r) */
+    int base;           /* first output position after the root slash */
+    int nseg = 0;       /* segments in the output */
+    int nup = 0;        /* leading ".." segments kept in a relative path */
+    int absolute;
     int trailing;
+    int converted = 0;  /* a backslash separator was written as "/" */
 
     *changed = 0;
 
     /* Need at least one byte to normalize */
     if (input_len <= 0) return 0;
 
-    /*
-     * ENH: Deal with UNC and drive letters?
-     */
+    absolute = np_is_sep(input[0], win) ? 1 : 0;
+    trailing = np_is_sep(input[input_len - 1], win) ? 1 : 0;
 
-    src = dst = input;
-    end = input + (input_len - 1);
-    ldst = 1;
+    if (absolute) {
+        if (input[0] != '/') converted = 1;
+        input[w++] = '/';
+    }
+    base = w;
 
-    relative = ((*input == '/') || (win && (*input == '\\'))) ? 0 : 1;
-    trailing = ((*end == '/') || (win && (*end == '\\'))) ? 1 : 0;
+    while (r < input_len) {
+        int start;
+        int len;
 
+        /* Skip separators. */
+        while ((r < input_len) && np_is_sep(input[r], win)) r++;
+        if (r >= input_len) break;
 
-    while (!done && (src <= end) && (dst <= end)) {
-        /* Convert backslash to forward slash on Windows only. */
-        if (win) {
-            if (*src == '\\') {
-                *src = '/';
-                *changed = 1;
-            }
-            if ((src < end) && (*(src + 1) == '\\')) {
-                *(src + 1) = '/';
-                *changed = 1;
-            }
+        /* One segment: input[start .. start + len - 1]. */
+        start = r;
+        while ((r < input_len) && !np_is_sep(input[r], win)) r++;
+        len = r - start;
+
+        /* Self-reference: drop. */
+        if ((len == 1) && (input[start] == '.')) {
+            continue;
         }
 
-        /* Always normalize at the end of the input. */
-        if (src == end) {
-            done = 1;
-        }
-
-        /* Skip normalization if this is NOT the end of the path segment. */
-        else if (*(src + 1) != '/') {
-            goto copy; /* Skip normalization. */
-        }
-
-        /*** Normalize the path segment. ***/
-
-        /* Could it be an empty path segment? */
-        if ((src != end) && *src == '/') {
-            /* Ignore */
-            *changed = 1;
-            goto copy; /* Copy will take care of this. */
-        }
-
-        /* Could it be a back or self reference? */
-        else if (*src == '.') {
-
-            /* Back-reference? */
-            if ((dst > input) && (*(dst - 1) == '.')) {
-                /* If a relative path and either our normalization has
-                 * already hit the rootdir, or this is a backref with no
-                 * previous path segment, then mark that the rootdir was hit
-                 * and just copy the backref as no normilization is possible.
-                 */
-                if (relative && (hitroot || ((dst - 2) <= input))) {
-                    hitroot = 1;
-
-                    goto copy; /* Skip normalization. */
-                }
-
-                /* Remove backreference and the previous path segment. */
-                dst -= 3;
-                while ((dst > input) && (*dst != '/')) {
-                    dst--;
-                }
-
-                /* But do not allow going above rootdir. */
-                if (dst <= input) {
-                    hitroot = 1;
-                    dst = input;
-
-                    /* Need to leave the root slash if this
-                     * is not a relative path and the end was reached
-                     * on a backreference.
-                     */
-                    if (!relative && (src == end)) {
-                        dst++;
-                    }
-                }
-
-                if (done) goto length; /* Skip the copy. */
-                src++;
-
-                *changed = 1;
+        /* Back-reference. */
+        if ((len == 2) && (input[start] == '.') && (input[start + 1] == '.')) {
+            if (nseg > nup) {
+                /* Remove the last segment and the separator before it. */
+                nseg--;
+                w--;
+                while ((w > base) && (input[w] != '/')) w--;
+                continue;
             }
-
-            /* Relative Self-reference? */
-            else if (dst == input) {
-                *changed = 1;
-
-                /* Ignore. */
-
-                if (done) goto length; /* Skip the copy. */
-                src++;
+            if (absolute) {
+                /* Never go above the root. */
+                continue;
             }
-
-            /* Self-reference? */
-            else if (*(dst - 1) == '/') {
-                *changed = 1;
-
-                /* Ignore. */
-
-                if (done) goto length; /* Skip the copy. */
-                dst--;
-                src++;
-            }
+            /* Relative path with nothing left to remove: keep "..". */
+            nup++;
         }
 
-        /* Found a regular path segment. */
-        else if (dst > input) {
-            hitroot = 0;
+        /* Copy the segment (memmove: source and target may overlap). */
+        if (nseg > 0) {
+            if (input[start - 1] != '/') converted = 1;
+            input[w++] = '/';
         }
-
-copy:
-        /*** Copy the byte if required. ***/
-
-        /* Skip to the last forward slash when multiple are used. */
-        if (*src == '/') {
-            unsigned char *oldsrc = src;
-
-            while (   (src < end)
-                    && ((*(src + 1) == '/') || (win && (*(src + 1) == '\\'))) )
-            {
-                src++;
-            }
-            if (oldsrc != src) *changed = 1;
-
-            /* Do not copy the forward slash to the root
-             * if it is not a relative path.  Instead
-             * move over the slash to the next segment.
-             */
-            if (relative && (dst == input)) {
-                src++;
-                goto length; /* Skip the copy */
-            }
-        }
-
-        *(dst++) = *(src++);
-
-length:
-        ldst = (dst - input);
+        if (w != start) memmove(input + w, input + start, len);
+        w += len;
+        nseg++;
     }
 
-    /* Make sure that there is not a trailing slash in the
-     * normalized form if there was not one in the original form.
-     */
-    if (!trailing && (dst > input) && *(dst - 1) == '/') {
-        ldst--;
-        dst--;
+    if (trailing && (nseg > 0)) {
+        if (input[input_len - 1] != '/') converted = 1;
+        input[w++] = '/';
     }
+
+    /* Nothing was removed exactly when the length is unchanged; then the
+     * only possible difference is a backslash written as "/".
+     */
+    *changed = ((w != input_len) || converted) ? 1 : 0;
 
     /* Always NUL terminate */
-    *dst = '\0';
+    input[w] = '\0';
 
-    return ldst;
+    return w;
 }
 
 char *modsec_build(apr_pool_t *mp) {
@@ -2420,8 +2399,13 @@ char *construct_single_var(modsec_rec *msr, char *name) {
             varname, param, msr, &my_error_msg);
     if (var == NULL) return NULL;
 
-    /* Generate variable. */
-    vx = generate_single_var(msr, var, NULL, NULL, msr->msc_rule_mptmp);
+    /* Generate variable. The rule pool is created only when
+     * the first rule runs, so it is NULL if no rule has run in
+     * this transaction (SecRuleEngine Off, no rule applies, or a
+     * context created by the error log hook).
+     */
+    vx = generate_single_var(msr, var, NULL, NULL,
+        (msr->msc_rule_mptmp != NULL) ? msr->msc_rule_mptmp : msr->mp);
     if (vx == NULL) return NULL;
 
     return (char *)vx->value;
@@ -2712,6 +2696,26 @@ int ip_tree_from_uri(TreeRoot **rtree, char *uri,
 }
 #endif
 
+/* At most this many bytes of a value that is not an address are echoed in
+ * the "bad specification" message: no textual address is longer (an IPv6
+ * address with a zone id included). */
+#define IPMATCH_ECHO_MAX 64
+
+/* The value is request data: escape it, so that it cannot end the message or
+ * the log line, and cut it at IPMATCH_ECHO_MAX bytes, so that a long value is
+ * not copied whole into the pool on every call. */
+static char *ipmatch_echo(apr_pool_t *mp, const char *value)
+{
+    unsigned long int len = 0;
+
+    while (len <= IPMATCH_ECHO_MAX && value[len] != '\0') len++;
+    if (len > IPMATCH_ECHO_MAX) {
+        return apr_pstrcat(mp, log_escape_ex(mp, value, IPMATCH_ECHO_MAX),
+            "...", NULL);
+    }
+    return log_escape_ex(mp, value, len);
+}
+
 int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     const char *value, modsec_rec *msr, char **error_msg)
 {
@@ -2722,6 +2726,8 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     struct in_addr in;
 #if APR_HAVE_IPV6
     struct in6_addr in6;
+    char unscoped[INET6_ADDRSTRLEN];
+    const char *zone = NULL;
 #endif
 
     if (rtree == NULL)
@@ -2729,10 +2735,37 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
         return 0;
     }
 
+#if APR_HAVE_IPV6
+    /* An IPv6 address may carry a zone id ("fe80::1%eth0", RFC 4007).
+     * inet_pton() does not accept it: compare the address without it. Only
+     * a short interface name or number counts as a zone id, after an address
+     * part with a ':' in it; any other value is left as it is (not an
+     * address). The value is echoed in the messages, so the zone id must not
+     * carry anything else. The longest zone id accepted is an interface
+     * name (IFNAMSIZ - 1 on Linux) or number. */
+#define IPMATCH_ZONE_MAX 15
+    zone = strchr(value, '%');
+    if (zone != NULL && (size_t)(zone - value) < sizeof(unscoped)
+        && memchr(value, ':', zone - value) != NULL) {
+        size_t i;
+
+        for (i = 1; i <= IPMATCH_ZONE_MAX
+            && ((zone[i] >= 'a' && zone[i] <= 'z')
+                || (zone[i] >= 'A' && zone[i] <= 'Z')
+                || (zone[i] >= '0' && zone[i] <= '9')
+                || zone[i] == '.' || zone[i] == '_' || zone[i] == '-'); i++);
+        if (i > 1 && zone[i] == '\0') {
+            memcpy(unscoped, value, zone - value);
+            unscoped[zone - value] = '\0';
+            value = unscoped;
+        }
+    }
+#endif
+
     if (strchr(value, ':') == NULL) {
         if (inet_pton(AF_INET, value, &(in.s_addr)) <= 0) {
             *error_msg = apr_psprintf(mp, "IPmatch: bad IPv4 " \
-                "specification \"%s\".", value);
+                "specification \"%s\".", ipmatch_echo(mp, value));
             return -1;
         }
 
@@ -2745,7 +2778,7 @@ int tree_contains_ip(apr_pool_t *mp, TreeRoot *rtree,
     else {
         if (inet_pton(AF_INET6, value, &(in6.s6_addr)) <= 0) {
             *error_msg = apr_psprintf(mp, "IPmatch: bad IPv6 " \
-                "specification \"%s\".", value);
+                "specification \"%s\".", ipmatch_echo(mp, value));
             return -1;
         }
 

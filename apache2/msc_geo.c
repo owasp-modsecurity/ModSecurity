@@ -155,16 +155,21 @@ GEOIP_DOMAIN_EDITION      = 11
 static int read_database_type(geo_db *geo, apr_off_t file_size)
 {
     int i;
-    for (i = 0; i < GEO_STRUCT_INFO_MAX_SIZE && i <= file_size - 3; i++) {
+    for (i = 0; i < GEO_STRUCT_INFO_MAX_SIZE && i <= file_size - 4; i++) {
         unsigned char marker[3];
         apr_size_t nbytes;
-        apr_off_t offset = file_size - 3 - i;
+        apr_off_t offset = file_size - 4 - i;
         if (apr_file_seek(geo->db, APR_SET, &offset) != APR_SUCCESS ||
             apr_file_read_full(geo->db, marker, sizeof(marker), &nbytes) != APR_SUCCESS) {
             return 0;
         }
         if (marker[0] == 255 && marker[1] == 255 && marker[2] == 255) {
-            return apr_file_read_full(geo->db, &geo->dbtype, 1, &nbytes) == APR_SUCCESS;
+            unsigned char dbtype;
+            if (apr_file_read_full(geo->db, &dbtype, sizeof(dbtype), &nbytes) != APR_SUCCESS) {
+                return 0;
+            }
+            geo->dbtype = dbtype;
+            return 1;
         }
     }
 
@@ -419,7 +424,7 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, char **erro
     assert(target != NULL);
     assert(error_msg != NULL);
     apr_sockaddr_t *addr;
-    long ipnum = 0;
+    unsigned long ipnum = 0;
     char *targetip = NULL;
     geo_db *geo = msr->txcfg->geo;
     char errstr[1024];
@@ -476,13 +481,17 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, char **erro
     for (level = 31; level >= 0; level--) {
         /* Read the record */
         seekto = 2 * reclen * rec_val;
-        apr_file_seek(geo->db, APR_SET, &seekto);
-        /* TODO: check rc */
-        rc = apr_file_read_full(geo->db, &buf, (2 * reclen), &nbytes);
+        if (apr_file_seek(geo->db, APR_SET, &seekto) != APR_SUCCESS ||
+            apr_file_read_full(geo->db, &buf, 2 * reclen, &nbytes) != APR_SUCCESS) {
+            *error_msg = apr_pstrdup(msr->mp, "Could not read the GeoIP database index.");
+            msr_log(msr, 4, "%s", *error_msg);
+            msr_global_mutex_unlock(msr, msr->modsecurity->geo_lock, "Geo Lookup");
+            return 0;
+        }
 
         /* NOTE: This is hard-coded for size 3 records */
         /* Left */
-        if ((ipnum & (1 << level)) == 0) {
+        if ((ipnum & (1UL << level)) == 0) {
             rec_val =   (buf[3*0 + 0] << (0*8)) +
                         (buf[3*0 + 1] << (1*8)) +
                         (buf[3*0 + 2] << (2*8));
@@ -500,7 +509,7 @@ int geo_lookup(modsec_rec *msr, geo_rec *georec, const char *target, char **erro
         }
     }
 
-    if (rec_val == geo->ctry_offset) {
+    if (rec_val <= geo->ctry_offset) {
         *error_msg = apr_psprintf(msr->mp, "No geo data for \"%s\").", log_escape(msr->mp, target));
         msr_log(msr, 4, "%s", *error_msg);
         msr_global_mutex_unlock(msr, msr->modsecurity->geo_lock, "Geo Lookup");

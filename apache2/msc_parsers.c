@@ -92,6 +92,16 @@ int parse_cookies_v0(modsec_rec *msr, char *_cookie_header,
     return cookie_count;
 }
 
+/* The cookie keywords that RFC 2965 allows after a cookie in a
+ * version 1 Cookie header, each at most once (parse_cookies_v1()
+ * keeps one bit per keyword in an unsigned int).
+ */
+static const char *const cookie_v1_keywords[] = {
+    "Path", "Domain", "Port"
+};
+#define COOKIE_V1_NUM_KEYWORDS \
+    ((int)(sizeof(cookie_v1_keywords) / sizeof(cookie_v1_keywords[0])))
+
 /**
  *
  */
@@ -102,6 +112,8 @@ int parse_cookies_v1(modsec_rec *msr, char *_cookie_header,
     assert(cookies != NULL);
     char *attr_name = NULL, *attr_value = NULL, *p = NULL;
     char *prev_attr_name = NULL;
+    unsigned int prev_attr_renamed = 0; /* bit k: cookie_v1_keywords[k] renamed after prev_attr_name */
+    int prev_attr_logged = 0;
     char *cookie_header = NULL;
     int cookie_count = 0;
 
@@ -195,12 +207,39 @@ add_cookie:
         if ((attr_name != NULL)&&(strlen(attr_name) != 0)) {
 
             /* handle special attribute names */
-            if (attr_name[0] == '$') {
-                if (prev_attr_name != NULL) {
-                    /* cookie keyword, we change the name we use
-                     * so they can have a unique name in the cookie table
-                     */
-                    attr_name = apr_psprintf(msr->mp, "$%s_%s", prev_attr_name, attr_name + 1);
+            if ((attr_name[0] == '$')&&(prev_attr_name != NULL)) {
+                /* Only the first $Path, the first $Domain and the first
+                 * $Port after a cookie (compared case-insensitively) are
+                 * renamed after it. A repeated keyword and any other "$"
+                 * entry keep their own name. This copies the cookie name
+                 * at most COOKIE_V1_NUM_KEYWORDS times, not once per "$"
+                 * entry, and repeats of one keyword cannot stop another
+                 * keyword from being renamed.
+                 */
+                int k;
+
+                for (k = 0; k < COOKIE_V1_NUM_KEYWORDS; k++) {
+                    if (strcasecmp(attr_name + 1, cookie_v1_keywords[k]) == 0) break;
+                }
+
+                if (k < COOKIE_V1_NUM_KEYWORDS) {
+                    if (!(prev_attr_renamed & (1u << k))) {
+                        /* cookie keyword, we change the name we use
+                         * so that it is named after the cookie it belongs to
+                         */
+                        attr_name = apr_psprintf(msr->mp, "$%s_%s", prev_attr_name, attr_name + 1);
+                        prev_attr_renamed |= (1u << k);
+                    } else if (!prev_attr_logged) {
+                        /* once per cookie, so that the log stays linear too */
+                        prev_attr_logged = 1;
+                        if (msr->txcfg->debuglog_level >= 4) {
+                            msr_log(msr, 4, "Cookie parser: repeated \"%s\" after cookie \"%s\" "
+                                    "keeps its own name (only the first $Path, $Domain and "
+                                    "$Port after a cookie are renamed); further repeats after "
+                                    "this cookie are not logged", log_escape(msr->mp, attr_name),
+                                    log_escape(msr->mp, prev_attr_name));
+                        }
+                    }
                 }
             }
 
@@ -223,7 +262,11 @@ add_cookie:
             cookie_count++;
 
             /* only keep the cookie names for later */
-            if (attr_name[0] != '$') prev_attr_name = attr_name;
+            if (attr_name[0] != '$') {
+                prev_attr_name = attr_name;
+                prev_attr_renamed = 0;
+                prev_attr_logged = 0;
+            }
         }
 
         /* at this point the *p is either 0 (in which case we exit), or

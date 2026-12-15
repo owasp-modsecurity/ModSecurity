@@ -101,6 +101,8 @@ char DSOLOCAL *strtolower_inplace(unsigned char *str);
 
 char DSOLOCAL *log_escape_re(apr_pool_t *p, const char *text);
 
+char DSOLOCAL *log_escape_re_literal(apr_pool_t *p, const char *text, unsigned long int text_length);
+
 char DSOLOCAL *log_escape(apr_pool_t *p, const char *text);
 
 char DSOLOCAL *log_escape_nq(apr_pool_t *p, const char *text);
