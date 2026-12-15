@@ -22,6 +22,7 @@
 #endif
 
 #include <ctime>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <list>
@@ -274,7 +275,9 @@ void perform_unit_test(const ModSecurityTest<RegressionTest> &test,
             modsec_transaction.setRequestHostName(t->hostname);
         }
 
-        clearAuditLog(modsec_transaction.m_rules->m_auditLog->m_path1);
+        if (!t->audit_log.empty()) {
+            clearAuditLog(modsec_transaction.m_rules->m_auditLog->m_path1);
+        }
 
         modsec_transaction.processConnection(t->clientIp.c_str(),
             t->clientPort, t->serverIp.c_str(), t->serverPort);
@@ -438,6 +441,26 @@ int main(int argc, char **argv)
 #endif
 #ifdef WITH_CURL
     resources.push_back("curl");
+
+    // Keep requests from loopback fixtures local when a proxy is configured.
+    const char *proxyBypass = std::getenv("no_proxy");
+    if (!proxyBypass || !*proxyBypass) {
+        proxyBypass = std::getenv("NO_PROXY");
+    }
+    std::string loopbackBypass = proxyBypass ? proxyBypass : "";
+    if (loopbackBypass != "*") {
+        if (!loopbackBypass.empty()) {
+            loopbackBypass += ',';
+        }
+        loopbackBypass += "127.0.0.1";
+    }
+#ifndef WIN32
+    setenv("no_proxy", loopbackBypass.c_str(), 1);
+#else
+    _putenv_s("no_proxy", loopbackBypass.c_str());
+#endif
+#else
+    resources.push_back("no-curl");
 #endif
 #ifdef WITH_SSDEEP
     resources.push_back("ssdeep");

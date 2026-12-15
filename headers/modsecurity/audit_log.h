@@ -166,6 +166,7 @@ class AuditLog {
 
     bool setParts(std::string_view new_parts);
     bool setType(AuditLogType audit_type);
+    const char *configurationError(const AuditLog *from = nullptr) const;
 
     bool init(std::string *error);
     virtual bool close();

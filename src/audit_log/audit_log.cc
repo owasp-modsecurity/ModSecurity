@@ -15,6 +15,7 @@
  */
 
 #include "modsecurity/audit_log.h"
+#include "src/config.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -204,8 +205,28 @@ bool AuditLog::setType(AuditLogType audit_type) {
 }
 
 
+const char *AuditLog::configurationError([[maybe_unused]] const AuditLog *from) const {
+#if !defined(MSC_WITH_CURL) || !defined(WITH_YAJL)
+    if (const auto type = from && from->m_type != NotSetAuditLogType ? from->m_type : m_type;
+        type == HttpsAuditLogType) {
+#ifndef MSC_WITH_CURL
+        return "SecAuditLogType HTTPS requires libcurl support.";
+#else
+        return "SecAuditLogType HTTPS requires YAJL support for JSON audit records.";
+#endif
+    }
+#endif
+    return nullptr;
+}
+
+
 bool AuditLog::init(std::string *error) {
     audit_log::writer::Writer *tmp_writer;
+
+    if (const char *message = configurationError()) {
+        error->assign(message);
+        return false;
+    }
 
     if ((m_status == OffAuditLogStatus || m_status == NotSetLogStatus)
         && !m_ctlAuditEngineActive) {
@@ -333,6 +354,11 @@ bool AuditLog::close() {
 // TODO(v4): make 'from' const
 // cppcheck-suppress constParameterPointer  -  keep the old signatures for ABI compatibility
 bool AuditLog::merge(AuditLog *from, std::string *error) {
+    if (const char *message = configurationError(from)) {
+        error->assign(message);
+        return false;
+    }
+
     AL_MERGE_STRING_CONF(from->m_path1, m_path1);
     AL_MERGE_STRING_CONF(from->m_path2, m_path2);
     AL_MERGE_STRING_CONF(from->m_storage_dir, m_storage_dir);

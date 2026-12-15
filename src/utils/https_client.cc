@@ -17,6 +17,8 @@
 #include "src/config.h"
 
 #ifdef MSC_WITH_CURL
+#include <algorithm>
+#include <array>
 #include <curl/curl.h>
 #endif
 
@@ -39,6 +41,15 @@
 namespace modsecurity {
 namespace Utils {
 
+#ifdef MSC_WITH_CURL
+namespace {
+
+constexpr curl_write_callback discardAuditResponse = [](char *, size_t size, size_t nmemb, auto) {
+    return size * nmemb;
+};
+
+}  // namespace
+#endif
 
 size_t HttpsClient::handle(char * data, size_t size, size_t nmemb, void * p) {
     return static_cast<HttpsClient*>(p)->handle_impl(data, size, nmemb);
@@ -115,7 +126,31 @@ bool HttpsClient::download(const std::string &uri) {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1);
 
     if (m_requestBody.empty() == false) {
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str());
+        const char *setupError = nullptr;
+        // With NOSIGNAL, libcurl cannot enforce a deadline during synchronous DNS.
+        if (const auto features = curl_version_info(CURLVERSION_NOW)->features;
+            (features & CURL_VERSION_ASYNCHDNS) == 0) {
+            setupError = "HTTPS audit delivery requires libcurl with asynchronous DNS support.";
+        } else {
+            const std::array options{
+                curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L),
+                curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L),
+                curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L),
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str()),
+                curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardAuditResponse),
+            };
+            const auto failedOption = std::find_if(options.begin(), options.end(),
+                [](CURLcode result) { return result != CURLE_OK; });
+            if (failedOption != options.end()) {
+                setupError = curl_easy_strerror(*failedOption);
+            }
+        }
+        if (setupError) {
+            error = setupError;
+            curl_slist_free_all(headers_chunk);
+            curl_easy_cleanup(curl);
+            return false;
+        }
         headers_chunk = curl_slist_append(headers_chunk, "Expect:"); // Disable Expect: 100-continue
     }
 
@@ -128,6 +163,18 @@ bool HttpsClient::download(const std::string &uri) {
 
     if (res != CURLE_OK) {
         error = curl_easy_strerror(res);
+    }
+
+    if (!m_requestBody.empty() && (res == CURLE_OK || res == CURLE_HTTP_RETURNED_ERROR)) {
+        long responseCode = 0;
+        const auto info = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+        if (info != CURLE_OK) {
+            res = info;
+            error = curl_easy_strerror(info);
+        } else if (responseCode < 200 || responseCode >= 300) {
+            res = CURLE_HTTP_RETURNED_ERROR;
+            error = "Unexpected audit log response status " + std::to_string(responseCode);
+        }
     }
 
     curl_easy_cleanup(curl);
