@@ -3311,20 +3311,18 @@ static int msre_op_validateSchema_execute(modsec_rec *msr, msre_rule *rule, msre
     xmlSchemaSetValidErrors(validCtx, (xmlSchemaValidityErrorFunc)msr_log_error, (xmlSchemaValidityWarningFunc)msr_log_warn, msr);
 
     rc = xmlSchemaValidateDoc(validCtx, msr->xml->doc);
+    xmlSchemaFreeValidCtxt(validCtx);
+    xmlSchemaFree(schema);
+    xmlSchemaFreeParserCtxt(parserCtx);
+
     if (rc != 0) {
         *error_msg = "XML: Schema validation failed.";
-        xmlSchemaFree(schema);
-        xmlSchemaFreeParserCtxt(parserCtx);
         return 1; /* No match. */
     }
 
     if (msr->txcfg->debuglog_level >= 4) {
         msr_log(msr, 4, "XML: Successfully validated payload against Schema: %s", rule->op_param);
     }
-
-    xmlSchemaFree(schema);
-    xmlSchemaFreeValidCtxt(validCtx);
-    xmlSchemaFreeParserCtxt(parserCtx);
 
     return 0;
 }
