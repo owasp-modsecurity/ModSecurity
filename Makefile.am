@@ -8,9 +8,15 @@ export MAYBE_EXAMPLES = examples
 endif
 
 
+if HONGGFUZZ
+MAYBE_HONGGFUZZ = test/honggfuzz
+endif
+
+
 SUBDIRS = \
 	others \
 	src \
+	$(MAYBE_HONGGFUZZ) \
 	doc \
 	tools \
 	$(MAYBE_EXAMPLES) \

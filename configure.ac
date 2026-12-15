@@ -309,6 +309,37 @@ if test $buildParser = true; then
 fi
 
 
+MSC_ARG_ENABLE_BOOL([honggfuzz], [Build the Honggfuzz transformation target], [false], [honggfuzz])
+AC_ARG_VAR([HONGGFUZZ_CXX], [Honggfuzz C++ compiler wrapper (hfuzz-clang++)])
+
+if test "$honggfuzz" = "true"; then
+    AC_PATH_PROG([HONGGFUZZ_CXX], [hfuzz-clang++])
+    AS_IF([test -z "$HONGGFUZZ_CXX"], [
+        AC_MSG_ERROR([--enable-honggfuzz requires hfuzz-clang++ on PATH or in HONGGFUZZ_CXX])
+    ])
+
+    AC_LANG_PUSH([C++])
+    msc_save_CXX=$CXX
+    CXX="$HONGGFUZZ_CXX -std=c++17"
+    AC_MSG_CHECKING([whether $HONGGFUZZ_CXX can link a Honggfuzz target])
+    AC_LINK_IFELSE([AC_LANG_SOURCE([[
+#include <cstddef>
+#include <cstdint>
+
+extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *, std::size_t) {
+    return 0;
+}
+    ]])], [AC_MSG_RESULT([yes])], [
+        AC_MSG_RESULT([no])
+        AC_MSG_ERROR([could not link a Honggfuzz target with $HONGGFUZZ_CXX])
+    ])
+    CXX=$msc_save_CXX
+    AC_LANG_POP([C++])
+fi
+
+AM_CONDITIONAL([HONGGFUZZ], [test "$honggfuzz" = "true"])
+
+
 # Decide if we want to build the tests or not.
 buildTestUtilities=false
 if test "x$YAJL_FOUND" = "x1"; then
@@ -369,6 +400,7 @@ AC_CONFIG_FILES([\
     src/Makefile \
     others/Makefile \
     tools/Makefile \
+    test/honggfuzz/Makefile \
     tools/rules-check/Makefile
     ])
 
