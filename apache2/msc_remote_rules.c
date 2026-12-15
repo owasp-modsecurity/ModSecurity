@@ -243,8 +243,8 @@ const char *msc_remote_invoke_cmd(const command_rec *cmd, cmd_parms *parms,
 }
 
 #ifdef WITH_CURL
-/* Keep the callback signature compatible with curl_write_callback. */
-static size_t write_download_body(char *contents, size_t size, size_t count, void *data)
+/* libcurl supplies a byte array and requires a char * callback parameter. */
+static size_t write_download_body(char contents[], size_t size, size_t count, void *data)
 {
     size_t written = msc_curl_buffer_append(data, contents, size, count);
 #ifdef CURL_WRITEFUNC_ERROR

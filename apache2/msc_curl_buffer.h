@@ -2,6 +2,8 @@
 #define MSC_CURL_BUFFER_H
 
 #include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
 
 struct msc_curl_memory_buffer_t {
     char *memory;
@@ -9,9 +11,6 @@ struct msc_curl_memory_buffer_t {
 };
 
 #ifdef WITH_CURL
-#include <stdlib.h>
-#include <string.h>
-
 #define MSC_REMOTE_DOWNLOAD_MAX_SIZE (10U * 1024U * 1024U)
 
 static inline size_t msc_curl_buffer_append(struct msc_curl_memory_buffer_t *buffer,
