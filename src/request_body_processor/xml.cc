@@ -177,6 +177,15 @@ XML::~XML() {
 
 void XML::freeArgsParserCtx() {
     if (m_data.parsing_ctx_arg != nullptr) {
+        /* Even in SAX mode libxml2 creates myDoc to keep the internal
+         * general entity declarations of the DTD in, and xmlFreeParserCtxt()
+         * does not free it. libxml2 before 2.13 never frees it itself in a
+         * push parse; later versions do, but not after a well-formedness
+         * error or xmlStopParser(). */
+        if (m_data.parsing_ctx_arg->myDoc != nullptr) {
+            xmlFreeDoc(m_data.parsing_ctx_arg->myDoc);
+            m_data.parsing_ctx_arg->myDoc = nullptr;
+        }
         xmlFreeParserCtxt(m_data.parsing_ctx_arg);
         m_data.parsing_ctx_arg = nullptr;
     }

@@ -19,6 +19,7 @@
 #include <arpa/inet.h>
 #else
 #include <WinSock2.h>
+#include <WS2tcpip.h>
 #endif
 #include <string>
 
@@ -244,7 +245,15 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 #ifdef WITH_GEOIP
     if (m_version == VERSION_GEOIP) {
         if (m_gi->databaseType == GEOIP_COUNTRY_EDITION) {
-            const char *countryCode = GeoIP_country_code_by_addr(m_gi, target.c_str());
+            struct in_addr address;
+            if (target.find('\0') != std::string::npos ||
+                inet_pton(AF_INET, target.c_str(), &address) != 1) {
+                if (debug) {
+                    debug(4, "GeoIP: Expected a numeric IPv4 address.");
+                }
+                return false;
+            }
+            const char *countryCode = GeoIP_country_code_by_ipnum(m_gi, ntohl(address.s_addr));
             if (!countryCode) {
                 return false;
             }
@@ -278,9 +287,14 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
                     std::string(gir->continent_code), 0);
             }
             if (gir->country_code && gir->region) {
-                trans->m_variableGeo.set("REGION",
-                    std::string(GeoIP_region_name_by_code(gir->country_code,
-                        gir->region)), 0);
+                const char *region = GeoIP_region_name_by_code(
+                    gir->country_code, gir->region);
+                if (region) {
+                    trans->m_variableGeo.set("REGION", std::string(region), 0);
+                } else {
+                    trans->m_variableGeo.set("REGION",
+                        std::string(gir->region), 0);
+                }
             }
             if (gir->city) {
                 trans->m_variableGeo.set("CITY", std::string(gir->city), 0);
