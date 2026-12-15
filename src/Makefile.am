@@ -19,13 +19,11 @@ EXTRA_DIST = \
 	parser/Makefile.am \
 	parser/Makefile.in \
 	parser/location.hh \
-	parser/position.hh \
 	parser/seclang-parser.cc \
 	parser/seclang-parser.hh \
 	parser/seclang-parser.yy \
 	parser/seclang-scanner.cc \
-	parser/seclang-scanner.ll \
-	parser/stack.hh
+	parser/seclang-scanner.ll
 
 
 MAINTAINERCLEANFILES = \

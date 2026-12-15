@@ -147,6 +147,23 @@ void AnchoredSetVariable::resolve(const std::string &key,
 }
 
 
+void AnchoredSetVariable::resolve(const std::string &key,
+    std::vector<const VariableValue *> *l,
+    const variables::KeyExclusions &ke) const {
+    const auto [first, last] = equal_range(key);
+    std::vector<std::unique_ptr<VariableValue>> values;
+    for (auto it = first; it != last; ++it) {
+        if (!ke.toOmit(it->first)) {
+            values.push_back(std::make_unique<VariableValue>(it->second));
+        }
+    }
+    l->reserve(l->size() + values.size());
+    for (auto &value : values) {
+        l->push_back(value.release());
+    }
+}
+
+
 std::unique_ptr<std::string> AnchoredSetVariable::resolveFirst(
     const std::string &key) {
 
