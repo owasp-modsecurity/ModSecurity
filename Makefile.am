@@ -95,6 +95,24 @@ LOG_COMPILER = "$(abs_top_srcdir)/test/test-suite.sh"
 TESTS=
 include test/test-suite.in
 
+if TEST_UTILITIES
+.PHONY: prepare-test-runtime
+check-TESTS: prepare-test-runtime
+
+prepare-test-runtime:
+	$(AM_V_GEN)if test "$(abs_top_builddir)" != "$(abs_top_srcdir)" && \
+	    test ! -e test/runtime/test-cases; then \
+		$(MKDIR_P) test/runtime && \
+		$(LN_S) "$(abs_top_srcdir)/test/test-cases" test/runtime/test-cases; \
+	fi
+
+distclean-local:
+	@if test "$(abs_top_builddir)" != "$(abs_top_srcdir)" && \
+	    test -L test/runtime/test-cases; then \
+		rm -f test/runtime/test-cases; \
+	fi
+endif
+
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = modsecurity.pc
 EXTRA_DIST = modsecurity.pc.in \
