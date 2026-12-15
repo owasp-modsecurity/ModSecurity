@@ -4259,7 +4259,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 }
 
 /**
- * Perform geograpical lookups on an IP/Host.
+ * Perform geographical lookups on an IPv4 address.
  */
 static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     char **error_msg)
@@ -4291,7 +4291,7 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     /* Work on a terminated copy (see msre_op_value_copy()). */
     geo_host = msre_op_value_copy(msr, var);
 
-    rc = geo_lookup(msr, &rec, geo_host, error_msg);
+    rc = geo_lookup(msr, &rec, geo_host, var->value_len, error_msg);
     if (rc <= 0) {
         if (! *error_msg) {
             *error_msg = apr_psprintf(msr->mp, "Geo lookup for \"%s\" failed at %s.", log_escape_nq(msr->mp, geo_host), var->name);

@@ -781,6 +781,7 @@ int inet_pton(int family, const char *src, void *dst)   {
 
     memset(&addr, 0, sizeof(struct addrinfo));
     addr.ai_family = family;
+    addr.ai_flags = AI_NUMERICHOST;
 
     if (getaddrinfo(src, NULL, &addr, &addr_info) != 0)
         return -1;
