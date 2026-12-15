@@ -82,7 +82,8 @@ bool GeoLookup::setDataBase(const std::string& filePath,
     GeoIP *replacementGeoIP = GeoIP_open(filePath.c_str(), GEOIP_MEMORY_CACHE);
     if (replacementGeoIP) {
         const auto edition = GeoIP_database_edition(replacementGeoIP);
-        if (edition != GEOIP_CITY_EDITION_REV0 && edition != GEOIP_CITY_EDITION_REV1) {
+        if (edition != GEOIP_COUNTRY_EDITION &&
+            edition != GEOIP_CITY_EDITION_REV0 && edition != GEOIP_CITY_EDITION_REV1) {
             GeoIP_delete(replacementGeoIP);
             err->assign("Unsupported legacy GeoIP database edition: " + filePath + ".");
             return false;
@@ -237,7 +238,11 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 #ifdef WITH_GEOIP
     if (m_version == VERSION_GEOIP) {
         GeoIPRecord *gir;
-        gir = GeoIP_record_by_name(m_gi, target.c_str());
+        {
+            // libGeoIP updates the handle's netmask even during lookups.
+            std::lock_guard legacyLock(m_legacyLookupMutex);
+            gir = GeoIP_record_by_name(m_gi, target.c_str());
+        }
         if (gir == NULL) {
             return false;
         }
@@ -260,9 +265,14 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
                     std::string(gir->continent_code), 0);
             }
             if (gir->country_code && gir->region) {
-                trans->m_variableGeo.set("REGION",
-                    std::string(GeoIP_region_name_by_code(gir->country_code,
-                        gir->region)), 0);
+                const char *region = GeoIP_region_name_by_code(
+                    gir->country_code, gir->region);
+                if (region) {
+                    trans->m_variableGeo.set("REGION", std::string(region), 0);
+                } else {
+                    trans->m_variableGeo.set("REGION",
+                        std::string(gir->region), 0);
+                }
             }
             if (gir->city) {
                 trans->m_variableGeo.set("CITY", std::string(gir->city), 0);

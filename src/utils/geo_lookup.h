@@ -17,6 +17,7 @@
 #include <fstream>
 #include <string>
 #include <functional>
+#include <mutex>
 #include <shared_mutex>
 
 #if WITH_MAXMIND
@@ -73,6 +74,7 @@ class GeoLookup {
 #endif
 #if WITH_GEOIP
     GeoIP *m_gi;
+    mutable std::mutex m_legacyLookupMutex;
 #endif
 
 };
