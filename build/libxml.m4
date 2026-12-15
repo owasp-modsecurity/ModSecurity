@@ -8,5 +8,6 @@ dnl  LIBXML2_DISPLAY
 dnl  LIBXML2_FOUND
 
 AC_DEFUN([CHECK_LIBXML2], [
-MSC_CHECK_LIB([LIBXML2], [libxml-2.0], [libxml/parser.h], [xml2], [-DWITH_LIBXML2], [2.6.29], [libxml])
+MSC_CHECK_LIB([LIBXML2], [libxml-2.0], [libxml/parser.h], [xml2],
+    [-DWITH_LIBXML2], [2.6.29], [libxml], [libxml2], [strict])
 ]) # AC_DEFUN [CHECK_LIBXML2]

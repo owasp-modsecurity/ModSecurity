@@ -1,7 +1,7 @@
 dnl MSC_CHECK_LIB: Generic library detection macro
 dnl
 dnl MSC_CHECK_LIB(NAME, PKG_NAMES, HEADER, LIB_NAMES, EXTRA_CFLAGS,
-dnl               [MIN_VERSION], [WITH_NAME])
+dnl               [MIN_VERSION], [WITH_NAME], [INCLUDE_SUBDIR], [STRICT_PREFIX])
 dnl
 dnl Detects a library via pkg-config first, then falls back to manual
 dnl file-system scanning. Preserves the --with-LIB=PATH|yes|no interface.
@@ -17,6 +17,8 @@ dnl LIB_NAMES    - Space-separated library names for -l flags
 dnl EXTRA_CFLAGS - Additional CFLAGS when found (e.g., -DWITH_YAJL)
 dnl MIN_VERSION  - Optional minimum version for pkg-config check
 dnl WITH_NAME    - Optional --with-X name if different from lowercased NAME
+dnl INCLUDE_SUBDIR - Optional subdirectory under include for manual detection
+dnl STRICT_PREFIX - Set to strict to require local pkg-config files for --with-X=PATH
 
 AC_DEFUN([MSC_CHECK_LIB], [
 m4_pushdef([_MSC_NAME], [$1])dnl
@@ -56,21 +58,21 @@ elif test "x${_msc_with_val}" = "xyes"; then
     # Try pkg-config
     _MSC_TRY_PKG_CONFIG([$1], [_MSC_PKG_NAMES], [_MSC_MIN_VERSION])
     if test -z "${$1_VERSION}"; then
-        _MSC_TRY_MANUAL([$1], [_MSC_HEADER], [_MSC_LIB_NAMES])
+        _MSC_TRY_MANUAL([$1], [_MSC_HEADER], [_MSC_LIB_NAMES], [$8])
     fi
 elif test "x${_msc_with_val}" = "x"; then
     # Auto-detect
     AC_MSG_NOTICE([Auto-detecting $1...])
     _MSC_TRY_PKG_CONFIG([$1], [_MSC_PKG_NAMES], [_MSC_MIN_VERSION])
     if test -z "${$1_VERSION}"; then
-        _MSC_TRY_MANUAL([$1], [_MSC_HEADER], [_MSC_LIB_NAMES])
+        _MSC_TRY_MANUAL([$1], [_MSC_HEADER], [_MSC_LIB_NAMES], [$8])
     fi
 else
     # Specific path provided
     _msc_[]m4_tolower($1)[]_mandatory=yes
-    _MSC_TRY_PKG_CONFIG_AT([$1], [_MSC_PKG_NAMES], [_MSC_MIN_VERSION], [${_msc_with_val}])
+    _MSC_TRY_PKG_CONFIG_AT([$1], [_MSC_PKG_NAMES], [_MSC_MIN_VERSION], [${_msc_with_val}], [$9])
     if test -z "${$1_VERSION}"; then
-        _MSC_CHECK_AT([$1], [_MSC_HEADER], [_MSC_LIB_NAMES], [${_msc_with_val}])
+        _MSC_CHECK_AT([$1], [_MSC_HEADER], [_MSC_LIB_NAMES], [${_msc_with_val}], [$8])
     fi
 fi
 
@@ -129,10 +131,10 @@ if test -n "${PKG_CONFIG}"; then
         fi
     done
     if test -n "${_msc_pkg_name}"; then
-        $1_VERSION="`${PKG_CONFIG} ${_msc_pkg_name} --modversion`"
-        $1_CFLAGS="`${PKG_CONFIG} ${_msc_pkg_name} --cflags`"
-        $1_LDADD="`${PKG_CONFIG} ${_msc_pkg_name} --libs-only-l`"
-        $1_LDFLAGS="`${PKG_CONFIG} ${_msc_pkg_name} --libs-only-L --libs-only-other`"
+        $1_VERSION="$(${PKG_CONFIG} "${_msc_pkg_name}" --modversion)"
+        $1_CFLAGS="$(${PKG_CONFIG} "${_msc_pkg_name}" --cflags)"
+        $1_LDADD="$(${PKG_CONFIG} "${_msc_pkg_name}" --libs-only-l)"
+        $1_LDFLAGS="$(${PKG_CONFIG} "${_msc_pkg_name}" --libs-only-L --libs-only-other)"
         $1_DISPLAY="${$1_LDADD}, ${$1_CFLAGS}"
         AC_MSG_NOTICE([$1 found via pkg-config: ${_msc_pkg_name} v${$1_VERSION}])
     fi
@@ -140,25 +142,49 @@ fi
 ]) # _MSC_TRY_PKG_CONFIG
 
 
-dnl _MSC_TRY_PKG_CONFIG_AT(NAME, PKG_NAMES, MIN_VERSION, PATH)
-dnl Try pkg-config with PKG_CONFIG_PATH set to a specific location
+dnl _MSC_TRY_PKG_CONFIG_AT(NAME, PKG_NAMES, MIN_VERSION, PATH, STRICT_PREFIX)
+dnl Try pkg-config using files under the requested path
 AC_DEFUN([_MSC_TRY_PKG_CONFIG_AT], [
 if test -n "${PKG_CONFIG}"; then
     _msc_save_pkg_config_path="${PKG_CONFIG_PATH}"
-    PKG_CONFIG_PATH="$4/lib/pkgconfig:$4/lib64/pkgconfig:$4/share/pkgconfig:${PKG_CONFIG_PATH}"
+    _msc_local_pkg_config_path="$4/lib/pkgconfig:$4/lib64/pkgconfig:$4/share/pkgconfig"
+m4_if([$5], [strict], [
+    _msc_local_pkg_config_path="${_msc_local_pkg_config_path}:$4/lib/x86_64-linux-gnu/pkgconfig:$4/lib/i386-linux-gnu/pkgconfig"
+])dnl
+    PKG_CONFIG_PATH="${_msc_local_pkg_config_path}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
     export PKG_CONFIG_PATH
+m4_if([$5], [strict], [
+    for _msc_pc_name in $2; do
+        _msc_pc_origin="$(${PKG_CONFIG} --variable=pcfiledir "${_msc_pc_name}")"
+        # pkgconf escapes spaces in variable output.
+        if test ! -d "${_msc_pc_origin}"; then
+            _msc_pc_origin="$(printf '%s\n' "${_msc_pc_origin}" | sed 's/\\ / /g')"
+        fi
+        for _msc_pc_dir in "$4/lib/pkgconfig" "$4/lib64/pkgconfig" \
+                "$4/share/pkgconfig" "$4/lib/x86_64-linux-gnu/pkgconfig" \
+                "$4/lib/i386-linux-gnu/pkgconfig"; do
+            if test "${_msc_pc_origin}" -ef "${_msc_pc_dir}"; then
+                _MSC_TRY_PKG_CONFIG([$1], ["${_msc_pc_name}"], [$3])
+                if test -n "${$1_VERSION}"; then
+                    break 2
+                fi
+            fi
+        done
+    done
+], [
     _MSC_TRY_PKG_CONFIG([$1], [$2], [$3])
+])dnl
     PKG_CONFIG_PATH="${_msc_save_pkg_config_path}"
     export PKG_CONFIG_PATH
 fi
 ]) # _MSC_TRY_PKG_CONFIG_AT
 
 
-dnl _MSC_TRY_MANUAL(NAME, HEADER, LIB_NAMES)
+dnl _MSC_TRY_MANUAL(NAME, HEADER, LIB_NAMES, INCLUDE_SUBDIR)
 dnl Try to find the library by scanning common paths
 AC_DEFUN([_MSC_TRY_MANUAL], [
 for _msc_search_path in /usr/local /usr /opt /opt/local /usr/lib /usr/local/lib /usr/lib64; do
-    _MSC_CHECK_AT([$1], [$2], [$3], [${_msc_search_path}])
+    _MSC_CHECK_AT([$1], [$2], [$3], [${_msc_search_path}], [$4])
     if test -n "${$1_VERSION}"; then
         break
     fi
@@ -170,7 +196,7 @@ done
 ]) # _MSC_TRY_MANUAL
 
 
-dnl _MSC_CHECK_AT(NAME, HEADER, LIB_NAMES, PATH)
+dnl _MSC_CHECK_AT(NAME, HEADER, LIB_NAMES, PATH, INCLUDE_SUBDIR)
 dnl Check for a library at a specific path
 AC_DEFUN([_MSC_CHECK_AT], [
 _msc_check_lib_path=""
@@ -188,7 +214,7 @@ for _msc_ext in so la sl dll dylib; do
             "$4/lib/x86_64-linux-gnu/lib${_msc_ln}.${_msc_ext}" \
             "$4/lib/i386-linux-gnu/lib${_msc_ln}.${_msc_ext}"; do
             if test -e "${_msc_try_path}"; then
-                _msc_check_lib_path="`dirname ${_msc_try_path}`"
+                _msc_check_lib_path="$(dirname "${_msc_try_path}")"
                 _msc_check_lib_name="${_msc_ln}"
                 _msc_check_lib_file="${_msc_try_path}"
                 break 3
@@ -198,22 +224,14 @@ for _msc_ext in so la sl dll dylib; do
 done
 
 # Search for header file
-_msc_header_base="`basename $2`"
-_msc_header_dir="`dirname $2`"
-if test "${_msc_header_dir}" = "."; then
-    # Simple header name (e.g., "lmdb.h")
-    if test -e "$4/include/$2"; then
-        _msc_check_inc_path="$4/include"
-    elif test -e "$4/$2"; then
-        _msc_check_inc_path="$4"
-    fi
-else
-    # Header with subdirectory (e.g., "yajl/yajl_parse.h")
-    if test -e "$4/include/$2"; then
-        _msc_check_inc_path="$4/include"
-    elif test -e "$4/$2"; then
-        _msc_check_inc_path="$4"
-    fi
+if test -e "$4/include/$2"; then
+    _msc_check_inc_path="$4/include"
+elif test -e "$4/$2"; then
+    _msc_check_inc_path="$4"
+m4_ifval([$5], [
+elif test -e "$4/include/$5/$2"; then
+    _msc_check_inc_path="$4/include/$5"
+])dnl
 fi
 
 if test -n "${_msc_check_lib_path}" && test -n "${_msc_check_inc_path}"; then
