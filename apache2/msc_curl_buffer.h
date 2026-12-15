@@ -10,7 +10,7 @@ struct msc_curl_memory_buffer_t {
     size_t size;
 };
 
-#ifdef WITH_CURL
+#if defined(WITH_CURL) && !defined(__cplusplus)
 #define MSC_REMOTE_DOWNLOAD_MAX_SIZE (10U * 1024U * 1024U)
 
 static inline size_t msc_curl_buffer_append(struct msc_curl_memory_buffer_t *buffer,
