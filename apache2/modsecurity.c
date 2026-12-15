@@ -178,6 +178,24 @@ int msr_global_mutex_unlock(modsec_rec* msr, apr_global_mutex_t* lock, const cha
     return rc;
 }
 
+#ifdef WITH_CURL
+static apr_status_t modsecurity_curl_cleanup(void *data) {
+    curl_global_cleanup();
+    return APR_SUCCESS;
+}
+
+/**
+ * curl_global_init() paired with a curl_global_cleanup() when mp goes
+ * away. Every libcurl user in the module goes through here, so that
+ * curl_easy_init() never initialises libcurl without a matching cleanup.
+ */
+void modsecurity_curl_global_init(apr_pool_t *mp) {
+    curl_global_init(CURL_GLOBAL_ALL);
+    apr_pool_cleanup_register(mp, NULL, modsecurity_curl_cleanup,
+        apr_pool_cleanup_null);
+}
+#endif
+
 /**
  * Initialise the modsecurity engine. This function must be invoked
  * after configuration processing is complete as Apache needs to know the
@@ -192,14 +210,18 @@ int modsecurity_init(msc_engine *msce, apr_pool_t *mp) {
 #endif
 
     /**
-     * Notice that curl is initialized here but never cleaned up. First version
-     * of this implementation curl was initialized and cleaned for every
-     * utilization. Turns out that it was not only cleaning stuff that was
-     * utilized by Curl but also other OpenSSL stuff that was utilized by
-     * mod_ssl leading the SSL support to crash.
+     * curl_global_init() runs on every (re)start, so it has to be paired
+     * with curl_global_cleanup() when the configuration pool goes away,
+     * otherwise the TLS backend is initialised once more on each reload
+     * without ever being released. With a GnuTLS backed libcurl that
+     * exhausts the random source after a few thousand reloads (#3590).
+     *
+     * The cleanup is registered on the configuration pool, not called per
+     * utilisation as an early version did: with OpenSSL before 1.1.0 that
+     * tore down global OpenSSL state that mod_ssl was still using.
      */
 #ifdef WITH_CURL
-    curl_global_init(CURL_GLOBAL_ALL);
+    modsecurity_curl_global_init(mp);
 #endif
     /* Serial audit log mutex */
     rc = acquire_global_lock(&msce->auditlog_lock, mp);
@@ -323,6 +345,14 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
     /* XML processor cleanup. */
     if (msr->xml != NULL) xml_cleanup(msr);
 
+    /* Hash engine: the HTML tree from init_response_body_html_parser() is
+     * still there when hash_response_body_links() returned early (error,
+     * no hash rule configured). */
+    if (msr->crypto_html_tree != NULL) {
+        xmlFreeDoc(msr->crypto_html_tree);
+        msr->crypto_html_tree = NULL;
+    }
+
 #ifdef WITH_YAJL
     /* JSON processor cleanup. */
     if (msr->json != NULL) json_cleanup(msr);
@@ -352,15 +382,21 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
         free(msr->stream_input_data);
         msr->stream_input_data = NULL;
         msr->stream_input_length = 0;
-#ifdef MSC_LARGE_STREAM_INPUT
         msr->stream_input_allocated_length = 0;
-#endif
     }
     if (msr->stream_output_data != NULL) {
         free(msr->stream_output_data);
         msr->stream_output_data = NULL;
         msr->stream_output_length = 0;
     }
+
+    /* The transaction pool is going away, but msr itself is allocated
+     * from r->pool and can still be found (e.g. by hook_error_log) while
+     * the cleanups of r->pool run. Code that can run at that point must
+     * check msr->mp before using it. This cleanup is registered first,
+     * so it runs last: keep this the last statement.
+     */
+    msr->mp = NULL;
 
     return APR_SUCCESS;
 }

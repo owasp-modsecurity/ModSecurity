@@ -41,12 +41,17 @@ static int msre_fn_cmdline_execute(apr_pool_t *mptmp, unsigned char *input,
 {
     int space = 0;
     unsigned char *s = input;
+    unsigned char *end = input + input_len;
 
     if (rval == NULL) return -1;
 
     *rval = (char *)input;
-    /* Check characters */
-    for ( ; *input; input++ ) {
+    /* Check characters; stop at input_len, not at a NUL byte: the value
+     * may contain NUL bytes (copied like any other character), and an
+     * earlier transformation may have shortened the value in place
+     * without terminating it.
+     */
+    for ( ; input < end; input++ ) {
         switch(*input) {
             /* remove some characters */
             case '"':
@@ -80,8 +85,13 @@ static int msre_fn_cmdline_execute(apr_pool_t *mptmp, unsigned char *input,
         }
     }
 
-    *s = 0;
-    *rval_len = strlen(*rval);
+    /* Callers do not guarantee a byte at input[input_len] (the unit-test
+     * harness passes an unterminated copy), so the terminator is written
+     * only inside the value, that is when something was removed. The
+     * result is therefore not always NUL-terminated: use rval_len.
+     */
+    if (s < end) *s = 0;
+    *rval_len = s - (unsigned char *)*rval;
     return 1;
 }
 

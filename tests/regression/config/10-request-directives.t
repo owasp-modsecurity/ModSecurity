@@ -666,6 +666,148 @@
 		undef,
 	),
 },
+{
+	type => "config",
+	comment => "SecCookieFormat (only the first \$Path, \$Domain and \$Port are named after each cookie)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 5
+		SecCookieFormat 1
+		SecRule &REQUEST_COOKIES_NAMES:/SESSIONID_/ "!\@eq 3" "phase:1,deny,id:500252"
+		SecRule &REQUEST_COOKIES:\$SESSIONID_PORT "!\@eq 1" "phase:1,deny,id:500253"
+		SecRule &REQUEST_COOKIES:\$EXTRA "!\@eq 1" "phase:1,deny,id:500254"
+		SecRule &REQUEST_COOKIES:\$SECOND_Path "!\@eq 1" "phase:1,deny,id:500255"
+		SecRule &REQUEST_COOKIES:\$Version "!\@eq 1" "phase:1,deny,id:500268"
+		SecRule &REQUEST_COOKIES:\$THIRD_Path "!\@eq 1" "phase:1,deny,id:500269"
+		SecRule &REQUEST_COOKIES:\$Foo "!\@eq 1" "phase:1,deny,id:500270"
+		SecRule &REQUEST_COOKIES:\$Path "!\@eq 3" "phase:1,deny,id:500271"
+	),
+	match_log => {
+		-error => [ qr/Access denied/, 1 ],
+		debug => [ qr(Cookie parser: repeated "\$PATH" after cookie "SESSIONID" keeps its own name.*Cookie parser: repeated "\$Path" after cookie "THIRD" keeps its own name)s, 1 ],
+		-debug => [ qr(Adding request cookie: name "\$SESSIONID_EXTRA"|Cookie parser: [^\n]*"\$(?:Foo|EXTRA|Version|path)"), 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Cookie" => q($Version="1"; SESSIONID="cookieval"; $PATH="/"; $DOMAIN="d"; $PORT="80"; $EXTRA="x"; $,$,$,$; $PATH="/x"; $path="/y"; SECOND="v"; $Path="/p"; THIRD="t"; $Foo="f"; $Path="/t"; $Path="/u"),
+		],
+		undef,
+	),
+},
+{
+	type => "config",
+	comment => "SecCookieFormat (other \$ entries do not use up the keyword names)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 5
+		SecCookieFormat 1
+		SecRule REQUEST_COOKIES:\$SESSIONID_Path "!\@streq /evil" "phase:1,deny,id:500256"
+		SecRule &REQUEST_COOKIES:\$SESSIONID_Path "!\@eq 1" "phase:1,deny,id:500257"
+		SecRule &REQUEST_COOKIES:\$c "!\@eq 1" "phase:1,deny,id:500258"
+		SecRule &REQUEST_COOKIES_NAMES:/SESSIONID_/ "!\@eq 1" "phase:1,deny,id:500259"
+	),
+	match_log => {
+		-error => [ qr/Access denied/, 1 ],
+		-debug => [ qr(Cookie parser: ), 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Cookie" => q(SESSIONID=x; $a; $b; $c; $Path=/evil),
+		],
+		undef,
+	),
+},
+{
+	type => "config",
+	comment => "SecCookieFormat (a repeated keyword is named after the cookie only once and does not stop the others)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 5
+		SecCookieFormat 1
+		SecRule &REQUEST_COOKIES:\$S_Path "!\@eq 1" "phase:1,deny,id:500264"
+		SecRule REQUEST_COOKIES:\$S_Path "!\@streq /a" "phase:1,deny,id:500272"
+		SecRule &REQUEST_COOKIES:\$S_Domain "!\@eq 1" "phase:1,deny,id:500273"
+		SecRule &REQUEST_COOKIES:\$S_Port "!\@eq 1" "phase:1,deny,id:500265"
+		SecRule &REQUEST_COOKIES:\$Path "!\@eq 2" "phase:1,deny,id:500266"
+		SecRule &REQUEST_COOKIES:\$Domain "!\@eq 0" "phase:1,deny,id:500267"
+	),
+	match_log => {
+		-error => [ qr/Access denied/, 1 ],
+		debug => [ qr(Cookie parser: repeated "\$Path" after cookie "S" keeps its own name \(only the first \$Path, \$Domain and \$Port after a cookie are renamed\)), 1 ],
+		-debug => [ qr(Cookie parser: repeated "\$Path" after cookie "S"[^\n]*\n.*Cookie parser: repeated)s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Cookie" => q(S=1; $Path=/a; $Path=/b; $Path=/c; $Domain=d; $Port=1),
+		],
+		undef,
+	),
+},
+{
+	type => "config",
+	comment => "SecCookieFormat (a long cookie name is not copied once per \$ entry)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		SecCookieFormat 1
+		SecRule &REQUEST_COOKIES_NAMES:/^\\\$a{4000}_/ "!\@eq 0" "phase:1,deny,id:500260"
+		SecRule &REQUEST_COOKIES_NAMES:/^\\\$\$/ "!\@eq 2000" "phase:1,deny,id:500261"
+	),
+	match_log => {
+		-error => [ qr/Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Cookie" => ("a" x 4000) . (q(,$) x 2000),
+		],
+		undef,
+	),
+},
+{
+	type => "config",
+	comment => "SecCookieFormat (a repeated keyword after a long cookie name is named after it only once)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 4
+		SecCookieFormat 1
+		SecRule &REQUEST_COOKIES_NAMES:/^\\\$a{4000}_Path\$/ "!\@eq 1" "phase:1,deny,id:500262"
+		SecRule &REQUEST_COOKIES:\$Path "!\@eq 599" "phase:1,deny,id:500263"
+	),
+	match_log => {
+		-error => [ qr/Access denied/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Cookie" => ("a" x 4000) . (q(,$Path) x 600),
+		],
+		undef,
+	),
+},
 
 # SecArgumentsLimit
 {

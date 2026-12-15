@@ -480,6 +480,7 @@ int modsecProcessRequestBody(request_rec *r) {
         free(msr->stream_input_data);
 
         msr->stream_input_data = NULL;
+        msr->stream_input_allocated_length = 0;
     }
 
     // leftover code possibly for future use
@@ -533,6 +534,119 @@ int modsecIsResponseBodyAccessEnabled(request_rec *r)
     return msr->txcfg->resbody_access;
 }
 
+/*
+ * Runs phase RESPONSE_HEADERS before a connector that buffers the response
+ * body itself (the IIS module) reads the body, so that the ctl actions of
+ * that phase (responseBodyAccess, responseBodyLimit, ruleEngine) are in
+ * effect for modsecResponseBodyBufferSize(). modsecProcessResponse() then
+ * does not run the phase again.
+ *
+ * The IIS module calls this only when response body access is on
+ * (OnSendResponse() returns earlier otherwise), so on IIS
+ * ctl:responseBodyAccess in this phase can turn body inspection off, but
+ * not on.
+ *
+ * Returns 0 to go on, or the HTTP status to answer with. In the latter case
+ * the connector must not call modsecProcessResponse().
+ */
+int modsecProcessResponseHeaders(request_rec *r) {
+    modsec_rec *msr;
+    apr_status_t rc;
+
+    if (r->output_filters == NULL)
+        return 0;
+
+    msr = (modsec_rec *)r->output_filters->ctx;
+    if (msr == NULL)
+        return 0; /* modsecProcessResponse() reports it */
+
+    rc = output_filter_process_headers(msr, r);
+    if (rc < 0) {
+        modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
+        return HTTP_INTERNAL_SERVER_ERROR;
+    }
+
+    if (rc > 0) {
+        int status = perform_interception(msr);
+        if (status != DECLINED) { /* DECLINED means we allow-ed the request. */
+            modsecResponseError(r, status);
+            return status;
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * Records that the response is answered with 'status' instead of being
+ * sent: the output filter is done with it, and the status line is set as
+ * send_error_bucket() sets it for the output filter, so that the audit log
+ * shows the status sent. For a connector that answers with an error itself
+ * (the IIS module), and for modsecProcessResponseHeaders() and
+ * modsecProcessResponse().
+ */
+void modsecResponseError(request_rec *r, int status) {
+    /* the same transaction modsecProcessResponse() uses */
+    modsec_rec *msr = (r->output_filters != NULL)
+        ? (modsec_rec *)r->output_filters->ctx : NULL;
+
+    if (msr != NULL) {
+        msr->of_status = OF_STATUS_COMPLETE;
+        msr->resbody_status = RESBODY_STATUS_ERROR;
+    }
+
+    r->status_line = ap_get_status_line(status);
+}
+
+/*
+ * Tells a connector that buffers the response body itself (the IIS module)
+ * how many bytes of a body of 'total' bytes to buffer for inspection, before
+ * it buffers anything. Call it after modsecProcessResponseHeaders().
+ *
+ * Returns 0 when the body is not read: response body access is off, the MIME
+ * type is not inspected, the rule engine is off (ctl:ruleEngine=Off in phase
+ * RESPONSE_HEADERS), or the limit action is Reject and the Content-Length
+ * is over the limit or invalid (the output filter then rejects the response
+ * from the header alone, as it does for Apache). Otherwise the whole body,
+ * but at most SecResponseBodyLimit + 1 bytes: the byte over the limit is
+ * what tells the output filter that the body is too large, so it applies
+ * SecResponseBodyLimitAction (Reject, or ProcessPartial with
+ * OUTBOUND_DATA_ERROR) as it does for Apache. SecResponseBodyLimit and
+ * ctl:responseBodyLimit cannot exceed RESPONSE_BODY_HARD_LIMIT (1 GiB), so
+ * the result fits a 32-bit apr_size_t.
+ *
+ * Returns 0 as well when the filter cannot decide (an internal error, for
+ * example the MIME type structures): it then answers 500 itself.
+ *
+ * Returns 0 as well when there is no output filter (for example after
+ * ctl:ruleEngine=Off in phase 1 or 2), since modsecProcessResponse() then
+ * reads nothing.
+ */
+apr_size_t modsecResponseBodyBufferSize(request_rec *r, apr_uint64_t total) {
+    modsec_rec *msr;
+    apr_uint64_t max;
+
+    /* the same transaction modsecProcessResponse() uses */
+    if (r->output_filters == NULL)
+        return 0;
+
+    msr = (modsec_rec *)r->output_filters->ctx;
+    if (msr == NULL || msr->txcfg == NULL || msr->txcfg->of_limit < 0)
+        return 0;
+
+    /* phase RESPONSE_BODY runs no rules */
+    if (msr->txcfg->is_enabled == MODSEC_DISABLED)
+        return 0;
+
+    /* the decision output_filter_init() takes */
+    if (output_filter_check(msr, r, 0) <= 0)
+        return 0;
+
+    max = (apr_uint64_t)msr->txcfg->of_limit + 1;
+
+    return (apr_size_t)(total < max ? total : max);
+}
+
 int modsecProcessResponse(request_rec *r)   {
     int status;
     modsec_rec *msr;
@@ -578,9 +692,18 @@ int modsecProcessResponse(request_rec *r)   {
             modsecReadResponse(r, buf, 8192, &readcnt, &is_eos);
 
             if(readcnt > 0) {
-                char *tmp = (char *)apr_palloc(r->pool, readcnt);
-                memcpy(tmp, buf, readcnt);
-                e = apr_bucket_pool_create(tmp, readcnt, r->pool, r->connection->bucket_alloc);
+                /* A heap bucket copies the chunk and frees it with the
+                 * bucket. A pool bucket registers a cleanup on r->pool for
+                 * every chunk, and apr_pool_cleanup_kill() searches that
+                 * list when the bucket is destroyed: destroying the brigade
+                 * of a large body, oldest chunk first, took minutes
+                 * (about 131,000 chunks of 8 KiB for 1 GiB). */
+                e = apr_bucket_heap_create(buf, readcnt, NULL, r->connection->bucket_alloc);
+                if (e == NULL) {
+                    msr_log(msr, 1, "Process response: Failed to allocate memory for the response body.");
+                    modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
+                    return HTTP_INTERNAL_SERVER_ERROR;
+                }
                 APR_BRIGADE_INSERT_TAIL(bb_in, e);
             }
         }
@@ -624,6 +747,12 @@ int modsecProcessResponse(request_rec *r)   {
 
     /* copy bb_out */
     // is there a way to tell whether the response body was modified or not?
+    //
+    // Not reached: output_filter() never returns DECLINED, so the check above
+    // always returns first. Before enabling it, note that of_brigade has
+    // already been passed on (and emptied) by send_of_brigade(), that
+    // stream_output_length is not the flattened length, and that a partial
+    // body (ProcessPartial) must not be written back.
     if (modsecWriteResponse != NULL
             && (msr->txcfg->content_injection_enabled || msr->content_prepend_len != 0 || msr->content_append_len != 0)
             && msr->txcfg->resbody_access)   {

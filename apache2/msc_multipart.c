@@ -82,11 +82,16 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 #endif
 
 /**
- *
+ * Parses the Content-Disposition header value. *filename_param_space is set
+ * to 1 when "filename" or "filename*" is followed by whitespace before "=",
+ * which crude parsers looking for "filename=" miss.
  */
-static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value) {
+static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
+    int *filename_param_space)
+{
     assert(msr != NULL);
     assert(c_d_value != NULL);
+    assert(filename_param_space != NULL);
     char *p = NULL, *t = NULL;
 
     /* accept only what we understand */
@@ -118,10 +123,16 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
 
         name = apr_pstrmemdup(msr->mp, start, (p - start));
 
+        int space_before_eq = (*p != '=');
         while((*p == '\t') || (*p == ' ')) p++;
         if (*p == '\0') return -5;
 
         if (*p != '=') return -13;
+        if (space_before_eq
+            && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
+        {
+            *filename_param_space = 1;
+        }
         p++;
 
         while((*p == '\t') || (*p == ' ')) p++;
@@ -141,6 +152,18 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 p++;
             }
             if ((*p != '\'') || (p == start_of_charset)) {
+                /* A double quote where the charset should be (e.g. a quoted
+                 * filename*="UTF-8''...") is a quoting problem; a missing or
+                 * invalid charset alone (e.g. filename*=a.txt) is not.
+                 * A single quote is left out on purpose: in this position
+                 * it is the delimiter after an empty charset (e.g.
+                 * filename*=''a.txt), which is a syntax error, and a
+                 * single-quoted value (filename*='UTF-8''a.txt') cannot be
+                 * told apart from it here.
+                 */
+                if (*p == '"') {
+                    msr->mpd->flag_invalid_quoting = 1;
+                }
                 return -16; // Must be at least one legit char before ' for start of language
             }
             msr->mpd->mpp->filename_charset = apr_pstrmemdup(msr->mp, start_of_charset, (p - start_of_charset));
@@ -175,6 +198,10 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 } else if (isalnum(*p) || strchr(attr_char_special, *p)) {
                     p++;
                 } else {
+                    /* a quote in the value, e.g. filename*=UTF-8''"a.txt" */
+                    if ((*p == '"') || (*p == '\'')) {
+                        msr->mpd->flag_invalid_quoting = 1;
+                    }
                     return -19;
                 }
             }
@@ -188,7 +215,10 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
             }
 
             p++;
-            if (*p == '\0') return -7;
+            if (*p == '\0') {
+                msr->mpd->flag_invalid_quoting = 1;
+                return -7; /* nothing after the opening quote */
+            }
 
             start = p;
             value = apr_pstrdup(msr->mp, p);
@@ -198,6 +228,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 if (*p == '\\') {
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
+                        msr->mpd->flag_invalid_quoting = 1;
                         return -8;
                     }
                     /* only quote and \ can be escaped */
@@ -222,7 +253,10 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
 
                 *(t++) = *(p++);
             }
-            if (*p == '\0') return -10;
+            if (*p == '\0') {
+                msr->mpd->flag_invalid_quoting = 1;
+                return -10; /* closing quote not found */
+            }
 
             p++; /* go over the quote at the end */
 
@@ -300,7 +334,13 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
             if (*p == '\0') return 1; /* this is OK */
             if (*p != ';') {
                 p--;
-                if(*p == '\'' || *p == '\"') {
+                /* A quote is a quoting problem both before the bad character
+                 * (a quoted value followed by more data, e.g. name="a"b) and
+                 * as the bad character itself (a quote after an unquoted
+                 * value or after whitespace, e.g. name=a"b" or
+                 * name="a" 'b').
+                 */
+                if (*p == '\'' || *p == '\"' || p[1] == '\'' || p[1] == '\"') {
                     if (msr->txcfg->debuglog_level >= 9) {
                         msr_log(msr, 9, "Multipart: Invalid quoting detected: %s length %zu bytes",
                                 log_escape_nq(msr->mp, p), strlen(p));
@@ -359,6 +399,7 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
                 &&(msr->mpd->buf[1] == '\0') ) )
     { /* Empty line. */
         char *header_value = NULL;
+        int filename_param_space = 0;
 
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Disposition");
         if (header_value == NULL) {
@@ -366,7 +407,7 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
-        rc = multipart_parse_content_disposition(msr, header_value);
+        rc = multipart_parse_content_disposition(msr, header_value, &filename_param_space);
         if (rc < 0) {
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%d): %s.",
                     rc, log_escape_nq(msr->mp, header_value));
@@ -378,16 +419,19 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
-        if (msr->mpd->mpp->filename != NULL) {
-            /* Some parsers use crude methods to extract the name and filename
-             * values from the C-D header. We need to check for the case where they
-             * didn't understand C-D but we did.
-             */
-            if (strstr(header_value, "filename=") == NULL && strstr(header_value, "filename*=") == NULL) {
-                *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
-                return -1;
-            }
+        /* Some parsers use crude methods to extract the name and filename
+         * values from the C-D header. We need to check for the case where they
+         * didn't understand C-D but we did: whitespace between "filename" or
+         * "filename*" and "=". Each parameter is checked on its own, so the
+         * presence of the other one (or of "filename=" somewhere else in the
+         * header, e.g. inside the name value) does not hide it.
+         */
+        if (filename_param_space) {
+            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
+            return -1;
+        }
 
+        if (msr->mpd->mpp->filename != NULL) {
             msr->mpd->mpp->type = MULTIPART_FILE;
         } else {
             msr->mpd->mpp->type = MULTIPART_FORMDATA;
@@ -1330,6 +1374,7 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                              * MULTIPART_BUF_SIZE bytes
                              */
                             msr->mpd->flag_error = 1;
+                            msr->mpd->flag_invalid_part = 1;
                             *error_msg = apr_psprintf(msr->mp,
                                 "Multipart: Part header line over %d bytes long",
                                 MULTIPART_BUF_SIZE);
@@ -1338,6 +1383,7 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
 
                         if (multipart_process_part_header(msr, error_msg) < 0) {
                             msr->mpd->flag_error = 1;
+                            msr->mpd->flag_invalid_part = 1;
                             return -1;
                         }
                     } else {

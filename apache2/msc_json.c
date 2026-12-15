@@ -349,6 +349,10 @@ int json_init(modsec_rec *msr, char **error_msg) {
 
     msr->json->current_depth = 0;
     msr->json->depth_limit_exceeded = 0;
+    msr->json->pending = NULL;
+    msr->json->pending_len = 0;
+    msr->json->pending_alloc = 0;
+    msr->json->pending_size = JSON_FEED_SIZE;
 
     /**
      * yajl initialization
@@ -368,14 +372,18 @@ int json_init(modsec_rec *msr, char **error_msg) {
 }
 
 /**
- * Feed one chunk of data to the JSON parser.
+ * Hand one piece of data to yajl.
  */
-int json_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char **error_msg) {
+static int json_feed(modsec_rec *msr, const char *buf, apr_size_t size, char **error_msg) {
     assert(msr != NULL);
     assert(msr->json != NULL);
     assert(error_msg != NULL);
     *error_msg = NULL;
     base_offset=buf;
+
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "JSON: Parsing %" APR_SIZE_T_FMT " bytes.", size);
+    }
 
     /* Feed our parser and catch any errors */
     msr->json->status = yajl_parse(msr->json->handle, buf, size);
@@ -390,6 +398,143 @@ int json_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char
              yajl_free_error(msr->json->handle, yajl_err);
         }
 	}
+        return -1;
+    }
+
+    return 1;
+}
+
+/**
+ * Feed one chunk of data to the JSON parser.
+ *
+ * yajl keeps an unfinished token in its own buffer and lexes it again from
+ * its first byte on every call, so the size of the chunks (which the client
+ * controls, e.g. with Transfer-Encoding: chunked) must not decide how often
+ * it is called. The input is gathered and handed on in pieces: the first
+ * one has JSON_FEED_SIZE bytes and each following one is twice as large,
+ * so a token of N bytes is lexed again about 2*N bytes in all (a fixed
+ * piece size would still make that grow with N squared). The buffer grows
+ * with the input it holds (doubling from JSON_FEED_SIZE up to the piece
+ * size, so the copying stays linear too) and is freed once its piece has
+ * been parsed.
+ * If growing it fails, the buffer is kept as it was; json_cleanup() frees
+ * it.
+ * json_process_flush() parses whatever is left.
+ */
+int json_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char **error_msg) {
+    assert(msr != NULL);
+    assert(msr->json != NULL);
+    assert(error_msg != NULL);
+    json_data *json = msr->json;
+
+    *error_msg = NULL;
+
+    while (size > 0) {
+        apr_size_t n;
+
+        if (json->pending_len == json->pending_alloc) {
+            /* Grow the buffer (pending_len < pending_size here): double
+             * it, starting at JSON_FEED_SIZE, up to the piece size.
+             */
+            apr_size_t alloc = json->pending_size;
+            char *p;
+
+            if (json->pending_alloc == 0) {
+                if (alloc > JSON_FEED_SIZE) alloc = JSON_FEED_SIZE;
+            } else if (json->pending_alloc <= alloc / 2) {
+                alloc = json->pending_alloc * 2;
+            }
+
+            p = realloc(json->pending, alloc);
+            if (p == NULL) {
+                /* Handing the chunk on as it is would bring back the
+                 * cost this buffer avoids; fail instead.
+                 */
+                *error_msg = apr_psprintf(msr->mp, "Failed to allocate %" APR_SIZE_T_FMT
+                    " bytes for JSON input", alloc);
+                return -1;
+            }
+            json->pending = p;
+            json->pending_alloc = alloc;
+        }
+
+        n = json->pending_alloc - json->pending_len;
+        if (n > size) n = size;
+        memcpy(json->pending + json->pending_len, buf, n);
+        json->pending_len += n;
+        buf += n;
+        size -= n;
+
+        if (json->pending_len == json->pending_size) {
+            int rc = json_feed(msr, json->pending, json->pending_len, error_msg);
+
+            /* The next piece is twice as large; its buffer is only
+             * allocated once more input arrives.
+             */
+            free(json->pending);
+            json->pending = NULL;
+            json->pending_len = 0;
+            json->pending_alloc = 0;
+            if (json->pending_size <= ((apr_size_t)-1) / 2) {
+                json->pending_size *= 2;
+            }
+
+            if (rc < 0) return -1;
+        }
+    }
+
+    return 1;
+}
+
+/**
+ * Parse the data json_process_chunk() is still holding back. Must be
+ * called once the whole body has been received, before json_complete(),
+ * and wherever reading the body stops early (request body no files
+ * limit exceeded, request body limit, client gone, read error), before
+ * any later phase runs. Calling it again is a no-op.
+ */
+int json_process_flush(modsec_rec *msr, char **error_msg) {
+    assert(msr != NULL);
+    assert(msr->json != NULL);
+    assert(error_msg != NULL);
+    apr_size_t size = msr->json->pending_len;
+    int rc;
+
+    *error_msg = NULL;
+
+    if (size == 0) return 1;
+
+    rc = json_feed(msr, msr->json->pending, size, error_msg);
+
+    /* yajl keeps no pointer into its input; the buffer is not needed any
+     * more (json_process_chunk() allocates a new one if called again).
+     */
+    free(msr->json->pending);
+    msr->json->pending = NULL;
+    msr->json->pending_len = 0;
+    msr->json->pending_alloc = 0;
+
+    return rc;
+}
+
+/**
+ * Calls json_process_flush() where reading or storing the body stops, and
+ * records a parse error in it as a request body error: msc_reqbody_error is
+ * set, msc_reqbody_error_msg is "JSON parsing error: ..." and the message is
+ * logged at level 2. Does nothing when there is no JSON processor or an
+ * error is already recorded. Returns -1 on a parse error, 1 otherwise.
+ */
+int json_process_flush_record(modsec_rec *msr) {
+    assert(msr != NULL);
+    char *my_error_msg = NULL;
+
+    if ((msr->json == NULL) || (msr->msc_reqbody_error != 0)) return 1;
+
+    if (json_process_flush(msr, &my_error_msg) < 0) {
+        msr->msc_reqbody_error = 1;
+        msr->msc_reqbody_error_msg = apr_psprintf(msr->mp, "JSON parsing error: %s",
+            my_error_msg);
+        msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
         return -1;
     }
 
@@ -434,6 +579,10 @@ apr_status_t json_cleanup(modsec_rec *msr) {
         yajl_free(msr->json->handle);
         msr->json->handle = NULL;
     }
+    free(msr->json->pending);
+    msr->json->pending = NULL;
+    msr->json->pending_len = 0;
+    msr->json->pending_alloc = 0;
 
     return 1;
 }

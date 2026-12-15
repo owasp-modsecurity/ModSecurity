@@ -288,6 +288,7 @@ jobs:
           - {cc: "gcc", cxx: "g++"}
         configure:
           - {label: "with pcre2, with study, with jit",  opt: "--enable-pcre-study=yes --enable-pcre-jit" }
+          - {label: "with pcre2, with study, with jit, large stream input",  opt: "--enable-pcre-study=yes --enable-pcre-jit --enable-large-stream-input" }
     steps:
       - name: Detect latest Lua dev package
         id: detect_lua
