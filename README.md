@@ -341,6 +341,19 @@ $ git submodule update --init --recursive
 $ make check
  ```
 
+### Testing transformations with libFuzzer
+
+The optional libFuzzer target exercises the `trim` and `removeNulls`
+transformations. With the normal build dependencies in place, use a Clang
+toolchain that includes the libFuzzer and AddressSanitizer runtimes:
+
+```shell
+./build.sh
+CC=clang CXX=clang++ ./configure --enable-llvm-fuzz
+make
+./test/libfuzzer/modsecurity_llvm_fuzzer -runs=1000
+```
+
 ### Debugging
 
 
