@@ -17,6 +17,7 @@
 #include "src/config.h"
 
 #ifdef MSC_WITH_CURL
+#include <array>
 #include <curl/curl.h>
 #endif
 
@@ -126,7 +127,7 @@ bool HttpsClient::download(const std::string &uri) {
     if (m_requestBody.empty() == false) {
         // NOSIGNAL keeps audit delivery thread-safe. A synchronous libcurl DNS
         // resolver cannot interrupt hostname resolution when these timeouts expire.
-        const CURLcode options[] = {
+        const std::array options{
             curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L),
             curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L),
             curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L),

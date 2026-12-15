@@ -207,8 +207,8 @@ bool AuditLog::setType(AuditLogType audit_type) {
 
 const char *AuditLog::configurationError([[maybe_unused]] const AuditLog *from) const {
 #if !defined(MSC_WITH_CURL) || !defined(WITH_YAJL)
-    const auto type = from && from->m_type != NotSetAuditLogType ? from->m_type : m_type;
-    if (type == HttpsAuditLogType) {
+    if (const auto type = from && from->m_type != NotSetAuditLogType ? from->m_type : m_type;
+        type == HttpsAuditLogType) {
 #ifndef MSC_WITH_CURL
         return "SecAuditLogType HTTPS requires libcurl support.";
 #else
