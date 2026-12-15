@@ -354,6 +354,11 @@ bool AuditLog::close() {
 // TODO(v4): make 'from' const
 // cppcheck-suppress constParameterPointer  -  keep the old signatures for ABI compatibility
 bool AuditLog::merge(AuditLog *from, std::string *error) {
+    if (const char *message = configurationError(from)) {
+        error->assign(message);
+        return false;
+    }
+
     AL_MERGE_STRING_CONF(from->m_path1, m_path1);
     AL_MERGE_STRING_CONF(from->m_path2, m_path2);
     AL_MERGE_STRING_CONF(from->m_storage_dir, m_storage_dir);

@@ -270,11 +270,9 @@ SecAuditLogType Serial
 SecAuditLog /var/log/modsec_audit.log
 
 # SecAuditLogType HTTPS requires libcurl and YAJL. It sends JSON audit records
-# synchronously and accepts HTTP and HTTPS collector URLs. libcurl uses a
-# 3-second connection timeout and a 5-second transfer timeout. With a
-# synchronous libcurl DNS resolver, these timeouts cannot interrupt hostname
-# resolution. Use a libcurl build with asynchronous DNS for a timeout that
-# includes DNS resolution.
+# synchronously and accepts HTTP and HTTPS collector URLs. The 3-second
+# connection timeout and 5-second transfer timeout cover DNS resolution.
+# Audit delivery requires a libcurl build with asynchronous DNS support.
 
 # Specify the path for concurrent audit logging.
 #SecAuditLogStorageDir /opt/modsecurity/var/audit/

@@ -17,6 +17,7 @@
 #include "src/config.h"
 
 #ifdef MSC_WITH_CURL
+#include <algorithm>
 #include <array>
 #include <curl/curl.h>
 #endif
@@ -125,22 +126,30 @@ bool HttpsClient::download(const std::string &uri) {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1);
 
     if (m_requestBody.empty() == false) {
-        // NOSIGNAL keeps audit delivery thread-safe. A synchronous libcurl DNS
-        // resolver cannot interrupt hostname resolution when these timeouts expire.
-        const std::array options{
-            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L),
-            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L),
-            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L),
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str()),
-            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardAuditResponse),
-        };
-        for (const auto option : options) {
-            if (option != CURLE_OK) {
-                error = curl_easy_strerror(option);
-                curl_slist_free_all(headers_chunk);
-                curl_easy_cleanup(curl);
-                return false;
+        const char *setupError = nullptr;
+        // With NOSIGNAL, libcurl cannot enforce a deadline during synchronous DNS.
+        const auto features = curl_version_info(CURLVERSION_NOW)->features;
+        if ((features & CURL_VERSION_ASYNCHDNS) == 0) {
+            setupError = "HTTPS audit delivery requires libcurl with asynchronous DNS support.";
+        } else {
+            const std::array options{
+                curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L),
+                curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L),
+                curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L),
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str()),
+                curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardAuditResponse),
+            };
+            const auto failedOption = std::find_if(options.begin(), options.end(),
+                [](CURLcode result) { return result != CURLE_OK; });
+            if (failedOption != options.end()) {
+                setupError = curl_easy_strerror(*failedOption);
             }
+        }
+        if (setupError) {
+            error = setupError;
+            curl_slist_free_all(headers_chunk);
+            curl_easy_cleanup(curl);
+            return false;
         }
         headers_chunk = curl_slist_append(headers_chunk, "Expect:"); // Disable Expect: 100-continue
     }
