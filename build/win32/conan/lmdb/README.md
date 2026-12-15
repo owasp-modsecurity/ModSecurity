@@ -8,7 +8,7 @@ The ConanCenter source archive at `git.openldap.org` returns HTTP 429 during Win
 
 The fallback URL pins commit `e96d8dfa3951c06062a6fffbe1d7a2f3c9c1ff76`, which is the target of the annotated `LMDB_0.9.32` tag in both the [LMDB mirror](https://github.com/LMDB/lmdb/releases/tag/LMDB_0.9.32) and the [OpenLDAP mirror](https://github.com/openldap/openldap/releases/tag/LMDB_0.9.32). Each archive has its own SHA-256 checksum because its metadata and root directory differ.
 
-Conan 2.33 reports HTTP 429 through a `ConanException` message without a structured status code. The recipe matches that exact error for the original URL. An unrecognized error is re-raised. The regression tests run against the pinned Conan version with a local HTTP server, including exhausted retries and rejected checksums:
+The Conan CLI reports HTTP 429 through a `ConanException` message without a structured status code. The recipe matches that exact error for the original URL. An unrecognized error is re-raised. The regression tests run against the pinned Conan version with a local HTTP server, including exhausted retries and rejected checksums:
 
 ```sh
 python -m unittest discover -s build/win32/conan/lmdb/tests -v
