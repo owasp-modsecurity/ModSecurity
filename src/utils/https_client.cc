@@ -28,6 +28,9 @@
 #else
 #include <WinSock2.h>
 #endif
+#include <memory>
+#include <new>
+#include <stdexcept>
 #include <string>
 
 #include <fstream>
@@ -35,6 +38,121 @@
 
 #include "modsecurity/modsecurity.h"
 #include "src/unique_id.h"
+
+namespace {
+
+#ifdef MSC_WITH_CURL
+constexpr long kDownloadConnectSeconds = 15;
+constexpr long kDownloadTotalSeconds = 60;
+constexpr size_t kMaxDownloadBytes = 10 * 1024 * 1024;
+constexpr char kDownloadSizeError[] = "Remote download exceeds the 10 MiB size limit";
+#ifdef CURL_WRITEFUNC_ERROR
+constexpr size_t kWriteError = CURL_WRITEFUNC_ERROR;
+#else
+constexpr size_t kWriteError = 0;
+#endif
+
+struct DownloadBuffer {
+    explicit DownloadBuffer(std::string& destination) : content(destination) { }
+
+    size_t append(const char* data, size_t size, size_t count) {
+        // Check before multiplying to keep the size bound valid on every platform.
+        if (size != 0 && count > (kMaxDownloadBytes - content.size()) / size) {
+            error = kDownloadSizeError;
+            return kWriteError;
+        }
+        const size_t bytes = size * count;
+        if (bytes == 0) {
+            return 0;
+        }
+        try {
+            content.append(data, bytes);
+        } catch (const std::bad_alloc&) {
+            error = "Unable to buffer the response";
+            return kWriteError;
+        } catch (const std::length_error&) {
+            error = "Response exceeds the capacity of the receive buffer";
+            return kWriteError;
+        }
+        return bytes;
+    }
+
+    std::string& content;
+    const char* error = nullptr;
+};
+
+constexpr curl_write_callback appendDownload = [](auto data, size_t size,
+        size_t count, auto* context) {
+    return static_cast<DownloadBuffer*>(context)->append(data, size, count);
+};
+
+using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
+
+struct DownloadRequest {
+    DownloadBuffer buffer;
+    CurlHandle curl;
+};
+
+CURLcode configureDownload(DownloadRequest& request) {
+    CURLcode result = CURLE_OK;
+    auto setOption = [&result, &request](CURLoption option, auto value) {
+        if (result == CURLE_OK) {
+            result = curl_easy_setopt(request.curl.get(), option, value);
+        }
+    };
+#if LIBCURL_VERSION_NUM >= 0x075500
+    setOption(CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+    setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+    setOption(CURLOPT_FOLLOWLOCATION, 0L);
+    setOption(CURLOPT_CONNECTTIMEOUT, kDownloadConnectSeconds);
+    setOption(CURLOPT_TIMEOUT, kDownloadTotalSeconds);
+    setOption(CURLOPT_NOSIGNAL, 1L);
+    setOption(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxDownloadBytes));
+    setOption(CURLOPT_WRITEFUNCTION, appendDownload);
+    setOption(CURLOPT_WRITEDATA, &request.buffer);
+    return result;
+}
+
+bool performDownload(DownloadRequest& request, std::string& error) {
+    // With NOSIGNAL, libcurl cannot enforce a deadline during synchronous DNS.
+    if (const auto features = curl_version_info(CURLVERSION_NOW)->features;
+        (features & CURL_VERSION_ASYNCHDNS) == 0) {
+        error = "Remote downloads require libcurl with asynchronous DNS support.";
+        return false;
+    }
+
+    CURLcode result = configureDownload(request);
+    if (result == CURLE_OK) {
+        result = curl_easy_perform(request.curl.get());
+    }
+    if (result != CURLE_OK) {
+        request.buffer.content.clear();
+        if (request.buffer.error != nullptr) {
+            error = request.buffer.error;
+        } else {
+            error = result == CURLE_FILESIZE_EXCEEDED ? kDownloadSizeError : curl_easy_strerror(result);
+        }
+        return false;
+    }
+
+    long responseCode = 0;
+    result = curl_easy_getinfo(request.curl.get(), CURLINFO_RESPONSE_CODE, &responseCode);
+    if (result == CURLE_OK && responseCode == 200) {
+        return true;
+    }
+    request.buffer.content.clear();
+    if (result == CURLE_OK) {
+        error = "Unexpected HTTP response status " + std::to_string(responseCode);
+    } else {
+        error = curl_easy_strerror(result);
+    }
+    return false;
+}
+#endif
+
+}  // namespace
 
 namespace modsecurity {
 namespace Utils {
@@ -65,6 +183,12 @@ void HttpsClient::setRequestType(const std::string& requestType) {
 
 #ifdef MSC_WITH_CURL
 bool HttpsClient::download(const std::string &uri) {
+    const bool isDownload = m_requestBody.empty();
+    if (isDownload) {
+        content.clear();
+        error.clear();
+    }
+
     CURL *curl;
     CURLcode res;
     std::string uniqueId = "ModSec-unique-id: " + UniqueId::uniqueId();
@@ -121,6 +245,13 @@ bool HttpsClient::download(const std::string &uri) {
 
     /* set HTTP headers for request */
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_chunk);
+
+    if (isDownload) {
+        DownloadRequest request{DownloadBuffer{content}, CurlHandle{curl, &curl_easy_cleanup}};
+        const bool success = performDownload(request, error);
+        curl_slist_free_all(headers_chunk);
+        return success;
+    }
 
     res = curl_easy_perform(curl);
 
