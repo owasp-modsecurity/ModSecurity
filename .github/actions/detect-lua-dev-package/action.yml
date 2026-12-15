@@ -1,0 +1,30 @@
+name: Detect Lua development package
+description: Select the latest versioned Lua development package from the runner's APT cache.
+
+outputs:
+  lua_pkg:
+    description: Name of the selected Lua development package.
+    value: ${{ steps.detect.outputs.lua_pkg }}
+
+runs:
+  using: composite
+  steps:
+    - name: Choose Lua package
+      id: detect
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        lua_dev_package="$(
+          apt-cache pkgnames \
+            | sed -nE '/^liblua[0-9]+\.[0-9]+-dev$/p' \
+            | LC_ALL=C sort -V \
+            | tail -n 1
+        )"
+        if [ -z "$lua_dev_package" ]; then
+          echo '::error::No versioned Lua development package found in the APT cache.'
+          exit 1
+        fi
+
+        printf 'lua_pkg=%s\n' "$lua_dev_package" >> "$GITHUB_OUTPUT"
+        printf 'Using Lua development package: %s\n' "$lua_dev_package"
