@@ -30,6 +30,7 @@
 #endif
 
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 #include <list>
@@ -55,12 +56,8 @@ void XML::evaluate(Transaction *t,
 void XML::evaluate(Transaction *t,
     RuleWithActions *rule,
     std::vector<const VariableValue *> *l) {
-    xmlXPathContextPtr xpathCtx;
-    xmlXPathObjectPtr xpathObj;
-    xmlNodeSetPtr nodes;
     std::string param;
     const xmlChar* xpathExpr = NULL;
-    int i;
     //size_t pos;
 
     param = m_name;
@@ -80,8 +77,9 @@ void XML::evaluate(Transaction *t,
 
     /* Process the XPath expression. */
     xpathExpr = reinterpret_cast<const xmlChar*>(param.c_str());
-    xpathCtx = xmlXPathNewContext(t->m_xml->m_data.doc);
-    if (xpathCtx == NULL) {
+    std::unique_ptr<xmlXPathContext, decltype(&xmlXPathFreeContext)> xpathCtx(
+        xmlXPathNewContext(t->m_xml->m_data.doc), xmlXPathFreeContext);
+    if (!xpathCtx) {
         ms_dbg_a(t, 1, "XML: Unable to create new XPath context. : ");
         return;
     }
@@ -92,7 +90,7 @@ void XML::evaluate(Transaction *t,
         std::vector<actions::Action *> acts = rule->getActionsByName("xmlns", t);
         for (auto &x : acts) {
             actions::XmlNS *z = static_cast<actions::XmlNS *>(x);
-            if (xmlXPathRegisterNs(xpathCtx, reinterpret_cast<const xmlChar*>(z->m_scope.c_str()),
+            if (xmlXPathRegisterNs(xpathCtx.get(), reinterpret_cast<const xmlChar*>(z->m_scope.c_str()),
                     reinterpret_cast<const xmlChar*>(z->m_href.c_str())) != 0) {
                 ms_dbg_a(t, 1, "Failed to register XML namespace href \"" + \
                     z->m_href + "\" prefix \"" + z->m_scope + "\".");
@@ -105,36 +103,28 @@ void XML::evaluate(Transaction *t,
     }
 
     /* Initialise XPath expression. */
-    xpathObj = xmlXPathEvalExpression(xpathExpr, xpathCtx);
-    if (xpathObj == NULL) {
+    std::unique_ptr<xmlXPathObject, decltype(&xmlXPathFreeObject)> xpathObj(
+        xmlXPathEvalExpression(xpathExpr, xpathCtx.get()), xmlXPathFreeObject);
+    if (!xpathObj) {
         ms_dbg_a(t, 1, "XML: Unable to evaluate xpath expression.");
-        xmlXPathFreeContext(xpathCtx);
         return;
     }
     /* Evaluate XPath expression. */
-    nodes = xpathObj->nodesetval;
-    if (nodes == NULL) {
-        xmlXPathFreeObject(xpathObj);
-        xmlXPathFreeContext(xpathCtx);
+    xmlNodeSetPtr nodes = xpathObj->nodesetval;
+    if (nodes == nullptr || m_keyExclusion.toOmit(*m_fullName)) {
         return;
     }
     /* Create one variable for each node in the result. */
-    for (i = 0; i < nodes->nodeNr; i++) {
-        char *content;
-        content = reinterpret_cast<char *>(
-            xmlNodeGetContent(nodes->nodeTab[i]));
-        if (content != NULL) {
-            auto a = std::string(content);
-            VariableValue *var = new VariableValue(m_fullName.get(),
-                &a);
-            if (!m_keyExclusion.toOmit(*m_fullName)) {
-                l->push_back(var);
-            }
-            xmlFree(content);
-         }
+    for (int i = 0; i < nodes->nodeNr; i++) {
+        std::unique_ptr<xmlChar, xmlFreeFunc> content(
+            xmlNodeGetContent(nodes->nodeTab[i]), xmlFree);
+        if (content) {
+            const std::string value(reinterpret_cast<const char *>(content.get()));
+            auto var = std::make_unique<VariableValue>(m_fullName.get(), &value);
+            l->push_back(var.get());
+            var.release();
+        }
     }
-    xmlXPathFreeObject(xpathObj);
-    xmlXPathFreeContext(xpathCtx);
 }
 
 #endif
