@@ -242,6 +242,76 @@ const char *msc_remote_invoke_cmd(const command_rec *cmd, cmd_parms *parms,
     }
 }
 
+#ifdef WITH_CURL
+/* Keep the callback signature compatible with curl_write_callback. */
+static size_t write_download_body(char *contents, size_t size, size_t count, void *data)
+{
+    size_t written = msc_curl_buffer_append(data, contents, size, count);
+#ifdef CURL_WRITEFUNC_ERROR
+    if (written == 0 && size != 0 && count != 0) {
+        return CURL_WRITEFUNC_ERROR;
+    }
+#endif
+    return written;
+}
+
+static struct curl_slist *build_download_headers(apr_pool_t *mp, const char *key)
+{
+    struct curl_slist *headers = NULL;
+    const char *request_headers[3];
+    char id[(APR_SHA1_DIGESTSIZE*2) + 1] = { 0 };
+    int beacon_str_len = msc_beacon_string(NULL, 0);
+    char *beacon_str = apr_palloc(mp, beacon_str_len);
+    size_t i;
+
+    if (msc_status_engine_unique_id(id)) {
+        apr_cpystrn(id, "no unique id", sizeof(id));
+    }
+    if (beacon_str != NULL) {
+        msc_beacon_string(beacon_str, beacon_str_len);
+    }
+    request_headers[0] = apr_psprintf(mp, "ModSec-unique-id: %s", id);
+    request_headers[1] = apr_psprintf(mp, "ModSec-status: %s",
+        beacon_str != NULL ? beacon_str : "Failed to retrieve beacon string");
+    request_headers[2] = key != NULL ? apr_psprintf(mp, "ModSec-key: %s", key) : NULL;
+
+    for (i = 0; i < (key != NULL ? 3U : 2U); i++) {
+        struct curl_slist *next = request_headers[i] != NULL ?
+            curl_slist_append(headers, request_headers[i]) : NULL;
+        if (next == NULL) {
+            curl_slist_free_all(headers);
+            return NULL;
+        }
+        headers = next;
+    }
+    return headers;
+}
+
+static const char *receive_download(apr_pool_t *mp, CURL *curl)
+{
+    long http_status = 0;
+    CURLcode res = curl_easy_perform(curl);
+
+    if (res == CURLE_FILESIZE_EXCEEDED) {
+        return "Response exceeds the 10 MiB limit";
+    }
+    if (res == CURLE_WRITE_ERROR) {
+        return "Unable to buffer the response within the 10 MiB limit";
+    }
+    if (res != CURLE_OK) {
+        return curl_easy_strerror(res);
+    }
+    res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status);
+    if (res != CURLE_OK) {
+        return curl_easy_strerror(res);
+    }
+    if (http_status != 200) {
+        return apr_psprintf(mp, "Expected HTTP 200, received %ld", http_status);
+    }
+    return NULL;
+}
+#endif
+
 /**
  * @brief Fetch an URL and fill the content into a memory buffer.
  *
@@ -273,26 +343,23 @@ const char *msc_remote_invoke_cmd(const command_rec *cmd, cmd_parms *parms,
 int msc_remote_download_content(apr_pool_t *mp, const char *uri, const char *key,
     struct msc_curl_memory_buffer_t *chunk, char **error_msg)
 {
-    chunk->memory = NULL;
-    chunk->size = 0;
-
 #ifdef WITH_CURL
     CURL *curl = NULL;
     CURLcode res;
     struct curl_slist *headers = NULL;
-    const char *request_headers[3];
-    size_t i;
-    char id[(APR_SHA1_DIGESTSIZE*2) + 1];
-    char *beacon_str;
-    int beacon_str_len;
+    curl_write_callback write_callback = write_download_body;
     const char *failure = NULL;
-    long http_status = 0;
 #ifdef WIN32
     char ca_bundle[2049];
     char *filename;
     DWORD ca_bundle_len;
 #endif
+#endif
 
+    chunk->memory = NULL;
+    chunk->size = 0;
+
+#ifdef WITH_CURL
     /* Pair libcurl's global state with the configuration pool lifetime (#3590). */
     if (modsecurity_curl_global_init(mp) != 0) {
         failure = "Unable to initialise libcurl";
@@ -312,29 +379,10 @@ int msc_remote_download_content(apr_pool_t *mp, const char *uri, const char *key
     }
     chunk->memory[0] = '\0';
 
-    memset(id, '\0', sizeof(id));
-    if (msc_status_engine_unique_id(id)) {
-        sprintf(id, "no unique id");
-    }
-    request_headers[0] = apr_psprintf(mp, "ModSec-unique-id: %s", id);
-
-    beacon_str_len = msc_beacon_string(NULL, 0);
-    beacon_str = apr_palloc(mp, beacon_str_len);
-    if (beacon_str != NULL) {
-        msc_beacon_string(beacon_str, beacon_str_len);
-    }
-    request_headers[1] = apr_psprintf(mp, "ModSec-status: %s",
-        beacon_str != NULL ? beacon_str : "Failed to retrieve beacon string");
-    request_headers[2] = key != NULL ? apr_psprintf(mp, "ModSec-key: %s", key) : NULL;
-
-    for (i = 0; i < (key != NULL ? 3U : 2U); i++) {
-        struct curl_slist *next = request_headers[i] != NULL ?
-            curl_slist_append(headers, request_headers[i]) : NULL;
-        if (next == NULL) {
-            failure = "Unable to allocate the libcurl request headers";
-            goto failed;
-        }
-        headers = next;
+    headers = build_download_headers(mp, key);
+    if (headers == NULL) {
+        failure = "Unable to allocate the libcurl request headers";
+        goto failed;
     }
 
 #define SET_DOWNLOAD_OPTION(option, value) do { \
@@ -367,30 +415,15 @@ int msc_remote_download_content(apr_pool_t *mp, const char *uri, const char *key
     SET_DOWNLOAD_OPTION(CURLOPT_CONNECTTIMEOUT, MSC_REMOTE_DOWNLOAD_CONNECT_TIMEOUT);
     SET_DOWNLOAD_OPTION(CURLOPT_TIMEOUT, MSC_REMOTE_DOWNLOAD_TOTAL_TIMEOUT);
     SET_DOWNLOAD_OPTION(CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)MSC_REMOTE_DOWNLOAD_MAX_SIZE);
-    SET_DOWNLOAD_OPTION(CURLOPT_WRITEFUNCTION, msc_curl_write_memory_cb);
+    SET_DOWNLOAD_OPTION(CURLOPT_WRITEFUNCTION, write_callback);
     SET_DOWNLOAD_OPTION(CURLOPT_WRITEDATA, (void *)chunk);
     SET_DOWNLOAD_OPTION(CURLOPT_USERAGENT, "modesecurity");
     SET_DOWNLOAD_OPTION(CURLOPT_HTTPHEADER, headers);
     SET_DOWNLOAD_OPTION(CURLOPT_FAILONERROR, 1L);
 #undef SET_DOWNLOAD_OPTION
 
-    res = curl_easy_perform(curl);
-    if (res == CURLE_FILESIZE_EXCEEDED) {
-        failure = "Response exceeds the 10 MiB limit";
-        goto failed;
-    }
-    if (res != CURLE_OK) {
-        failure = res == CURLE_WRITE_ERROR ? "Unable to buffer the response within the 10 MiB limit" :
-            curl_easy_strerror(res);
-        goto failed;
-    }
-    res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status);
-    if (res != CURLE_OK) {
-        failure = curl_easy_strerror(res);
-        goto failed;
-    }
-    if (http_status != 200) {
-        failure = apr_psprintf(mp, "Expected HTTP 200, received %ld", http_status);
+    failure = receive_download(mp, curl);
+    if (failure != NULL) {
         goto failed;
     }
 
@@ -659,6 +692,41 @@ int msc_remote_decrypt(apr_pool_t *pool,
 }
 #endif
 
+#ifdef WITH_REMOTE_RULES
+static const char *invoke_remote_rule(const cmd_parms *orig_parms,
+    directory_config *context, const char *rule)
+{
+    apr_pool_t *mp = orig_parms->pool;
+    char *cmd_name = ap_getword_conf(mp, &rule);
+    const command_rec *cmd = msc_remote_find_command(cmd_name, security2_module.cmds);
+    cmd_parms *parms;
+    ap_directive_t *directive;
+
+    if (cmd == NULL) {
+        return apr_pstrcat(mp, "Unknown command in config: ", cmd_name, NULL);
+    }
+
+    parms = apr_pmemdup(mp, orig_parms, sizeof(*parms));
+    directive = apr_pcalloc(mp, sizeof(*directive));
+    directive->filename = "remote server";
+    directive->line_num = -1;
+    directive->directive = cmd_name;
+    directive->args = apr_pstrdup(mp, rule);
+    parms->directive = directive;
+
+#ifdef WIN32
+    /* APR may raise an exception on an OS or file permission error. */
+    __try {
+#endif
+        return msc_remote_invoke_cmd(cmd, parms, context, rule);
+#ifdef WIN32
+    } __except(EXCEPTION_EXECUTE_HANDLER) {
+        return "Command failed to execute (check file/folder permissions, syntax, etc.).";
+    }
+#endif
+}
+#endif
+
 /**
  * @brief Add SecRules from a given URI.
  *
@@ -685,20 +753,11 @@ int msc_remote_add_rules_from_uri(cmd_parms *orig_parms,
 
 #ifdef WITH_REMOTE_RULES
     struct msc_curl_memory_buffer_t downloaded_content;
-    unsigned char *plain_text = NULL;
-    int len = 0;
-    int start = 0;
-    int end = 0;
+    char *rule;
+    char *line_end;
     int added_rules = 0;
-    int res = 0;
-    apr_size_t plain_text_len = 0;
-
     apr_pool_t *mp = orig_parms->pool;
-
-    downloaded_content.size = 0;
-    downloaded_content.memory = NULL;
-
-    res = msc_remote_download_content(mp, remote_rules_server->uri,
+    int res = msc_remote_download_content(mp, remote_rules_server->uri,
             remote_rules_server->key, &downloaded_content, error_msg);
     if (*error_msg != NULL)
     {
@@ -712,112 +771,42 @@ int msc_remote_add_rules_from_uri(cmd_parms *orig_parms,
         return res;
     }
 
-    if (remote_rules_server->crypto == 1)
-    {
+    rule = downloaded_content.memory;
+    if (remote_rules_server->crypto == 1) {
 #ifdef WITH_APU_CRYPTO
-        msc_remote_decrypt(mp, remote_rules_server->key, &downloaded_content,
-            &plain_text,
-            &plain_text_len,
-            error_msg);
+        unsigned char *plain_text = NULL;
+        apr_size_t plain_text_len = 0;
 
-        if (*error_msg != NULL)
-        {
-            msc_remote_clean_chunk(&downloaded_content);
-            return -1;
-        }
+        msc_remote_decrypt(mp, remote_rules_server->key, &downloaded_content,
+            &plain_text, &plain_text_len, error_msg);
+        rule = (char *)plain_text;
 #else
         *error_msg = "ModSecurity was not compiled with crypto support.\n";
-        msc_remote_clean_chunk(&downloaded_content);
-        return -1;
 #endif
         msc_remote_clean_chunk(&downloaded_content);
-    }
-    else
-    {
-        plain_text = downloaded_content.memory;
-        plain_text_len = strlen(plain_text);
-    }
-
-    len = 0;
-    plain_text_len = strlen(plain_text);
-    while (len < plain_text_len)
-    {
-        if (plain_text[len]  == '\n')
-        {
-            const char *rule = NULL;
-            char *cmd_name = NULL;
-            const command_rec *cmd;
-
-            ap_directive_t *newdir;
-            cmd_parms *parms = apr_pcalloc(mp, sizeof (cmd_parms));
-
-            rule = plain_text + start;
-            end = len;
-            plain_text[len] = '\0';
- 
-            memcpy(parms, orig_parms, sizeof(cmd_parms));
-
-            if (*rule == '#' || *rule == '\0')
-            {
-               goto next;
-            }
-
-            cmd_name = ap_getword_conf(mp, &rule);
-            cmd = msc_remote_find_command(cmd_name, security2_module.cmds);
-
-            if (cmd == NULL)
-            {
-                *error_msg = apr_pstrcat(mp, "Unknown command in config: ",
-                        cmd_name, NULL);
-                goto parse_failed;
-            }
-
-            newdir = apr_pcalloc(mp, sizeof(ap_directive_t));
-            newdir->filename = "remote server";
-            newdir->line_num = -1;
-            newdir->directive = cmd_name;
-            newdir->args = apr_pstrdup(mp, rule);
-            parms->directive = newdir;
-
-#ifdef WIN32
-            // some config commands fail in APR when there are file
-            // permission issues or other OS-specific problems
-            //
-            __try
-            {
-#endif
-                *error_msg = (char *) msc_remote_invoke_cmd(cmd, parms,
-                        remote_rules_server->context, rule);
-                if (*error_msg != NULL)
-                {
-                    goto parse_failed;
-                }
-
-                added_rules++;
-#ifdef WIN32
-            }
-            __except(EXCEPTION_EXECUTE_HANDLER)
-            {
-                *error_msg = "Command failed to execute (check file/folder" \
-                    "permissions, syntax, etc.).";
-                goto parse_failed;
-            }
-#endif
-
-next:
-            start = end + 1;
+        if (*error_msg != NULL) {
+            return -1;
         }
-        len++;
     }
 
+    while ((line_end = strchr(rule, '\n')) != NULL) {
+        *line_end = '\0';
+        if (*rule != '#' && *rule != '\0') {
+            *error_msg = (char *)invoke_remote_rule(orig_parms, remote_rules_server->context, rule);
+            if (*error_msg != NULL) {
+                break;
+            }
+            added_rules++;
+        }
+        rule = line_end + 1;
+    }
+
+    msc_remote_clean_chunk(&downloaded_content);
+    if (*error_msg != NULL) {
+        return -1;
+    }
     remote_rules_server->amount_of_rules = added_rules;
-
-    msc_remote_clean_chunk(&downloaded_content);
     return 0;
-
-parse_failed:
-    msc_remote_clean_chunk(&downloaded_content);
-    return -1;
 #else
     *error_msg = "SecRemoteRules was not enabled during ModSecurity " \
         "compilation.";

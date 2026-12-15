@@ -27,6 +27,7 @@
 #endif
 
 #include "modsecurity.h"
+#include "msc_curl_buffer.h"
 #include "re.h"
 #include "msc_tree.h"
 
@@ -175,19 +176,6 @@ char DSOLOCAL *get_username(apr_pool_t* mp);
 const char* id_log(msre_rule* rule);
 
 int read_line(char *buff, int size, FILE *fp);
-
-struct msc_curl_memory_buffer_t
-{
-   char *memory;
-   size_t size;
-};
-
-#ifdef WITH_CURL
-#define MSC_REMOTE_DOWNLOAD_MAX_SIZE (10U * 1024U * 1024U)
-
-size_t msc_curl_write_memory_cb(char *contents, size_t size,
-    size_t nmemb, void *userp);
-#endif
 
 #ifdef WIN32
 char *strtok_r(char *str, const char *delim, char **nextp);

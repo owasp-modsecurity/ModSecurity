@@ -32,10 +32,6 @@
 
 #include "msc_remote_rules.h"
 
-#ifdef WITH_CURL
-#include "curl/curl.h"
-#endif
-
 /**
  * NOTE: Be careful as these can ONLY be used on static values for X.
  * (i.e. VALID_HEX(c++) will NOT work)
@@ -2832,43 +2828,6 @@ int ip_tree_from_param(apr_pool_t *mp,
     return 0;
 }
 
-#ifdef WITH_CURL
-size_t msc_curl_write_memory_cb(char *contents, size_t size,
-        size_t nmemb, void *userp)
-{
-    struct msc_curl_memory_buffer_t *mem = (struct msc_curl_memory_buffer_t *)userp;
-    char *memory;
-    size_t realsize;
-#ifdef CURL_WRITEFUNC_ERROR
-    const size_t write_error = CURL_WRITEFUNC_ERROR;
-#else
-    const size_t write_error = 0;
-#endif
-
-    if (size == 0 || nmemb == 0) {
-        return 0;
-    }
-
-    /* Check the remaining space before multiplying the callback arguments. */
-    if (mem->size > MSC_REMOTE_DOWNLOAD_MAX_SIZE ||
-        nmemb > (MSC_REMOTE_DOWNLOAD_MAX_SIZE - mem->size) / size) {
-        return write_error;
-    }
-
-    realsize = size * nmemb;
-    memory = realloc(mem->memory, mem->size + realsize + 1);
-    if (memory == NULL) {
-        return write_error;
-    }
-
-    memcpy(memory + mem->size, contents, realsize);
-    mem->size += realsize;
-    memory[mem->size] = '\0';
-    mem->memory = memory;
-
-    return realsize;
-}
-#endif
 
 #ifdef WIN32
 char* strtok_r(

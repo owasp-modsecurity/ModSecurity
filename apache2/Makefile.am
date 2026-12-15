@@ -1,5 +1,6 @@
 pkglibdir = $(prefix)/lib
 pkglib_LTLIBRARIES = mod_security2.la
+noinst_HEADERS = msc_curl_buffer.h
 
 mod_security2_la_SOURCES = acmp.c \
     apache2_config.c \

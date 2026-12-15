@@ -536,55 +536,6 @@ static void init_msr(void)
     g_msr->collections_dirty = apr_table_make(g_mp, 1);
 }
 
-static int test_curl_write_callback(void)
-{
-#ifdef WITH_CURL
-    struct msc_curl_memory_buffer_t chunk = { NULL, 0 };
-    char first[] = "first";
-    char second[] = " chunk";
-    char byte[] = "x";
-    char *full_buffer;
-    int result;
-
-    result = msc_curl_write_memory_cb(first, 1, strlen(first), &chunk) == strlen(first)
-        && msc_curl_write_memory_cb(second, 1, strlen(second), &chunk) == strlen(second)
-        && chunk.size == strlen("first chunk")
-        && strcmp(chunk.memory, "first chunk") == 0;
-    msc_remote_clean_chunk(&chunk);
-    if (!result) {
-        fprintf(stderr, "Remote download write callback: failed to append chunks\n");
-        return 1;
-    }
-
-    chunk.memory = malloc(MSC_REMOTE_DOWNLOAD_MAX_SIZE + 1U);
-    if (chunk.memory == NULL) {
-        fprintf(stderr, "Remote download write callback: test allocation failed\n");
-        return 1;
-    }
-    chunk.size = MSC_REMOTE_DOWNLOAD_MAX_SIZE - 1U;
-    if (msc_curl_write_memory_cb(byte, 1, 1, &chunk) != 1
-        || chunk.size != MSC_REMOTE_DOWNLOAD_MAX_SIZE
-        || chunk.memory[chunk.size - 1] != 'x' || chunk.memory[chunk.size] != '\0') {
-        msc_remote_clean_chunk(&chunk);
-        fprintf(stderr, "Remote download write callback: exact limit should succeed\n");
-        return 1;
-    }
-
-    full_buffer = chunk.memory;
-    result = msc_curl_write_memory_cb(byte, 1, 1, &chunk) != 1
-        && chunk.memory == full_buffer && chunk.size == MSC_REMOTE_DOWNLOAD_MAX_SIZE;
-    msc_remote_clean_chunk(&chunk);
-    if (!result) {
-        fprintf(stderr, "Remote download write callback: limit should preserve the buffer\n");
-        return 1;
-    }
-    printf("Remote download write callback tests passed.\n");
-#else
-    printf("Remote download write callback tests skipped without libcurl.\n");
-#endif
-    return 0;
-}
-
 /**
  * Usage text.
  */
@@ -701,10 +652,6 @@ int main(int argc, const char * const argv[])
             exit(1);
         }
     } while (rc != APR_EOF);
-
-    if (type != NULL && strcmp(type, "curl-write") == 0) {
-        return test_curl_write_callback();
-    }
 
     rc = apr_getopt_init(&opt, g_mp, argc, argv);
     if (!type || !name || !param) {

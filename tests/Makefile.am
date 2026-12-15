@@ -1,4 +1,4 @@
-check_PROGRAMS = msc_test
+check_PROGRAMS = msc_test msc_test_curl_buffer
 msc_test_SOURCES = msc_test.c \
     ../apache2/acmp.c \
     ../apache2/others/libinjection/src/libinjection_html5.c \
@@ -74,8 +74,12 @@ msc_test_LDFLAGS = @APR_LDFLAGS@ \
     @YAJL_LDFLAGS@ \
     @SSDEEP_LDFLAGS@
 
+msc_test_curl_buffer_SOURCES = msc_test_curl_buffer.c
+msc_test_curl_buffer_CFLAGS = @CURL_CFLAGS@
+msc_test_curl_buffer_CPPFLAGS = -I$(top_srcdir)/apache2
+
 check_SCRIPTS = run-unit-tests.pl
-TESTS = $(check_SCRIPTS)
+TESTS = $(check_SCRIPTS) msc_test_curl_buffer
 
 test: check
 
