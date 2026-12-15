@@ -243,26 +243,26 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 #endif
 
 #ifdef WITH_GEOIP
-    if (m_version == VERSION_GEOIP) {
-        if (m_gi->databaseType == GEOIP_COUNTRY_EDITION) {
-            struct in_addr address;
-            if (target.find('\0') != std::string::npos ||
-                inet_pton(AF_INET, target.c_str(), &address) != 1) {
-                if (debug) {
-                    debug(4, "GeoIP: Expected a numeric IPv4 address.");
-                }
-                return false;
+    if (m_version == VERSION_GEOIP && m_gi->databaseType == GEOIP_COUNTRY_EDITION) {
+        struct in_addr address;
+        if (target.find('\0') != std::string::npos ||
+            inet_pton(AF_INET, target.c_str(), &address) != 1) {
+            if (debug) {
+                debug(4, "GeoIP: Expected a numeric IPv4 address.");
             }
-            const char *countryCode = GeoIP_country_code_by_ipnum(m_gi, ntohl(address.s_addr));
-            if (!countryCode) {
-                return false;
-            }
-            if (trans) {
-                trans->m_variableGeo.set("COUNTRY_CODE", countryCode, 0);
-            }
-            return true;
+            return false;
         }
+        const char *countryCode = GeoIP_country_code_by_ipnum(m_gi, ntohl(address.s_addr));
+        if (!countryCode) {
+            return false;
+        }
+        if (trans) {
+            trans->m_variableGeo.set("COUNTRY_CODE", countryCode, 0);
+        }
+        return true;
+    }
 
+    if (m_version == VERSION_GEOIP) {
         GeoIPRecord *gir;
         gir = GeoIP_record_by_name(m_gi, target.c_str());
         if (gir == NULL) {
