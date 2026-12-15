@@ -145,8 +145,24 @@ include_package(yajl HAVE_YAJL)
 include_package(libxml2 HAVE_LIBXML2)
 include_package(lua HAVE_LUA)
 if(HAVE_CURL)
-  # Windows uses CURLSSLOPT_NATIVE_CA, introduced in libcurl 7.71.0.
-  find_package(CURL 7.71.0 REQUIRED)
+  find_package(CURL REQUIRED)
+
+  # Check the API on the selected target so newer major releases work too.
+  include(CheckCXXSourceCompiles)
+  include(CMakePushCheckState)
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_LIBRARIES CURL::libcurl)
+  unset(CURL_HAS_NATIVE_CA CACHE)
+  check_cxx_source_compiles([=[
+    #include <curl/curl.h>
+    int main() {
+      return curl_easy_setopt(nullptr, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+    }
+  ]=] CURL_HAS_NATIVE_CA)
+  cmake_pop_check_state()
+  if(NOT CURL_HAS_NATIVE_CA)
+    message(FATAL_ERROR "Windows curl support requires libcurl 7.71.0 or newer with CURLSSLOPT_NATIVE_CA")
+  endif()
 endif()
 include_package(lmdb HAVE_LMDB)
 include_package(maxminddb HAVE_MAXMIND)
