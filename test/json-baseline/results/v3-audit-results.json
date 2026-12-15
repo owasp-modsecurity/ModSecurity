@@ -152,5 +152,13 @@
     "SKIP": 0,
     "BLOCKED": 0,
     "XFAIL": 0
+  },
+  "execution_context": {
+    "release": "v3.0.18",
+    "original_commit": "98f35453fc7e555bf7e2a1ed663e4b908bbada55",
+    "test_harness_commit": "fd824959be39712a20c0cdb51f7b63dc309e7cf0",
+    "library_sha256": "062436ab798cc998047ed3a2d4b51632faca03f60d97215f231ad2ce05f7f22f",
+    "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "yajl_version": "2.1.0"
   }
 }

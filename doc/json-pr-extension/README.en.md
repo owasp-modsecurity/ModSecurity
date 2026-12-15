@@ -49,7 +49,7 @@ own interfaces. No jsonbench adapter implementation is copied or used as the
 specification for ModSecurity.
 
 The [original investigation snapshot](https://github.com/Easton97-Jens/ModSecurity/tree/dd63a59e3a993faf4e74b08979e39986e1df4d2c)
-retains the detailed historical narrative. JSON catalogs/provenance in this
-directory and [archived results](../../test/json-baseline/results/) retain their
-original revisions and timestamps; they are not regenerated current evidence.
-The current PR's changes are recorded in Git rather than duplicate review diaries.
+retains the detailed historical narrative. The JSON catalogs and provenance in
+this directory describe those earlier runs. The [recorded result files](../../test/json-baseline/results/)
+were refreshed on v3.0.18. Each result identifies its production revision and
+build. The earlier result files are available in Git history.

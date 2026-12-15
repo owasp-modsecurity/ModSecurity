@@ -1,9 +1,9 @@
 {
-  "base": "8271c9d3bc0abcbd1189f5414c196c336c959047",
+  "base": "98f35453fc7e555bf7e2a1ed663e4b908bbada55",
   "original": [
     {
       "suite": "request-body-parser-json.json",
-      "stage": "original-before-additions",
+      "stage": "upstream-fixture",
       "PASS": 6,
       "FAIL": 0,
       "SKIP": 0,
@@ -12,7 +12,7 @@
     },
     {
       "suite": "issue-1576.json",
-      "stage": "original-before-additions",
+      "stage": "upstream-fixture",
       "PASS": 3,
       "FAIL": 0,
       "SKIP": 0,
@@ -21,7 +21,7 @@
     },
     {
       "suite": "secargumentslimit.json",
-      "stage": "original-before-additions",
+      "stage": "upstream-fixture",
       "PASS": 2,
       "FAIL": 0,
       "SKIP": 0,
@@ -30,17 +30,18 @@
     },
     {
       "suite": "auditlog.json",
-      "stage": "original-before-additions",
+      "stage": "upstream-fixture",
       "PASS": 15,
       "FAIL": 0,
       "SKIP": 0,
       "BLOCKED": 0,
-      "disabled": 0
+      "disabled": 0,
+      "audit_log_paths": "Redirected to a private temporary directory."
     },
     {
       "suite": "config-body_limits.json",
-      "stage": "original-before-additions",
-      "PASS": 16,
+      "stage": "upstream-fixture",
+      "PASS": 37,
       "FAIL": 0,
       "SKIP": 0,
       "BLOCKED": 0,
@@ -48,7 +49,7 @@
     },
     {
       "suite": "transformations.json",
-      "stage": "original-before-additions",
+      "stage": "upstream-fixture",
       "PASS": 8,
       "FAIL": 0,
       "SKIP": 0,
@@ -58,44 +59,23 @@
   ],
   "extended_native": {
     "request-body-parser-json.json": {
-      "PASS": 9,
+      "PASS": 11,
       "FAIL": 0,
       "SKIP": 0,
-      "BLOCKED": 0
+      "BLOCKED": 0,
+      "XFAIL": 0
     }
   },
   "request": "v3-request-results.json",
   "audit": "v3-audit-results.json",
   "sanitizer": {
-    "instrumented": [
-      "test/json-baseline/probe.cc",
-      "original src/request_body_processor/json.cc"
-    ],
-    "not_instrumented": [
-      "remaining libmodsecurity",
-      "YAJL",
-      "system libraries"
-    ],
     "asan_ubsan": {
       "PASS": 7,
       "FAIL": 0,
       "SKIP": 0,
       "BLOCKED": 0,
+      "XFAIL": 0,
       "leak_detection": false
-    },
-    "lsan_attempt": {
-      "reason": "LeakSanitizer fatal environment error: does not work under ptrace",
-      "interpretation": "Leak check blocked by sandbox, not six demonstrated application leaks",
-      "raw_runner_counts": {
-        "PASS": 0,
-        "FAIL": 6,
-        "BLOCKED": 0
-      },
-      "diagnosed_counts": {
-        "PASS": 0,
-        "FAIL": 0,
-        "BLOCKED": 6
-      }
     }
   },
   "request_counts": {
@@ -125,5 +105,20 @@
     "SKIP": 0,
     "BLOCKED": 0,
     "XFAIL": 0
+  },
+  "profile_counts": {
+    "PASS": 405,
+    "FAIL": 20,
+    "SKIP": 0,
+    "BLOCKED": 0,
+    "XFAIL": 0
+  },
+  "execution_context": {
+    "release": "v3.0.18",
+    "original_commit": "98f35453fc7e555bf7e2a1ed663e4b908bbada55",
+    "test_harness_commit": "fd824959be39712a20c0cdb51f7b63dc309e7cf0",
+    "library_sha256": "062436ab798cc998047ed3a2d4b51632faca03f60d97215f231ad2ce05f7f22f",
+    "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "yajl_version": "2.1.0"
   }
 }

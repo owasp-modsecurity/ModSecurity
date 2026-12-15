@@ -51,10 +51,11 @@ existing behavior; it is not approval of every behavior. The requirements
 profile includes unmet guarantees and open policy proposals, so a nonzero exit
 must not be hidden with XFAIL or `continue-on-error`.
 
-CI uploads the evidence even after failures. Judge each commit by its own run,
-not by archived counts. The original machine-readable reports in
-[`test/json-baseline/results/`](test/json-baseline/results/) and
-[`doc/json-pr-extension/`](doc/json-pr-extension/) are historical evidence only.
+CI uploads evidence even after failures. Judge each commit by its own run.
+The checked-in [result files](test/json-baseline/results/) record a fresh run
+of the suites on v3.0.18. Each report identifies the engine and test harness
+revisions. The [investigation artifacts](doc/json-pr-extension/) document
+the earlier runs.
 
 ## Harness checks and scope
 
