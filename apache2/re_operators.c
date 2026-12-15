@@ -149,6 +149,20 @@ static int msre_op_ipmatch_param_init(msre_rule *rule, char **error_msg) {
     return 1;
 }
 
+/* A copy of the value terminated at value_len, for operators that read it as
+ * a C string (the value is not always NUL-terminated there: in-place
+ * transformations that shorten it leave the old bytes behind). It is taken
+ * from the per-rule pool, which is cleared before the next rule, so that a
+ * large value inspected by many rules is not kept for the whole transaction.
+ * Callers must not keep a pointer into the result beyond the operator call
+ * (format messages and variables into msr->mp).
+ */
+static const char *msre_op_value_copy(modsec_rec *msr, const msre_var *var) {
+    apr_pool_t *pool = (msr->msc_rule_mptmp != NULL) ? msr->msc_rule_mptmp : msr->mp;
+
+    return apr_pstrmemdup(pool, var->value, var->value_len);
+}
+
 /**
 * \brief Execution function to ipmatch operator
 *
@@ -157,15 +171,15 @@ static int msre_op_ipmatch_param_init(msre_rule *rule, char **error_msg) {
 * \param var Pointer to variable structure
 * \param error_msg Pointer to error msg
 *
-* \retval -1 On Failure
 * \retval 1 On Match
-* \retval 0 On No Match
+* \retval 0 On No Match (also for a value that is not an IP address)
 */
 static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *var, char **error_msg) {
     assert(msr != NULL);
     assert(var != NULL);
     assert(error_msg != NULL);
     TreeRoot *rtree = NULL;
+    const char *ip = NULL;
     int res = 0;
 
     *error_msg = NULL;
@@ -177,15 +191,47 @@ static int msre_op_ipmatch_execute(modsec_rec *msr, msre_rule *rule, msre_var *v
 
     rtree = rule->ip_op;
 
-    res = tree_contains_ip(msr->mp, rtree, var->value, NULL, error_msg);
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    ip = msre_op_value_copy(msr, var);
+    if (ip == NULL) {
+        /* No value is not an address: no match, as for other operators. */
+        msr_log(msr, 4, "IPmatch: no value to inspect at %s.", var->name);
+        return 0;
+    }
+
+    /* A value that is not an IP address is not in the list: it is a non-match,
+     * not an operator error. An error would abandon the rule, so its later
+     * targets would not be checked and a negated rule would not fire, for any
+     * value a client can put into a target (X-Forwarded-For: unknown).
+     *
+     * Such a value is logged at level 4: level 1-3 would make every request
+     * that carries one relevant for the audit log.
+     *
+     * A value with a NUL byte is never an address either, but a backend that
+     * reads it as a C string sees the address before the NUL. A negated rule
+     * (an allow-list, !@ipMatch) fires, so "10.0.0.1%00x" does not get
+     * through. A non-negated rule looks up the part before the NUL, which is
+     * what such a backend sees: a deny-list still denies "10.0.0.1%00x", and
+     * a rule that relaxes inspection for listed addresses fires only for an
+     * address in the list, as without the NUL byte.
+     */
+    if (memchr(var->value, '\0', var->value_len) != NULL) {
+        msr_log(msr, 1, "IPmatch: bad IP specification at %s (NUL byte), not an address.",
+            var->name);
+        if (rule->op_negated) return 0;
+        /* non-negated: the lookup below reads up to the NUL */
+    }
+
+    res = tree_contains_ip(msr->mp, rtree, ip, NULL, error_msg);
 
     if (res < 0) {
-        msr_log(msr, 1, "%s", *error_msg);
+        msr_log(msr, 4, "%s", *error_msg);
         *error_msg = NULL;
+        return 0;
     }
-    
+
     if (res > 0) {
-        *error_msg = apr_psprintf(msr->mp, "IPmatch: \"%s\" matched at %s.", var->value, var->name);
+        *error_msg = apr_psprintf(msr->mp, "IPmatch: \"%s\" matched at %s.", ip, var->name);
     }
 
     return res;
@@ -285,9 +331,8 @@ static int msre_op_ipmatchFromFile_param_init(msre_rule *rule, char **error_msg)
 * \param var Pointer to variable structure
 * \param error_msg Pointer to error msg
 *
-* \retval -1 On Failure
 * \retval 1 On Match
-* \retval 0 On No Match
+* \retval 0 On No Match (also for a value that is not an IP address)
 */
 static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
     msre_var *var, char **error_msg) {
@@ -296,6 +341,7 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
     assert(var != NULL);
     assert(error_msg != NULL);
     TreeRoot *rtree = (TreeRoot *)rule->op_param_data;
+    const char *ip = NULL;
     int res = 0;
 
     *error_msg = NULL;
@@ -315,15 +361,36 @@ static int msre_op_ipmatchFromFile_execute(modsec_rec *msr, msre_rule *rule,
             rtree->ipv4_tree->count, rtree->ipv6_tree->count);
     }
 
-    res = tree_contains_ip(msr->mp, rtree, var->value, msr,
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    ip = msre_op_value_copy(msr, var);
+    if (ip == NULL) {
+        /* No value is not an address: no match, as for other operators. */
+        msr_log(msr, 4, "IPmatchFromFile: no value to inspect at %s.", var->name);
+        return 0;
+    }
+
+    /* As in @ipMatch: a value with a NUL byte fires a negated rule and is
+     * looked up up to the NUL otherwise (logged at level 1); a value that is
+     * not an address is a non-match (logged at level 4). */
+    if (memchr(var->value, '\0', var->value_len) != NULL) {
+        msr_log(msr, 1, "IPmatchFromFile: bad IP specification at %s (NUL byte), not an address.",
+            var->name);
+        if (rule->op_negated) return 0;
+        /* non-negated: the lookup below reads up to the NUL */
+    }
+
+    res = tree_contains_ip(msr->mp, rtree, ip, msr,
         error_msg);
 
-    if (res < 0)
-        msr_log(msr, 9, "%s", *error_msg);
+    if (res < 0) {
+        msr_log(msr, 4, "%s", *error_msg);
+        *error_msg = NULL;
+        return 0;
+    }
 
     if (res > 0)
         *error_msg = apr_psprintf(msr->mp, "IPmatchFromFile: \"%s\" matched at " \
-        "%s.", var->value, var->name);
+        "%s.", ip, var->name);
 
     return res;
 }
@@ -354,6 +421,96 @@ static char *param_remove_escape(msre_rule *rule, char *str, int len)  {
     return ret;
 }
 
+#if !defined(MSC_TEST)
+static int msre_op_set_tx_flag(modsec_rec *msr, const char *name);
+static int msre_op_pcre_limits_exceeded(int rc);
+static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
+        const char *my_error_msg, char **error_msg);
+
+/* The options the ap_pregcomp() of each build used for @rsub, so that a
+ * pattern matches as before:
+ * - Apache: httpd's ap_regcomp() (util_pcre.c) adds DUPNAMES, and DOTALL and
+ *   DOLLAR_ENDONLY (AP_REG_DEFAULT, the default of RegexDefaultOptions, on
+ *   httpd releases that have it; RegexDefaultOptions is not applied here);
+ * - IIS and the standalone build: ap_regcomp() in standalone/regex.c adds
+ *   none of them. */
+#ifndef WITH_PCRE
+#if defined(VERSION_IIS) || defined(VERSION_STANDALONE)
+#define RSUB_PCRE_OPTIONS 0
+#else
+#define RSUB_PCRE_OPTIONS (PCRE2_DUPNAMES | PCRE2_DOTALL | PCRE2_DOLLAR_ENDONLY)
+#endif
+#define RSUB_PCRE_CASELESS PCRE2_CASELESS
+#define RSUB_PCRE_NOTEMPTY_ATSTART PCRE2_NOTEMPTY_ATSTART
+#define RSUB_PCRE_NOTEMPTY PCRE2_NOTEMPTY
+#else
+#if defined(VERSION_IIS) || defined(VERSION_STANDALONE)
+#define RSUB_PCRE_OPTIONS 0
+#else
+#define RSUB_PCRE_OPTIONS (PCRE_DUPNAMES | PCRE_DOTALL | PCRE_DOLLAR_ENDONLY)
+#endif
+#define RSUB_PCRE_CASELESS PCRE_CASELESS
+#define RSUB_PCRE_NOTEMPTY_ATSTART PCRE_NOTEMPTY_ATSTART
+#define RSUB_PCRE_NOTEMPTY PCRE_NOTEMPTY
+#endif
+
+/* Extra room in the first output buffer of @rsub, for replacements longer
+ * than their match (the buffer grows when it is not enough) */
+#define RSUB_OUTPUT_HEADROOM (10 * 1024)
+
+/* Makes room for need more bytes (and a terminating NUL) in the @rsub output
+ * buffer *buf, which holds size bytes in *maxsize: the buffer is at least
+ * doubled and what it holds is copied over, so that the rewrite goes on
+ * where it is. Returns 0 when the size does not fit in an unsigned int or
+ * the allocation fails. */
+static int msre_op_rsub_reserve(apr_pool_t *mp, char **buf,
+        unsigned int *maxsize, unsigned int size, unsigned int need)
+{
+    unsigned int want, grown;
+    char *bigger;
+
+    if (need <= *maxsize - size) return 1;
+    if (need > UINT_MAX - 1 - size) return 0;
+    want = size + need;
+    grown = (*maxsize > (UINT_MAX - 1) / 2) ? UINT_MAX - 1 : *maxsize * 2;
+    if (grown < want) grown = want;
+
+    bigger = apr_palloc(mp, grown + 1);
+    if (bigger == NULL) return 0;
+    memcpy(bigger, *buf, size);
+    *buf = bigger;
+    *maxsize = grown;
+
+    return 1;
+}
+
+/* @rsub d: the text written in the rule keeps the escaping it always had
+ * (log_escape_re(): only + . [ ] ( ) ? / and the backslash, so ^ $ | * { }
+ * written by the rule author stay regex syntax). */
+static char *msre_op_rsub_escape_rule_text(apr_pool_t *mp, const char *text,
+        unsigned long int text_length)
+{
+    return log_escape_re(mp, apr_pstrmemdup(mp, text, text_length));
+}
+
+/* @rsub d: the value of a macro (request data) is matched literally:
+ * every metacharacter and NUL byte is escaped (log_escape_re_literal()). */
+static char *msre_op_rsub_escape_macro_value(apr_pool_t *mp, const char *text,
+        unsigned long int text_length)
+{
+    return log_escape_re_literal(mp, text, text_length);
+}
+
+/* Compiles an @rsub pattern with the options above, the i flag of the rule
+ * and the configured PCRE limits (as for @rx) */
+static msc_regex_t *msre_op_rsub_compile(apr_pool_t *mp, msre_rule *rule,
+        const char *pattern, const char **errptr, int *erroffset)
+{
+    return msc_pregcomp_ex(mp, pattern,
+            RSUB_PCRE_OPTIONS | (rule->sub_ignore_case ? RSUB_PCRE_CASELESS : 0),
+            errptr, erroffset, msc_pcre_match_limit, msc_pcre_match_limit_recursion);
+}
+
 /**
  * \brief Init function to rsub operator
  *
@@ -363,7 +520,6 @@ static char *param_remove_escape(msre_rule *rule, char *str, int len)  {
  * \retval 1 On Success
  * \retval 0 On Fail
  */
-#if !defined(MSC_TEST)
 static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
     assert(rule != NULL);
     assert(rule->ruleset != NULL);
@@ -373,11 +529,9 @@ static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
         ap_log_perror(APLOG_MARK, APLOG_EMERG, 0, rule->ruleset->mp, "msre_op_rsub_param_init: error_msg is NULL");
         return -1;
     }
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-    ap_regex_t *regex;
-#else
-    regex_t     *regex;
-#endif
+    msc_regex_t *regex;
+    const char *errptr = NULL;
+    int erroffset = 0;
     const char *pattern = NULL;
     const char *line = NULL;
     char *reg_pattern = NULL;
@@ -477,17 +631,24 @@ static int msre_op_rsub_param_init(msre_rule *rule, char **error_msg) {
         }
     }
 
+    rule->sub_ignore_case = ignore_case;
+
     e_pattern = param_remove_escape(rule, reg_pattern, strlen(reg_pattern));
     pattern = apr_pstrndup(rule->ruleset->mp, e_pattern, strlen(e_pattern));
 
     if(strstr(pattern,"%{") == NULL)    {
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-        regex = ap_pregcomp(rule->ruleset->mp, pattern, AP_REG_EXTENDED |
-                (ignore_case ? AP_REG_ICASE : 0));
-#else
-        regex = ap_pregcomp(rule->ruleset->mp, pattern, REG_EXTENDED |
-                (ignore_case ? REG_ICASE : 0));
-#endif
+        /* Compiled with the configured limits, as for @rx */
+        regex = msre_op_rsub_compile(rule->ruleset->mp, rule, pattern,
+                &errptr, &erroffset);
+        if (regex == NULL) {
+            if (errptr != NULL) {
+                *error_msg = apr_psprintf(rule->ruleset->mp, "Error compiling pattern (offset %d): %s",
+                        erroffset, errptr);
+            } else {
+                *error_msg = apr_psprintf(rule->ruleset->mp, "Error compiling pattern: memory allocation failed");
+            }
+            return 0;
+        }
         rule->sub_regex = regex;
     } else {
         rule->re_precomp = 1;
@@ -525,17 +686,20 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         msr_log(msr, 1, "rsub: Memory allocation error");
         return -1;
     }
-    char *offset = NULL;
+    msc_regex_t *regex = NULL;
+    unsigned int copied = 0;
+    int options = 0, base_options = 0;
     char *data = NULL, *pattern = NULL;
-    char *data_out = NULL;
+    char *my_error_msg = NULL;
+    const char *nul = NULL;
+    const char *errptr = NULL;
+    int erroffset = 0;
     unsigned int size = 0;
     unsigned int maxsize=0;
-    int output_body = 0, input_body = 0, sl;
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-    ap_regmatch_t pmatch[AP_MAX_REG_MATCH];
-#else
-    regmatch_t  pmatch[AP_MAX_REG_MATCH];
-#endif
+    unsigned int sl;
+    int output_body = 0, input_body = 0;
+    int ovector[33];
+    int rc;
 
     *error_msg = NULL;
 
@@ -551,33 +715,62 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
         re_pattern->value = apr_pstrndup(msr->mp, rule->re_str, strlen(rule->re_str));
         re_pattern->value_len = strlen(re_pattern->value);
 
-        expand_macros(msr, re_pattern, rule, msr->mp);
+        if(rule->escape_re == 1)    {
+            /* Each part is escaped before the parts are joined: the rule
+             * text as it always was, the macro values (request data, by
+             * length: a NUL byte is written as \x00) as literals. */
+            if (expand_macros_ex(msr, re_pattern, rule, msr->mp,
+                    msre_op_rsub_escape_rule_text, msre_op_rsub_escape_macro_value) < 0) {
+                *error_msg = "Internal Error: cannot allocate memory";
+                return -1;
+            }
+            /* With the rule's own | * ? { } kept as syntax, empty or missing
+             * macro values can leave a pattern that matches the empty
+             * string (s/%{X-A}|%{X-B}/x/d without X-A): an empty match is
+             * not a match here, so that the client cannot make the
+             * replacement go in at every byte. Such patterns hung before
+             * 2.9.16. */
+            base_options = RSUB_PCRE_NOTEMPTY;
+        } else {
+            expand_macros(msr, re_pattern, rule, msr->mp);
+        }
 
-        if(strlen(re_pattern->value) > 0)   {
-            if(rule->escape_re == 1)    {
-                pattern = log_escape_re(msr->mp, re_pattern->value);
+        if(rule->escape_re == 1)    {
+            if(re_pattern->value_len > 0)   {
+                pattern = re_pattern->value;
                 if (msr->txcfg->debuglog_level >= 6) {
                     msr_log(msr, 6, "Escaping pattern [%s]",pattern);
                 }
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-                rule->sub_regex = ap_pregcomp(msr->mp, pattern, AP_REG_EXTENDED);
-#else
-                rule->sub_regex = ap_pregcomp(msr->mp, pattern, REG_EXTENDED);
-#endif
-            } else  {
-#if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 0
-                rule->sub_regex = ap_pregcomp(msr->mp, re_pattern->value, AP_REG_EXTENDED);
-#else
-                rule->sub_regex = ap_pregcomp(msr->mp, re_pattern->value, REG_EXTENDED);
-#endif
+                regex = msre_op_rsub_compile(msr->mp, rule, pattern,
+                        &errptr, &erroffset);
             }
-        } else    {
-            rule->sub_regex = NULL;
+        } else if((nul = memchr(re_pattern->value, '\0', re_pattern->value_len)) != NULL)   {
+            /* The pattern is compiled as a C string: a NUL byte from the
+             * expanded data would cut it short. It is refused like a
+             * pattern that does not compile. */
+            errptr = "the expanded pattern contains a NUL byte";
+            erroffset = (int)(nul - re_pattern->value);
+        } else if(re_pattern->value_len > 0)   {
+            regex = msre_op_rsub_compile(msr->mp, rule, re_pattern->value,
+                    &errptr, &erroffset);
         }
-
+        /* The regex compiled from the expanded pattern belongs to this
+         * request (msr->mp): it is not stored in the rule, which is shared
+         * by all requests and threads. */
+    } else {
+        regex = rule->sub_regex;
     }
 
-    if(rule->sub_regex == NULL)   {
+    if(regex == NULL)   {
+        if (errptr != NULL) {
+            /* As with @rx: the error is logged, the flag is set, and the
+             * rule neither matches nor mismatches. The data is unchanged. */
+            *error_msg = apr_psprintf(msr->mp, "Error compiling pattern (offset %d): %s",
+                    erroffset, errptr);
+            msr_log(msr, 3, "%s.", *error_msg);
+            if (msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR") < 0) return -1;
+            return rule->op_negated;
+        }
         *error_msg = "Internal Error: regex data is null.";
         return -1;
     }
@@ -588,74 +781,137 @@ static int msre_op_rsub_execute(modsec_rec *msr, msre_rule *rule, msre_var *var,
     if(strstr(rule->sub_str,"%{") != NULL)
         expand_macros(msr, str, rule, msr->mp);
 
-    maxsize=var->value_len+(AP_MAX_REG_MATCH*1024)+1;
-
-nextround:
-
-    data = apr_pcalloc(msr->mp, maxsize+1);
-
+    if (var->value_len > UINT_MAX - 1 - RSUB_OUTPUT_HEADROOM) {
+        *error_msg = "Internal Error: cannot allocate memory";
+        return -1;
+    }
+    maxsize = var->value_len + RSUB_OUTPUT_HEADROOM;
+    data = apr_palloc(msr->mp, maxsize + 1);
     if(data == NULL) {
         *error_msg = "Internal Error: cannot allocate memory";
         return -1;
     }
-
-    data_out=data;
     size=0;
-    for (offset = (char*)var->value; !ap_regexec(rule->sub_regex,  offset, AP_MAX_REG_MATCH, pmatch, 0); )  {
+
+    /* The subject is passed with its length: it is not a C string (it can
+     * contain NUL bytes), and measuring it before every match would be
+     * quadratic. The output buffer grows in place
+     * (msre_op_rsub_reserve()), so the rewrite is a single pass. copied is
+     * how much of the data is already in data; each search starts there,
+     * with the rest of the data as the subject (so ^, \A, \b and
+     * lookbehinds see the end of the previous match as the start of the
+     * data, as they always did). */
+    copied = 0;
+    options = base_options;
+    while ((rc = msc_regexec_ex(regex, var->value + copied, var->value_len - copied,
+            0, options, ovector, 30, &my_error_msg)) >= 0)
+    {
         //Copy of data before the regex match
         int i;
-        int s = pmatch [0].rm_so;
-        int p_len=pmatch [0].rm_eo - pmatch [0].rm_so;
-        if (size+s>maxsize) {
-            maxsize*=2;
-            goto nextround;
+        unsigned int s = (unsigned int)ovector[0];
+        unsigned int e = (unsigned int)ovector[1];
+
+        /* \K in a lookaround (PCRE1, PCRE2 before 10.38), or reached
+         * through a subroutine call in one (up to PCRE2 10.46), can end a
+         * match before its start. msc_regexec_ex() already reports such a
+         * match as an empty match where it ends; this guard stays as a
+         * safety net. */
+        if (e < s) s = e;
+
+        /* Asked for no empty match at the start, but given one (\K can do
+         * that): copy one byte and search on after it, so that the loop
+         * always moves on. */
+        if ((options != 0) && (e == 0)) {
+            if (copied >= var->value_len) break;
+            if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
+                *error_msg = "Internal Error: cannot allocate memory";
+                return -1;
+            }
+            data[size++] = var->value[copied];
+            copied++;
+            options = base_options;
+            continue;
         }
-        memcpy(data_out,offset,s);
-        data_out+=s;
-        size+=s;
+
+        if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, s)) {
+            *error_msg = "Internal Error: cannot allocate memory";
+            return -1;
+        }
+        memcpy(data + size, var->value + copied, s);
+        size += s;
 
         //Copy of regex match with replacing data \1..\9
         for(i=0;i<str->value_len;)  {
             char *x = str->value+i;
             if (*x == '\\' && *(x + 1) > '0' && *(x + 1) <= '9') {
                 int capture=*(x + 1) - 48;
-                int capture_len=pmatch[capture].rm_eo-pmatch[capture].rm_so;
+                int capture_len=0;
 
-                if (size+capture_len>maxsize)
-                {
-                    maxsize*=2;
-                    goto nextround;
+                /* Groups from rc on are not set in this match (rc is 0 when
+                 * the pattern has more groups than ovector holds, all of
+                 * \1..\9 are then in ovector); an unset group in between is -1, -1. */
+                if ((rc == 0) || (capture < rc)) {
+                    capture_len=ovector[2*capture+1]-ovector[2*capture];
                 }
-                memcpy(data_out,offset+pmatch[capture].rm_so,capture_len);
-                data_out+= capture_len;
-                size+=capture_len;
+                if (capture_len < 0) {
+                    capture_len = 0;
+                }
+
+                if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size,
+                        (unsigned int)capture_len)) {
+                    *error_msg = "Internal Error: cannot allocate memory";
+                    return -1;
+                }
+                if (capture_len > 0) {
+                    memcpy(data + size, var->value + copied + ovector[2*capture], capture_len);
+                }
+                size += capture_len;
                 i+=2;
             } else {
 
-                if (size+1>maxsize) {
-                    maxsize*=2;
-                    goto nextround;
+                if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, 1)) {
+                    *error_msg = "Internal Error: cannot allocate memory";
+                    return -1;
                 }
-                *data_out=*(str->value+i);
-                data_out++;
-                size++;
+                data[size++] = str->value[i];
                 i++;
             }
         }
-        offset+=s;
-        offset+=p_len;
+        copied += e;
+
+        /* After an empty match, search again from the same place, but not
+         * for an empty match at its start (as pcre2demo does): a non-empty
+         * match there, or the next match after it. Stepping one byte
+         * instead would let ^ or \b match again at the next byte. At the
+         * end of the data there is nothing left to find. */
+        if (s == e) {
+            if (copied >= var->value_len) break;
+            options = base_options | RSUB_PCRE_NOTEMPTY_ATSTART;
+        } else {
+            options = base_options;
+        }
     }
 
+    /* A match error (rc < -1: a PCRE limit, or another error) stops the
+     * loop. The replacements made before it are kept and the data after
+     * the last successful match is copied unchanged (it is not rewritten);
+     * the error is reported below, once the stream has been replaced. */
+
     //Copy of data after the last regex match
-    sl = strlen(offset);
-    if (size+sl>maxsize) {
-        maxsize*=2;
-        goto nextround;
+    sl = var->value_len - copied;
+    if (!msre_op_rsub_reserve(msr->mp, &data, &maxsize, size, sl)) {
+        *error_msg = "Internal Error: cannot allocate memory";
+        return -1;
     }
-    memcpy(data_out,offset,sl);
-    data_out+=sl;
-    size+=sl;
-    *data_out=0;
+    memcpy(data + size, var->value + copied, sl);
+    size += sl;
+    data[size] = '\0';
+
+    if ((rc < -1) && (msr->txcfg->debuglog_level >= 4)) {
+        msr_log(msr, 4, "rsub: rewrite stopped at byte %u of %u (match error %d), "
+                "the rest is copied unchanged.",
+                copied, var->value_len, rc);
+    }
 
     if (msr->stream_output_data != NULL && output_body == 1) {
         free(msr->stream_output_data);
@@ -677,16 +933,13 @@ nextround:
         free(msr->stream_input_data);
         msr->stream_input_data = NULL;
         msr->stream_input_length = 0;
-#ifdef MSC_LARGE_STREAM_INPUT
         msr->stream_input_allocated_length  = 0;
-#endif
         msr->stream_input_data = (char *)malloc(size+1);
         if(msr->stream_input_data == NULL) return -1;
 
         msr->stream_input_length = size;
-#ifdef MSC_LARGE_STREAM_INPUT
-        msr->stream_input_allocated_length = size;
-#endif
+        /* The capacity includes the terminating NUL */
+        msr->stream_input_allocated_length = size + 1;
         msr->if_stream_changed = 1;
 
         memcpy(msr->stream_input_data, data, size);
@@ -694,6 +947,20 @@ nextround:
 
         var->value_len = size;
         var->value = msr->stream_input_data;
+    }
+
+    if (msre_op_pcre_limits_exceeded(rc)) {
+        /* As with @rx: the flags are set, and the rule neither matches nor
+         * mismatches. */
+        if (msre_op_pcre_limits_error(msr, rule, rc, my_error_msg, error_msg) < 0) return -1;
+        return rule->op_negated;
+    }
+    else if (rc < -1) {
+        /* As with @rx: an error. */
+        *error_msg = apr_psprintf(msr->mp, "Regex execution failed (%d): %s",
+                rc, my_error_msg);
+        msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR");
+        return -1;
     }
 
     if (! *error_msg) {
@@ -823,6 +1090,24 @@ static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
     msr_log(msr, 3, "%s.", *error_msg);
 
     return 1;
+}
+
+/* Compares the hash from the request with the computed one in a time that
+ * does not depend on the position of the first differing byte. The length
+ * of the computed hash is not secret. Returns 1 if they are equal.
+ */
+static int msre_op_validateHash_equal(const char *given, const char *computed) {
+    size_t len = strlen(computed);
+    size_t i;
+    volatile unsigned char diff = 0;
+
+    if (strlen(given) != len) return 0;
+
+    for (i = 0; i < len; i++) {
+        diff |= (unsigned char)given[i] ^ (unsigned char)computed[i];
+    }
+
+    return diff == 0;
 }
 
 /**
@@ -967,8 +1252,12 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
 #endif
         /* We no longer escape the pattern here as it is done when logging */
         char *pattern = apr_pstrdup(msr->mp, log_escape(msr->mp, regex->pattern ? regex->pattern : "<Unknown Match>"));
-        char *hmac = NULL, *valid = NULL;
-        char *hash_link = NULL, *nlink = NULL;
+        const char *param_name = msr->txcfg->crypto_param_name;
+        size_t param_name_len = strlen(param_name);
+        const char *sep = NULL, *p = NULL, *hmac = NULL;
+        char *hash_link = NULL, *nlink = NULL, *hmac_log = NULL;
+        const char *hash_link_log = NULL;
+        apr_size_t hmac_len = 0;
 
         if (strlen(pattern) > 252) {
             *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s.",
@@ -978,12 +1267,45 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
                     pattern, var->name);
         }
 
-        valid = strstr(target, msr->txcfg->crypto_param_name);
+        /* The hash is compared as a C string: a NUL byte in the value (from
+         * a decoded variable such as ARGS, or a transformation) would hide
+         * everything after it from the comparison. The value itself does not
+         * have to be terminated at target_length (a transformation can
+         * shorten it in place, a cached value is copied without a
+         * terminator), so work on a terminated copy.
+         */
+        if (memchr(target, '\0', target_length) != NULL) {
+            if (strlen(pattern) > 252) {
+                *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. NUL byte in value",
+                        pattern, var->name);
+            } else {
+                *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. NUL byte in value",
+                        pattern, var->name);
+            }
+            return 1;
+        }
+        target = apr_pstrmemdup(msr->mp, target, target_length);
 
-        if(valid == NULL)   {
+        /* do_hash_link() appends the hash as "?name=hash" to a link without
+         * a query string and as "&name=hash" to a link with one. So the hash
+         * parameter is a "name=" that follows the first '?' or a later '&';
+         * the separator in front of the name is not covered by the hash, so
+         * no other position may be accepted. The last one is taken: a link
+         * signed twice (a Location header is signed even if it already has
+         * the parameter) ends with the hash of the whole link before it.
+         */
+        for (p = strchr(target, '?'); p != NULL; p = strchr(p + 1, '&')) {
+            if ((strncmp(p + 1, param_name, param_name_len) == 0)
+                    && (p[1 + param_name_len] == '=')) {
+                sep = p;
+            }
+        }
+
+        if(sep == NULL)   {
 
             if (msr->txcfg->debuglog_level >= 9)
-                msr_log(msr, 9, "Request URI without hash parameter [%s]", target);
+                msr_log(msr, 9, "Request URI without hash parameter [%s]",
+                        log_escape_nq(msr->mp, target));
 
             if (strlen(pattern) > 252) {
                 *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. No Hash parameter",
@@ -995,25 +1317,59 @@ static int msre_op_validateHash_execute(modsec_rec *msr, msre_rule *rule, msre_v
             return 1;
         }   else    {
 
-            if(strlen(valid) < strlen(msr->txcfg->crypto_param_name)+1)
-                return 1;
+            hmac = sep + 1 + param_name_len + 1;
 
-            hmac  = valid+strlen(msr->txcfg->crypto_param_name)+1;
+            /* The link without the separator and the hash parameter. */
+            nlink = apr_pstrmemdup(msr->mp, target, (apr_size_t)(sep - target));
 
-            nlink = apr_pstrmemdup(msr->mp, target, strlen(target) - strlen(valid) - 1);
+            if (msr->txcfg->debuglog_level >= 9)
+                msr_log(msr, 9, "Validating URI %s size %" APR_SIZE_T_FMT,
+                        log_escape_nq(msr->mp, nlink), strlen(nlink));
 
-            msr_log(msr, 9, "Validating URI %s size %zu",nlink,strlen(nlink));
+            hash_link = do_hash_link(msr, nlink, HASH_ONLY);
 
-            hash_link = do_hash_link(msr, (char *)nlink, HASH_ONLY);
+            /* No hash can be valid for a link that cannot be signed. */
+            if((hash_link == NULL) || !msre_op_validateHash_equal(hmac, hash_link))    {
 
-            if(strcmp(hmac, hash_link) != 0)    {
+                /* The hash value comes from the request: escape it, and cut
+                 * the escaped value to at most 252 bytes, so that it does
+                 * not push the rule metadata out of the alert
+                 * (the message is formatted into 1024 bytes). The cut is
+                 * moved back to the start of an escape sequence, so that it
+                 * cannot split one. Only the part that can be logged is
+                 * escaped.
+                 */
+                hmac_len = strlen(hmac);
+                hmac_log = log_escape_ex(msr->mp, hmac, (hmac_len > 252) ? 252 : hmac_len);
+                if ((hmac_len > 252) || (strlen(hmac_log) > 252)) {
+                    apr_size_t cut = 0;
+                    apr_size_t step;
+
+                    /* log_escape_ex() writes '\' only as the start of an
+                     * escape: "\xHH" is 4 bytes, any other escape 2.
+                     */
+                    while (hmac_log[cut] != '\0') {
+                        step = (hmac_log[cut] != '\\') ? 1 : ((hmac_log[cut + 1] == 'x') ? 4 : 2);
+                        if (cut + step > 252) break;
+                        cut += step;
+                    }
+                    hmac_log = apr_psprintf(msr->mp, "%.*s ...", (int)cut, hmac_log);
+                }
+
+                /* The computed hash is a valid signature of a link the client
+                 * chose: it goes to the debug log only, not into the alert.
+                 */
+                if (msr->txcfg->debuglog_level >= 9) {
+                    hash_link_log = (hash_link != NULL) ? hash_link : "(none)";
+                    msr_log(msr, 9, "Requested URI hash value [%s]", hash_link_log);
+                }
 
                 if (strlen(pattern) > 252) {
-                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. Hash parameter hash value = [%s] Requested URI hash value = [%s]",
-                            pattern, var->name, hmac, hash_link);
+                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%.252s ...\" at %s. Hash parameter hash value = [%s] is not valid",
+                            pattern, var->name, hmac_log);
                 } else {
-                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. Hash parameter hash value = [%s] Requested URI hash value = [%s]",
-                            pattern, var->name, hmac, hash_link);
+                    *error_msg = apr_psprintf(msr->mp, "Request URI matched \"%s\" at %s. Hash parameter hash value = [%s] is not valid",
+                            pattern, var->name, hmac_log);
                 }
                 return 1;
             }
@@ -3913,17 +4269,27 @@ static int msre_op_geoLookup_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     assert(error_msg != NULL);
     geo_rec rec;
     geo_db *geo = msr->txcfg->geo;
-    const char *geo_host = var->value;
+    const char *geo_host = NULL;
     msc_string *s = NULL;
     int rc;
 
     *error_msg = NULL;
 
-    if (geo == NULL) {
-        msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.", log_escape(msr->mp, geo_host));
+    if (var->value == NULL) {
+        /* Nothing to look up: no match, as for other operators. */
+        msr_log(msr, 4, "Geo lookup: no value to inspect at %s.", var->name);
         return 0;
     }
 
+    if (geo == NULL) {
+        /* Escape by length: the value is not always terminated here. */
+        msr_log(msr, 1, "Geo lookup for \"%s\" attempted without a database.  Set SecGeoLookupDB.",
+            log_escape_ex(msr->mp, var->value, var->value_len));
+        return 0;
+    }
+
+    /* Work on a terminated copy (see msre_op_value_copy()). */
+    geo_host = msre_op_value_copy(msr, var);
 
     rc = geo_lookup(msr, &rec, geo_host, var->value_len, error_msg);
     if (rc <= 0) {

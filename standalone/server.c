@@ -388,6 +388,14 @@ AP_DECLARE(const char *) ap_get_status_line(int status)
     return status_lines[ap_index_of_response(status)];
 }
 
+/* For tests/msc_test, which links this file: msc_crypt.c calls it in the
+ * Apache build. No AddDefaultCharset outside Apache: the type is used as set.
+ */
+AP_DECLARE(const char *) ap_make_content_type(request_rec *r, const char *type) // cppcheck-suppress constParameterPointer
+{
+	return type;
+}
+
 #if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER < 3
 AP_DECLARE(worker_score *) ap_get_scoreboard_worker(int x, int y)
 {

@@ -222,3 +222,125 @@
 	output => "/etc/passwd",
 	ret => 1,
 },
+
+### A run of separators becomes one "/", whatever it is made of
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "c:\\\\\\windows\\\\\\system32\\\\\\config\\\\\\sam",
+	output => "c:/windows/system32/config/sam",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "a//\\b",
+	output => "a/b",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "a\\//b",
+	output => "a/b",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "\\\\\\",
+	output => "/",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "a\\\\\\\\b",
+	output => "a/b",
+	ret => 1,
+},
+
+### A segment that only ends in ".." is a regular name, not a back-reference
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "C:\\windows\\win.ini..",
+	output => "C:/windows/win.ini..",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "..\\..\\windows\\win.ini..",
+	output => "../../windows/win.ini..",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "\\a\\...\\b",
+	output => "/a/.../b",
+	ret => 1,
+},
+
+### A relative path keeps every ".." that has nothing left to remove
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "..\\dir\\..\\..\\file",
+	output => "../../file",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "a\\..\\b\\..\\secret\\x",
+	output => "secret/x",
+	ret => 1,
+},
+
+### An absolute path that resolves to the root is "/", never empty
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "\\",
+	output => "/",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "\\.",
+	output => "/",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "\\tmp\\..",
+	output => "/",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "/tmp\\..",
+	output => "/",
+	ret => 1,
+},
+
+### ret is 1 whenever the value changed, also when the last change is a trailing ".."
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "/admin/x/..",
+	output => "/admin",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "normalisePathWin",
+	input => "/a/b",
+	output => "/a/b",
+	ret => 0,
+},
