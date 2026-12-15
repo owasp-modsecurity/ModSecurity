@@ -102,22 +102,29 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 )
 
 foreach(_part IN ITEMS MAJOR MINOR PATCHLEVEL)
+    set(_macro "^[ \t]*#[ \t]*define[ \t]+MODSECURITY_${_part}")
     file(STRINGS "${MODSECURITY_VERSION_HEADER}" _version_line
-        REGEX "^[ \t]*#[ \t]*define[ \t]+MODSECURITY_${_part}[ \t]+\"[0-9]+\"[ \t]*$"
+        REGEX "${_macro}([^A-Za-z0-9_]|$)"
     )
 
     list(LENGTH _version_line _version_count)
     if(NOT _version_count EQUAL 1)
         message(FATAL_ERROR
-            "Expected exactly one numeric MODSECURITY_${_part} "
+            "Expected exactly one MODSECURITY_${_part} "
             "definition in ${MODSECURITY_VERSION_HEADER}"
         )
     endif()
 
-    string(REGEX REPLACE
-        ".*\"([0-9]+)\"[ \t]*$" "\\1"
-        "MODSECURITY_${_part}" "${_version_line}"
+    string(REGEX MATCH "${_macro}[ \t]+\"([0-9]+)\"[ \t]*$"
+        _version_match "${_version_line}"
     )
+    if(_version_match STREQUAL "")
+        message(FATAL_ERROR
+            "Expected a numeric MODSECURITY_${_part} "
+            "definition in ${MODSECURITY_VERSION_HEADER}"
+        )
+    endif()
+    set("MODSECURITY_${_part}" "${CMAKE_MATCH_1}")
 endforeach()
 
 set(MODSECURITY_CMAKE_VERSION
