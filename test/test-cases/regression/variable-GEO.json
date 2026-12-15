@@ -5,11 +5,11 @@
     "title": "Testing GEO database replacement rejects an unsupported legacy database",
     "resource": "geoip",
     "expected": {
-      "parser_error": "Unsupported legacy GeoIP database edition: test-cases/data/geo/GeoIPASNum-edition.dat"
+      "parser_error": "Unsupported legacy GeoIP database edition: test-cases/data/geo/README.txt"
     },
     "rules": [
       "SecGeoLookupDb test-cases/data/geo/GeoIPCity.dat",
-      "SecGeoLookupDb test-cases/data/geo/GeoIPASNum-edition.dat"
+      "SecGeoLookupDb test-cases/data/geo/README.txt"
     ]
   },
   {

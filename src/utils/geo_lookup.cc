@@ -82,8 +82,7 @@ bool GeoLookup::setDataBase(const std::string& filePath,
     GeoIP *replacementGeoIP = GeoIP_open(filePath.c_str(), GEOIP_MEMORY_CACHE);
     if (replacementGeoIP) {
         const auto edition = GeoIP_database_edition(replacementGeoIP);
-        if (edition != GEOIP_COUNTRY_EDITION &&
-            edition != GEOIP_CITY_EDITION_REV0 && edition != GEOIP_CITY_EDITION_REV1) {
+        if (edition != GEOIP_CITY_EDITION_REV0 && edition != GEOIP_CITY_EDITION_REV1) {
             GeoIP_delete(replacementGeoIP);
             err->assign("Unsupported legacy GeoIP database edition: " + filePath + ".");
             return false;
