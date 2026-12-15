@@ -22,7 +22,7 @@ dnl STRICT_PREFIX - Set to strict to require local pkg-config files for --with-X
 
 AC_DEFUN([_MSC_FIND_MULTIARCH], [
 AC_REQUIRE([AC_PROG_CC])
-_msc_multiarch="$(${CC} -print-multiarch 2>/dev/null)" || _msc_multiarch=""
+_msc_multiarch="$(${CC} ${CFLAGS} ${CPPFLAGS} -print-multiarch 2>/dev/null)" || _msc_multiarch=""
 ])
 
 AC_DEFUN([MSC_CHECK_LIB], [
