@@ -28,6 +28,7 @@
 #else
 #include <WinSock2.h>
 #endif
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -80,16 +81,18 @@ struct DownloadBuffer {
     const char* error = nullptr;
 };
 
-constexpr curl_write_callback appendDownload = [](char* data, size_t size,
+constexpr curl_write_callback appendDownload = [](auto data, size_t size,
         size_t count, auto* context) {
     return static_cast<DownloadBuffer*>(context)->append(data, size, count);
 };
 
-CURLcode configureDownload(CURL* curl, DownloadBuffer& buffer) {
+using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
+
+CURLcode configureDownload(const CurlHandle& curl, DownloadBuffer& buffer) {
     CURLcode result = CURLE_OK;
-    auto setOption = [&](CURLoption option, auto value) {
+    auto setOption = [&result, &curl](CURLoption option, auto value) {
         if (result == CURLE_OK) {
-            result = curl_easy_setopt(curl, option, value);
+            result = curl_easy_setopt(curl.get(), option, value);
         }
     };
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -107,10 +110,10 @@ CURLcode configureDownload(CURL* curl, DownloadBuffer& buffer) {
     return result;
 }
 
-bool performDownload(CURL* curl, DownloadBuffer& buffer, std::string& error) {
+bool performDownload(const CurlHandle& curl, DownloadBuffer& buffer, std::string& error) {
     CURLcode result = configureDownload(curl, buffer);
     if (result == CURLE_OK) {
-        result = curl_easy_perform(curl);
+        result = curl_easy_perform(curl.get());
     }
     if (result != CURLE_OK) {
         buffer.content.clear();
@@ -123,7 +126,7 @@ bool performDownload(CURL* curl, DownloadBuffer& buffer, std::string& error) {
     }
 
     long responseCode = 0;
-    result = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+    result = curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &responseCode);
     if (result == CURLE_OK && responseCode == 200) {
         return true;
     }
@@ -233,9 +236,9 @@ bool HttpsClient::download(const std::string &uri) {
 
     if (isDownload) {
         DownloadBuffer buffer{content};
-        const bool success = performDownload(curl, buffer, error);
+        const CurlHandle handle{curl, curl_easy_cleanup};
+        const bool success = performDownload(handle, buffer, error);
         curl_slist_free_all(headers_chunk);
-        curl_easy_cleanup(curl);
         return success;
     }
 

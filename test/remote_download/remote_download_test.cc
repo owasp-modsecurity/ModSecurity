@@ -76,9 +76,9 @@ bool checkResponse(const char* name, std::string_view response,
     }
 
     modsecurity::Utils::HttpsClient client;
-    const std::string url = std::string("http://") + kLoopbackHost + ':' + port.data() + "/rules";
+    const std::string url = "http://127.0.0.1:" + std::string(port.data()) + "/rules";
     bool sent = false;
-    std::thread server([&] { sent = respond(listener, response); });
+    std::thread server([listener, response, &sent] { sent = respond(listener, response); });
     const bool success = client.download(url);
     server.join();
     close(listener);
