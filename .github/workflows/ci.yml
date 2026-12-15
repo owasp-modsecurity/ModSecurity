@@ -348,6 +348,10 @@ jobs:
           file /usr/sbin/apache2 | grep -F 'ELF ${{ matrix.platform.bits }}-bit'
       - name: install module
         run: sudo make install
+      - name: Use anonymous Apache scoreboard on Ubuntu 22.04
+        if: matrix.os == 'ubuntu-22.04'
+        # Rapid restarts can collide on the named scoreboard on Apache 2.4.52.
+        run: sed -i '/^[[:space:]]*ScoreBoardFile[[:space:]]/d' tests/regression/server_root/conf/httpd.conf
       - name: run regression tests
         id: regression
         run: make test-regression
