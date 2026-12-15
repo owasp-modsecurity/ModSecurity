@@ -349,7 +349,16 @@ jobs:
       - name: install module
         run: sudo make install
       - name: run regression tests
+        id: regression
         run: make test-regression
+      - name: Upload Apache error log on regression failure
+        if: ${{ failure() && steps.regression.outcome == 'failure' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: apache-regression-error-${{ matrix.os }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: tests/regression/server_root/logs/error.log
+          if-no-files-found: warn
+          retention-days: 7
 
   cppcheck:
     runs-on: [ubuntu-24.04]
