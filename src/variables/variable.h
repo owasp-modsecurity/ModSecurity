@@ -43,6 +43,11 @@
     \
     VAR_WITH_REGEX(n, N, e) \
 
+#define DEFINE_RAW_ARGUMENT_DICT(n, N, e) \
+    VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, m_dictElement, l, m_keyExclusion) \
+    VAR_WITHOUT_DICT_ELEMENT(n, N, e) \
+    VAR_WITH_REGEX(n, N, e)
+
 
 
 #define VAR_WITH_REGEX(n, N, e) \
@@ -61,6 +66,9 @@ class n ## _DictElementRegexp : public VariableRegex { \
 
 
 #define VAR_WITH_DICT_ELEMENT(n, N, e) \
+    VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, m_dictElement, l)
+
+#define VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, ...) \
 class n ## _DictElement : public VariableDictElement { \
  public: \
     explicit n ## _DictElement(const std::string &dictElement) \
@@ -69,7 +77,7 @@ class n ## _DictElement : public VariableDictElement { \
     void evaluate(Transaction *transaction, \
         RuleWithActions *rule, \
         std::vector<const VariableValue *> *l) override { \
-        transaction-> e .resolve(m_dictElement, l); \
+        transaction-> e .resolve(__VA_ARGS__); \
     } \
 };
 
@@ -175,6 +183,17 @@ class KeyExclusions : public std::deque<std::unique_ptr<KeyExclusion>> {
 class VariableMonkeyResolution {
  public:
     VariableMonkeyResolution () { }
+
+    /** Find a raw name by key and return its original spelling. */
+    static std::unique_ptr<std::string> resolveRawArgumentName(
+        const AnchoredSetVariable &collection, const std::string &key) {
+        const auto entry = collection.find(key);
+        if (entry == collection.end()) {
+            return nullptr;
+        }
+        return std::make_unique<std::string>(entry->first);
+    }
+
     static inline bool comp(const std::string &a, const std::string &b) {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
@@ -553,15 +572,15 @@ class VariableMonkeyResolution {
             } else if (comp(variable, "ARGS_NAMES")) {
                 vv = t->m_variableArgsNames.resolveFirst(var);
             } else if (comp(col, "ARGS_NAMES_RAW")) {
-                vv = t->m_variableArgsNamesRaw.resolveFirst(var);
+                vv = resolveRawArgumentName(t->m_variableArgsRaw, var);
             } else if (comp(variable, "ARGS_GET_NAMES")) {
                 vv = t->m_variableArgsGetNames.resolveFirst(var);
             } else if (comp(col, "ARGS_GET_NAMES_RAW")) {
-                vv = t->m_variableArgsGetNamesRaw.resolveFirst(var);
+                vv = resolveRawArgumentName(t->m_variableArgsGetRaw, var);
             } else if (comp(variable, "ARGS_POST_NAMES")) {
                 vv = t->m_variableArgsPostNames.resolveFirst(var);
             } else if (comp(col, "ARGS_POST_NAMES_RAW")) {
-                vv = t->m_variableArgsPostNamesRaw.resolveFirst(var);
+                vv = resolveRawArgumentName(t->m_variableArgsPostRaw, var);
             } else if (comp(col, "ARGS_GET")) {
                 vv = t->m_variableArgsGet.resolveFirst(var);
             } else if (comp(col, "ARGS_GET_RAW")) {

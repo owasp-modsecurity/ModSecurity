@@ -54,6 +54,7 @@ Variable::Variable(const Variable *var) :
     m_fullName(var->m_fullName) { }
 
 
+/** Record a key exclusion on the variable that resolves the values. */
 void Variable::addsKeyExclusion(const Variable *v) {
     std::unique_ptr<KeyExclusion> r;
     const auto *ve = \
@@ -72,7 +73,18 @@ void Variable::addsKeyExclusion(const Variable *v) {
         r.reset(new KeyExclusionRegex(vr->m_regex));
     }
 
-    m_keyExclusion.push_back(std::move(r));
+    auto *count = dynamic_cast<VariableModificatorCount *>(this);
+    if (count != nullptr && (m_collectionName == "ARGS_RAW"
+        || m_collectionName == "ARGS_GET_RAW"
+        || m_collectionName == "ARGS_POST_RAW"
+        || m_collectionName == "ARGS_NAMES_RAW"
+        || m_collectionName == "ARGS_GET_NAMES_RAW"
+        || m_collectionName == "ARGS_POST_NAMES_RAW")) {
+        // Apply the exclusion to raw arguments before computing the count.
+        count->m_base->m_keyExclusion.push_back(std::move(r));
+    } else {
+        m_keyExclusion.push_back(std::move(r));
+    }
 }
 
 

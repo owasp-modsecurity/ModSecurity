@@ -6,7 +6,7 @@
 namespace modsecurity {
 class Transaction;
 namespace variables {
-DEFINE_VARIABLE_DICT(ArgsNamesRaw, ARGS_NAMES_RAW, m_variableArgsNamesRaw)
+DEFINE_RAW_ARGUMENT_DICT(ArgsNamesRaw, ARGS_NAMES_RAW, m_variableArgsNamesRaw)
 }  // namespace variables
 }  // namespace modsecurity
 

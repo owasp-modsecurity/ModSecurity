@@ -43,19 +43,7 @@ class AnchoredSetVariableTranslationProxy {
         m_fount(fount)
     {
         m_translate = [](const std::string *name, std::vector<const VariableValue *> *l) {
-            for (int i = 0; i < l->size(); ++i) {
-                VariableValue *newVariableValue = new VariableValue(name, &l->at(i)->getKey(), &l->at(i)->getKey());
-                const VariableValue *oldVariableValue = l->at(i);
-                l->at(i) = newVariableValue;
-                newVariableValue->reserveOrigin(oldVariableValue->getOrigin().size());
-                for (const auto &oldOrigin : oldVariableValue->getOrigin()) {
-                    newVariableValue->addOrigin(
-                        oldVariableValue->getKey().size(),
-                        oldOrigin.m_offset - oldVariableValue->getKey().size() - 1
-                    );
-                }
-                delete oldVariableValue;
-            }
+            translateNames(name, l, 0);
         };
     }
 
@@ -78,6 +66,14 @@ class AnchoredSetVariableTranslationProxy {
         m_fount->resolve(key, l);
         m_translate(&m_name, l);
     };
+
+    void resolve(const std::string &key,
+        std::vector<const VariableValue *> *l,
+        const variables::KeyExclusions &ke) {
+        const size_t first = l->size();
+        m_fount->resolve(key, l, ke);
+        translateNames(&m_name, l, first);
+    }
 
     void resolveRegularExpression(Utils::Regex *r,
         std::vector<const VariableValue *> *l) {
@@ -111,6 +107,22 @@ class AnchoredSetVariableTranslationProxy {
 
     std::string m_name;
  private:
+    /** Replace values from first onward with their names and origins. */
+    static void translateNames(const std::string *name,
+        std::vector<const VariableValue *> *l, size_t first) {
+        for (size_t i = first; i < l->size(); ++i) {
+            const VariableValue *oldValue = (*l)[i];
+            const std::string &key = oldValue->getKey();
+            auto newValue = std::make_unique<VariableValue>(name, &key, &key);
+            newValue->reserveOrigin(oldValue->getOrigin().size());
+            for (const auto &origin : oldValue->getOrigin()) {
+                newValue->addOrigin(key.size(), origin.m_offset - key.size() - 1);
+            }
+            (*l)[i] = newValue.release();
+            delete oldValue;
+        }
+    }
+
     AnchoredSetVariable *m_fount;
     std::function<void(std::string *name, std::vector<const VariableValue *> *l)> m_translate;
 };

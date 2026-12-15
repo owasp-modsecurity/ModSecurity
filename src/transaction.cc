@@ -52,7 +52,6 @@
 #include "modsecurity/rules_set_properties.h"
 #include "src/actions/disruptive/allow.h"
 #include "src/variables/remote_user.h"
-#include "src/transaction_raw_args.h"
 
 #ifdef WIN32
 #include "src/compat/msvc.h"
@@ -279,6 +278,7 @@ int Transaction::processConnection(const char *client, int cPort,
 }
 
 
+/** Extract URL-encoded arguments and retain their original names and values. */
 bool Transaction::extractArguments(const std::string &orig,
     const std::string& buf, size_t offset) {
     char sep1 = '&';
@@ -290,8 +290,8 @@ bool Transaction::extractArguments(const std::string &orig,
     for (const auto &t : key_value_sets) {
         const auto sep2 = '=';
         auto [key, value] = utils::string::ssplit_pair(t, sep2);
-        std::string keyRaw = key;
-        std::string valueRaw = value;
+        const std::string keyRaw = key;
+        const std::string valueRaw = value;
 
         int invalid_count;
         utils::urldecode_nonstrict_inplace(key, invalid_count);
@@ -302,7 +302,13 @@ bool Transaction::extractArguments(const std::string &orig,
         }
 
         if (addArgument(orig, key, value, offset)) {
-            addRawArgument(this, orig, keyRaw, valueRaw, offset);
+            const size_t rawOffset = offset + keyRaw.size() + 1;
+            m_variableArgsRaw.set(keyRaw, valueRaw, rawOffset);
+            if (orig == "GET") {
+                m_variableArgsGetRaw.set(keyRaw, valueRaw, rawOffset);
+            } else if (orig == "POST") {
+                m_variableArgsPostRaw.set(keyRaw, valueRaw, rawOffset);
+            }
         }
         offset = offset + t.size() + 1;
     }

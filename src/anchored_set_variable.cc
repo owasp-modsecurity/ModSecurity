@@ -131,6 +131,20 @@ void AnchoredSetVariable::resolve(
 
 void AnchoredSetVariable::resolve(const std::string &key,
     std::vector<const VariableValue *> *l) {
+    resolveKey(key, l, nullptr);
+}
+
+
+void AnchoredSetVariable::resolve(const std::string &key,
+    std::vector<const VariableValue *> *l,
+    const variables::KeyExclusions &ke) const {
+    resolveKey(key, l, &ke);
+}
+
+
+void AnchoredSetVariable::resolveKey(const std::string &key,
+    std::vector<const VariableValue *> *l,
+    const variables::KeyExclusions *ke) const {
     auto range = this->equal_range(key);
     // The copies stay owned by `found` until nothing can throw: a bad_alloc
     // on any of them adds nothing to `l` and leaks nothing, as in the other
@@ -138,7 +152,9 @@ void AnchoredSetVariable::resolve(const std::string &key,
     std::vector<std::unique_ptr<VariableValue>> found;
     found.reserve(std::distance(range.first, range.second));
     for (auto it = range.first; it != range.second; ++it) {
-        found.push_back(std::make_unique<VariableValue>(it->second));
+        if (ke == nullptr || !ke->toOmit(it->first)) {
+            found.push_back(std::make_unique<VariableValue>(it->second));
+        }
     }
     l->reserve(l->size() + found.size());
     for (auto &v : found) {
