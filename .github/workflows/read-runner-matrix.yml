@@ -56,8 +56,9 @@ jobs:
               else false end;
             def valid:
               if type == "object" then
-                keys == ["cppcheck", "linux", "release_ubuntu", "windows_ci", "windows_release"]
+                keys == ["cppcheck", "linux", "linux_candidates", "release_ubuntu", "windows_ci", "windows_release"]
                 and (.linux | linux_list)
+                and (.linux_candidates | linux_list and all(.[]; test("\\Aubuntu-[0-9]{2}\\.04\\z")))
                 and (.cppcheck | ubuntu)
                 and (.release_ubuntu | ubuntu)
                 and (.windows_ci | windows)
@@ -69,5 +70,5 @@ jobs:
             exit 1
           fi
 
-          jq -r 'to_entries[] | if .key == "linux" then .value |= tojson else . end
+          jq -r 'del(.linux_candidates) | to_entries[] | if .key == "linux" then .value |= tojson else . end
             | "\(.key)=\(.value)"' <<< "$settings" >> "$GITHUB_OUTPUT"

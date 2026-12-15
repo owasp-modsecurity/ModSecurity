@@ -1,0 +1,98 @@
+name: Update v2 runners
+
+# GitHub schedules workflows on the default branch. For weekly v2 updates,
+# register this workflow there or call it from a default-branch scheduler:
+# uses: owasp-modsecurity/ModSecurity/.github/workflows/update-v2-runners.yml@v2/master
+
+on:
+  schedule:
+    - cron: '17 8 * * 1' # Mondays, 08:17 UTC
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Open or update the v2 runner proposal. Leave off for a preview.
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      publish:
+        description: Open or update the v2 runner proposal on a manual call.
+        type: boolean
+        default: false
+  pull_request:
+    branches: [v2/master]
+    paths:
+      - '.github/runner-matrix.yml'
+      - '.github/scripts/*v2-runner*.mjs'
+      - '.github/scripts/publish-v2-runner-update.sh'
+      - '.github/workflows/update-v2-runners.yml'
+      - 'tests/ci/update-v2-runners.test.mjs'
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Test the v2 runner updater
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test runner update policy
+        run: node --test tests/ci/update-v2-runners.test.mjs
+      - name: Check publisher shell syntax
+        run: bash -n .github/scripts/publish-v2-runner-update.sh
+
+  update:
+    name: Check v2 runner updates
+    if: >-
+      github.repository == 'owasp-modsecurity/ModSecurity' &&
+      github.ref_type == 'branch' &&
+      (github.ref_name == github.event.repository.default_branch || github.ref_name == 'v2/master') &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: v2-runner-update
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out v2/master
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v2/master
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Test runner update policy
+        run: node --test tests/ci/update-v2-runners.test.mjs
+      - name: Read runner catalog and announcements
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/actions/runner-images/readme -H 'Accept: application/vnd.github.raw+json' \
+            > "${RUNNER_TEMP}/v2-runner-images.md"
+          gh api --paginate --slurp 'repos/actions/runner-images/issues?labels=Announcement&state=open&per_page=100' \
+            | jq -c '[.[][] | select(has("pull_request") | not) | {title, html_url}]' \
+            > "${RUNNER_TEMP}/v2-runner-announcements.json"
+      - name: Plan runner changes
+        shell: bash
+        run: |
+          yq -o=json -I=0 '.' .github/runner-matrix.yml > "${RUNNER_TEMP}/v2-runner-matrix.json"
+          node .github/scripts/update-v2-runners.mjs \
+            "${RUNNER_TEMP}/v2-runner-matrix.json" \
+            "${RUNNER_TEMP}/v2-runner-images.md" \
+            "${RUNNER_TEMP}/v2-runner-announcements.json" \
+            "${RUNNER_TEMP}/v2-runner-plan.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish runner proposal
+        # The repository must allow GitHub Actions to create pull requests.
+        if: ${{ github.event_name == 'schedule' || inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-v2-runner-update.sh "${RUNNER_TEMP}/v2-runner-plan.json"

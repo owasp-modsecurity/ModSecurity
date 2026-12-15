@@ -13,3 +13,8 @@ windows_release: windows-2022
 
 # Ubuntu host for IIS release version check and publishing.
 release_ubuntu: ubuntu-latest
+
+# Ubuntu versions verified against v2's CI dependencies. Add a version after
+# validating its build and test matrix. The updater only adds from this list.
+linux_candidates:
+  - ubuntu-24.04
