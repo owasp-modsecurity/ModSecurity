@@ -196,3 +196,12 @@ rules_optimization_CPPFLAGS = \
 	$(YAJL_CFLAGS) \
 	$(LIBXML2_CFLAGS)
 
+
+# Local HTTP fixtures for the remote downloader
+
+check_PROGRAMS = remote_download_test
+TESTS = remote_download_test
+remote_download_test_SOURCES = regression/remote_download_test.cc
+remote_download_test_CPPFLAGS = $(regression_tests_CPPFLAGS)
+remote_download_test_LDADD = $(top_builddir)/src/libmodsecurity.la $(CURL_LDADD) -lpthread
+

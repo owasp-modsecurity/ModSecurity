@@ -28,6 +28,8 @@
 #else
 #include <WinSock2.h>
 #endif
+#include <exception>
+#include <limits>
 #include <string>
 
 #include <fstream>
@@ -35,6 +37,49 @@
 
 #include "modsecurity/modsecurity.h"
 #include "src/unique_id.h"
+
+namespace {
+
+#ifdef MSC_WITH_CURL
+constexpr long kDownloadConnectSeconds = 15;
+constexpr long kDownloadTotalSeconds = 60;
+constexpr size_t kMaxDownloadBytes = 10 * 1024 * 1024;
+constexpr char kDownloadSizeError[] = "Remote download exceeds the 10 MiB size limit";
+#ifdef CURL_WRITEFUNC_ERROR
+constexpr size_t kWriteError = CURL_WRITEFUNC_ERROR;
+#else
+constexpr size_t kWriteError = 0;
+#endif
+
+struct DownloadBuffer {
+    std::string& content;
+    const char* error = nullptr;
+};
+
+size_t appendDownload(char* data, size_t size, size_t count, void* context) {
+    auto& buffer = *static_cast<DownloadBuffer*>(context);
+    if (size != 0 && count > std::numeric_limits<size_t>::max() / size) {
+        buffer.error = "Invalid response size";
+        return kWriteError;
+    }
+    const size_t bytes = size * count;
+    if (bytes > kMaxDownloadBytes - buffer.content.size()) {
+        buffer.error = kDownloadSizeError;
+        return kWriteError;
+    }
+    if (bytes != 0) {
+        try {
+            buffer.content.append(data, bytes);
+        } catch (const std::exception&) {
+            buffer.error = "Unable to buffer the response";
+            return kWriteError;
+        }
+    }
+    return bytes;
+}
+#endif
+
+}  // namespace
 
 namespace modsecurity {
 namespace Utils {
@@ -65,6 +110,12 @@ void HttpsClient::setRequestType(const std::string& requestType) {
 
 #ifdef MSC_WITH_CURL
 bool HttpsClient::download(const std::string &uri) {
+    const bool isDownload = m_requestBody.empty();
+    if (isDownload) {
+        content.clear();
+        error.clear();
+    }
+
     CURL *curl;
     CURLcode res;
     std::string uniqueId = "ModSec-unique-id: " + UniqueId::uniqueId();
@@ -122,9 +173,58 @@ bool HttpsClient::download(const std::string &uri) {
     /* set HTTP headers for request */
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_chunk);
 
+    DownloadBuffer downloadBuffer{content};
+    if (isDownload) {
+        res = CURLE_OK;
+        auto setOption = [&](CURLoption option, auto value) {
+            if (res == CURLE_OK) {
+                res = curl_easy_setopt(curl, option, value);
+            }
+        };
+#if LIBCURL_VERSION_NUM >= 0x075500
+        setOption(CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+        setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+        setOption(CURLOPT_FOLLOWLOCATION, 0L);
+        setOption(CURLOPT_CONNECTTIMEOUT, kDownloadConnectSeconds);
+        setOption(CURLOPT_TIMEOUT, kDownloadTotalSeconds);
+        setOption(CURLOPT_NOSIGNAL, 1L);
+        setOption(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxDownloadBytes));
+        setOption(CURLOPT_WRITEFUNCTION, &appendDownload);
+        setOption(CURLOPT_WRITEDATA, &downloadBuffer);
+        if (res != CURLE_OK) {
+            curl_slist_free_all(headers_chunk);
+            curl_easy_cleanup(curl);
+            error = curl_easy_strerror(res);
+            return false;
+        }
+    }
+
     res = curl_easy_perform(curl);
 
     curl_slist_free_all(headers_chunk);
+
+    if (isDownload) {
+        if (res == CURLE_OK) {
+            long responseCode = 0;
+            res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+            if (res == CURLE_OK && responseCode != 200) {
+                error = "Unexpected HTTP response status " + std::to_string(responseCode);
+                res = CURLE_HTTP_RETURNED_ERROR;
+            }
+        }
+        if (res != CURLE_OK) {
+            content.clear();
+            if (downloadBuffer.error) {
+                error = downloadBuffer.error;
+            } else if (error.empty()) {
+                error = res == CURLE_FILESIZE_EXCEEDED ? kDownloadSizeError : curl_easy_strerror(res);
+            }
+        }
+        curl_easy_cleanup(curl);
+        return res == CURLE_OK;
+    }
 
     if (res != CURLE_OK) {
         error = curl_easy_strerror(res);
