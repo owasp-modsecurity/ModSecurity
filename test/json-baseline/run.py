@@ -131,15 +131,25 @@ def cases():
     add('K-vendor-explicit','{"x":1}',[p('x','1')],content_type='application/vnd.example+json')
     add('K-case-explicit','{"x":1}',[p('x','1')],content_type='APPLICATION/JSON; charset=UTF-8')
     add('K-no-type-explicit','{"x":1}',[p('x','1')],content_type='')
-    add('K-access-off','{"x":1}',[p('x','1')],access='Off',phase='',note='API bytes still parsed before body-access guard')
+    add('K-access-off','{"x":1}',access='Off',
+        note='Body processing is disabled; phase 2 rules still run')
     add('K-engine-off','{"x":1}',engine='Off',phase='',error='',inbound='')
     add('K-explicit-deny','{"x":',error='1',status=422,phase='1',rule='SecRule REQBODY_ERROR "@eq 1" "id:3,phase:2,deny,status:422,nolog,t:none"',message='parse')
     add('K-intro-object','{"user":"Ada","enabled":true,"count":1.2300,"optional":null}',[p('user','Ada'),p('enabled','true'),p('count','1.2300'),p('optional','')])
     add('K-rule-value','{"x":"a\\nb"}',[p('x','a\nb')],rule='SecRule ARGS:json.x "@streq 610a62" "id:4,phase:2,pass,nolog,t:none,t:hexEncode,setvar:tx.value_seen=1"',value_seen='1')
-    for lim in [6,7,8]:
-        add('K-body-reject-'+str(lim),'{"x":1}',[p('x','1')] if lim>=7 else [],config='SecRequestBodyLimit '+str(lim)+'\nSecRequestBodyLimitAction Reject',inbound='1' if lim<7 else '0',status=403 if lim<7 else 200)
-        add('K-body-partial-'+str(lim),'{"x":1}',[p('x','1')],config='SecRequestBodyLimit '+str(lim)+'\nSecRequestBodyLimitAction ProcessPartial',inbound='1' if lim<7 else '0',error='1' if lim<7 else '0',message='parse' if lim<7 else '')
-    add('K-body-detection-reject','{"x":1}',config='SecRequestBodyLimit 6\nSecRequestBodyLimitAction Reject',engine='DetectionOnly',inbound='1')
+    for lim in (6, 7, 8):
+        limit_config = f'SecRequestBodyLimit {lim}\nSecRequestBodyLimitAction '
+        over_limit = lim < 7
+        # The engine retains the buffer up to the configured limit for either action.
+        for action, status in (('Reject', 403 if over_limit else 200), ('ProcessPartial', 200)):
+            name = 'reject' if action == 'Reject' else 'partial'
+            add(f'K-body-{name}-{lim}', '{"x":1}', [p('x','1')],
+                config=limit_config + action, inbound='1' if over_limit else '0',
+                error='1' if over_limit else '0', message='parse' if over_limit else '',
+                status=status)
+    add('K-body-detection-reject','{"x":1}',[p('x','1')],
+        config='SecRequestBodyLimit 6\nSecRequestBodyLimitAction Reject',
+        engine='DetectionOnly',inbound='1',error='1',message='parse')
     add('K-no-files','{"x":1}',config='SecRequestBodyNoFilesLimit 6',inbound='1',error='1',processor_error='',phase='1',message='nofiles')
     add('K-long-key-value','{"'+'k'*256+'":"'+'v'*4096+'"}',[p('k'*256,'v'*4096)])
     add('K-large-array','['+','.join(str(i) for i in range(128))+']',[pair('json.array_'+str(i),str(i)) for i in range(128)])
