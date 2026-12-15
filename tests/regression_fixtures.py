@@ -75,6 +75,17 @@ _PERL_FLAG_TO_RE = {
 }
 
 
+# Perl's \Z (end, or before a final newline) and \z (very end) are spelled
+# (?=\n?\Z) and \Z in Python. Only unescaped occurrences are translated.
+_PERL_END_ANCHOR = re.compile(r"(?<!\\)((?:\\\\)*)\\([zZ])")
+
+
+def _perl_pattern_to_python(pattern: str) -> str:
+    return _PERL_END_ANCHOR.sub(
+        lambda m: m.group(1) + (r"\Z" if m.group(2) == "z" else r"(?=\n?\Z)"), pattern
+    )
+
+
 def _decode_value(val: Any) -> Any:
     if isinstance(val, dict) and val.get("__regex__"):
         flags = 0
@@ -82,7 +93,7 @@ def _decode_value(val: Any) -> Any:
             flags |= _PERL_FLAG_TO_RE.get(ch, 0)
         # Log/response buffers are bytes (arbitrary encodings/binary content
         # can appear), so patterns must be bytes patterns too.
-        return re.compile(val["pattern"].encode("utf-8"), flags)
+        return re.compile(_perl_pattern_to_python(val["pattern"]).encode("utf-8"), flags)
     if isinstance(val, dict) and val.get("__unsupported_coderef__"):
         return _UnsupportedCoderef()
     if isinstance(val, dict):
@@ -122,6 +133,10 @@ def load_fixture_file(path: Path) -> List[Dict[str, Any]]:
                 out[key] = _decode_value(out[key])
         if "request" in out:
             out["request"] = _decode_request(out["request"])
+        if "setup" in out:
+            out["setup"]["files"] = [
+                (Path(name), base64.b64decode(data), mode) for name, data, mode in out["setup"]["files"]
+            ]
         decoded.append(out)
     return decoded
 

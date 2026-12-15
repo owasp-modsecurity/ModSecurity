@@ -18,6 +18,8 @@ use MIME::Base64 qw(encode_base64);
 use File::Basename qw(basename dirname);
 use File::Spec::Functions qw(rel2abs);
 use HTTP::Request;
+use File::Find qw(find);
+use File::Temp qw(tempdir);
 use re 'regexp_pattern';
 
 my $SCRIPT_DIR = File::Spec->rel2abs(dirname(__FILE__));
@@ -137,6 +139,52 @@ my @C_without_yajl = eval_tests(0);
 die "$fn: yajl decides which tests exist, the skip reasons cannot be matched up\n"
     unless @C == @C_without_yajl;
 
+# conf coderefs that write a file the conf then names (an IP list, a CGI),
+# and most prerun coderefs, which write the pages a test requests or reset a
+# directory, only touch the directories below. Run such a coderef against
+# empty scratch copies of them and record what it left there, so the Python
+# harness can recreate it before the test. Returns the coderef's result
+# (scratch paths in a string result put back as placeholders) and the
+# recorded {dirs, files}; dies if the coderef died.
+my @SETUP_DIRS = qw(HTDOCS TEMP_DIR DATA_DIR UPLOAD_DIR);
+sub run_captured {
+    my ($code) = @_;
+    my $root = tempdir(CLEANUP => 1);
+    my %dir = map { $_ => "$root/$_" } @SETUP_DIRS;
+    mkdir $_ or die "mkdir $_: $!\n" for values %dir;
+    local @ENV{@SETUP_DIRS} = @dir{@SETUP_DIRS};
+    my $result = eval { $code->() };
+    die $@ if $@;
+    my (@dirs, @files);
+    for my $key (@SETUP_DIRS) {
+        find({ no_chdir => 1, wanted => sub {
+            return if $_ eq $dir{$key};
+            (my $path = $_) =~ s/^\Q$dir{$key}\E/##${key}##/;
+            if (-d $_) {
+                push @dirs, $path;
+                return;
+            }
+            open(my $fh, "<:raw", $_) or die "Failed to read $_: $!\n";
+            local $/;
+            # only whether it is executable (a CGI), not this machine's umask
+            push @files, [$path, encode_base64(scalar(<$fh>) // '', ''), -x $_ ? 0755 : 0644];
+            close $fh;
+        } }, $dir{$key});
+    }
+    if (defined $result and !ref $result) {
+        $result =~ s/\Q$dir{$_}\E/##${_}##/g for @SETUP_DIRS;
+    }
+    return ($result, { dirs => [sort @dirs], files => [sort { $a->[0] cmp $b->[0] } @files] });
+}
+
+sub add_setup {
+    my ($entry, $setup) = @_;
+    return unless @{ $setup->{dirs} } or @{ $setup->{files} };
+    my $all = $entry->{setup} ||= { dirs => [], files => [] };
+    push @{ $all->{dirs} }, @{ $setup->{dirs} };
+    push @{ $all->{files} }, @{ $setup->{files} };
+}
+
 sub resolve_platform {
     my ($val) = @_;
     return $val unless ref($val) eq 'HASH';
@@ -239,8 +287,10 @@ for my $i (0 .. $#C) {
     if (exists $h{conf}) {
         my $conf = $h{conf};
         if (ref($conf) eq 'CODE') {
-            $conf = eval { &$conf };
+            my $setup;
+            ($conf, $setup) = eval { run_captured($conf) };
             die "conf coderef failed in $fn: $@" if $@;
+            add_setup(\%entry, $setup);
         }
         $entry{conf} = $conf;
     }
@@ -252,6 +302,16 @@ for my $i (0 .. $#C) {
     for my $key (qw(match_log match_response match_file)) {
         next unless exists $h{$key};
         $entry{$key} = serialize_match_spec($h{$key});
+    }
+
+    # A prerun returns 0 on success; one that fails here (e.g. it needs the
+    # running server) stays unsupported.
+    if (ref($h{prerun}) eq 'CODE') {
+        my ($rc, $setup) = eval { run_captured($h{prerun}) };
+        if (!$@ and !$rc) {
+            add_setup(\%entry, $setup);
+            delete $h{prerun};
+        }
     }
 
     for my $key (qw(test prerun)) {

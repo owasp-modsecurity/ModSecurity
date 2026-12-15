@@ -96,11 +96,11 @@ class ApacheServer:
         cmd += ["-k", action]
         return subprocess.run(cmd, capture_output=True, text=True)
 
-    def start(self, conf_text: str = "", timeout: int = STARTUP_TIMEOUT) -> bool:
+    def start(self, conf_text: str = "", timeout: int = STARTUP_TIMEOUT, extra_logs=()) -> bool:
         if self.is_running():
             self.stop()
 
-        self.log_matcher.reset_positions()
+        self.log_matcher.reset_positions(extra_logs)
 
         self.conf_dir.mkdir(parents=True, exist_ok=True)
         self._per_test_conf = self.conf_dir / f"test_{id(self)}.conf"

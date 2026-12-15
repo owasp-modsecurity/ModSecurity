@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import time
 import subprocess
 from pathlib import Path
@@ -132,9 +133,15 @@ class LogMatcher:
             name: _PersistentLog(path) for name, path in self.log_files.items()
         }
     
-    def reset_positions(self):
+    def reset_positions(self, extra_logs=()):
         """Reset every log's read position to its current end - called once
-        per test, right before starting Apache (matches httpd_reset_fd())."""
+        per test, right before starting Apache (matches httpd_reset_fd()).
+        Like httpd_reset_fd(), forget the files of the previous test and
+        start watching the extra files the test's match_log names, so their
+        lines written during the test are seen."""
+        self._logs = {name: self._logs[name] for name in self.log_files}
+        for name in extra_logs:
+            self._logs.setdefault(name, _PersistentLog(Path(name)))
         for log in self._logs.values():
             log.reset()
 
@@ -315,14 +322,30 @@ class ModSecurityTestCase:
 
         # A prerun coderef sets up state the rest of the test depends on, so
         # nothing after it is meaningful without it.
-        if unsupported == "prerun":
+        # Likewise a test coderef of an entry with no request: the coderef
+        # sends the requests itself, so the log checks have nothing to see.
+        if unsupported == "prerun" or (unsupported == "test" and not entry.get("request")):
             return TestResult(success=False, skipped=True, message=unsupported_msg)
 
         conf = entry.get("conf", "")
         request = entry.get("request")
+        setup = entry.get("setup") or {}
 
         try:
-            if not self.apache_server.start(conf):
+            # What the .t file's conf/prerun coderefs left behind when the
+            # fixture was dumped: directories they reset and files they wrote.
+            for name in setup.get("dirs", []):
+                shutil.rmtree(name, ignore_errors=True)
+                Path(name).mkdir(parents=True)
+            for path, data, mode in setup.get("files", []):
+                path.write_bytes(data)
+                path.chmod(mode)
+
+            extra_logs = [
+                name for name in (_split_negation(key)[1] for key in entry.get("match_log") or {})
+                if name not in self.log_matcher.log_files
+            ]
+            if not self.apache_server.start(conf, extra_logs=extra_logs):
                 return TestResult(success=False, message=f"Failed to start Apache for '{comment}'")
 
             response = None
@@ -369,6 +392,8 @@ class ModSecurityTestCase:
 
         finally:
             self.apache_server.stop()
+            for path, _, _ in setup.get("files", []):
+                path.unlink(missing_ok=True)
     
     def run_unit_test(self, test_config: Dict[str, Any]) -> TestResult:
         """Run a unit test"""

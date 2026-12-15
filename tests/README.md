@@ -117,9 +117,15 @@ tests/regenerate_regression_fixtures.sh
 
 CI fails if the checked-in fixtures are stale (it regenerates into a temp dir and diffs).
 
-A `request`/`test`/`prerun` field that's a real (non-inert) Perl coderef can't be captured this way
-- the dumper marks it `unsupported` instead of silently dropping it, and the corresponding pytest
-case shows up as skipped with a message pointing at the `.t` file entry, not as a false pass.
+`conf` and `prerun` coderefs are run by the dumper against empty scratch copies of `HTDOCS`,
+`TEMP_DIR`, `DATA_DIR` and `UPLOAD_DIR`; the directories and files they leave there (e.g. an IP list
+the conf names, or a page the test requests) are recorded in the fixture's `setup` and recreated by
+the harness before Apache starts (the files are removed afterwards).
+
+A `request`/`test` field that's a real (non-inert) Perl coderef, or a `prerun` that fails when the
+dumper runs it, can't be captured this way - the dumper marks it `unsupported` instead of silently
+dropping it, and the corresponding pytest case shows up as skipped with a message pointing at the
+`.t` file entry, not as a false pass.
 
 ## Known skips
 
