@@ -344,8 +344,9 @@ $ make check
 ### Testing transformations with libFuzzer
 
 The optional libFuzzer target exercises the `trim` and `removeNulls`
-transformations. With the normal build dependencies in place, use a Clang
-toolchain that includes the libFuzzer and AddressSanitizer runtimes:
+transformations. It requires the usual ModSecurity dependencies and a Clang
+toolchain with the libFuzzer and AddressSanitizer runtimes. Run these commands
+from the source checkout.
 
 ```shell
 ./build.sh
