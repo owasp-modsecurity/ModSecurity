@@ -103,6 +103,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED On)
 set(CMAKE_CXX_EXTENSIONS Off)
 
+# Bison uses __cplusplus to enable moves for move-only parser values.
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>)
+
 set(PACKAGE_BUGREPORT "security@modsecurity.org")
 set(PACKAGE_NAME "modsecurity")
 set(PACKAGE_VERSION "${PROJECT_VERSION}")
