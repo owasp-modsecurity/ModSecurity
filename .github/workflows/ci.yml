@@ -5,11 +5,17 @@ on:
   pull_request:
 
 jobs:
+  runner-matrix:
+    uses: ./.github/workflows/read-runner-matrix.yml
+    permissions:
+      contents: read
+
   build-linux:
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-24.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform: [x32, x64]
         compiler: [gcc, clang]
         configure:
@@ -79,10 +85,11 @@ jobs:
         run: sudo cat /var/log/apache2/modsec_audit.log
 
   test-linux:
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-24.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform: [x32, x64]
         compiler: [gcc, clang]
         configure:
@@ -118,10 +125,11 @@ jobs:
         run: make test
 
   test-regression-linux:
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-24.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform: [x64]
         compiler: [gcc]
         configure:
@@ -149,7 +157,8 @@ jobs:
         run: make test-regression
 
   cppcheck:
-    runs-on: [ubuntu-24.04]
+    needs: runner-matrix
+    runs-on: ${{ needs.runner-matrix.outputs.cppcheck }}
     container:
       image: debian:sid
     steps:
