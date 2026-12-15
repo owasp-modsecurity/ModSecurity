@@ -1,7 +1,8 @@
 from conan import ConanFile
 from conan.tools.cmake import cmake_layout
 
-required_conan_version = ">=2.0 <3"
+# Conan 2.24 added profile detection for Visual Studio 2026.
+required_conan_version = ">=2.24 <3"
 
 
 class ModSecurityConan(ConanFile):

@@ -19,11 +19,20 @@ The Windows build of libModSecurity uses Build Tools for Visual Studio 2022 or 2
         * CMake
         * Address Sanitizer
  * [Conan 2 package manager](https://docs.conan.io/2/installation.html) and CMake
+    * This build requires Conan 2.24 or newer in the 2.x series. Visual Studio 2026 requires CMake 4.2 or newer.
     * Windows CI installs Conan 2.33.0 and CMake 4.4.3. With Python available on `PATH`, install the same versions from binary wheels:
       * `python -m pip install --upgrade --only-binary=:all: "conan==2.33.0" "cmake==4.4.3"`
     * Set up the default Conan profile to use the selected MSVC C++ compiler:
       1. Open the *x64 Native Tools Command Prompt* for VS 2022 or VS 2026 from the Start menu. Alternatively, in a regular `cmd.exe` prompt, execute the quoted full path to `VC\Auxiliary\Build\vcvars64.bat` inside your actual Visual Studio installation. The installation directory depends on the version, edition and location you selected; use the toolchain you intend to build with.
-      2. In that same initialized prompt, execute: `conan profile detect --force`
+      2. In that same initialized prompt, check that the first result from `where.exe cl` belongs to the Visual Studio installation you selected. Then regenerate and inspect the default profile:
+
+         ```bat
+         cmake -E env CC=cl conan profile detect --force
+         conan profile show -pr:h default -pr:b default
+         ```
+
+         Setting `CC=cl` for the detection command makes Conan query the compiler on this prompt's `PATH` even when another Visual Studio version is installed.
+      3. Check that the host and build profiles report `compiler=msvc` and the expected `compiler.version`: `193` or `194` for Visual Studio 2022, or `195` for Visual Studio 2026. Regenerate the default profile from the corresponding developer prompt when switching versions.
  * [Git for Windows 2.53.0](https://github.com/git-for-windows/git/releases/download/v2.53.0.windows.1/Git-2.53.0-64-bit.exe)
     * To clone the libModSecurity repository.
     * NOTE: Make sure to initialize and update submodules (to get `libinjection`, `mbedtls` and regression tests)
