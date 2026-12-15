@@ -1,3 +1,150 @@
+14 Dec 2026 - 2.9.16
+--------------------
+
+ * fix: redirect target macro-expanded twice lets clients read variables and environment, or crash the child
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi, @tomsommer; fixed GHSA-9qx2-v93v-6hh8]
+     Behaviour change: %{...} text that comes from request data into a redirect target stays literal in Location
+ * fix: @rsub ignores SecPcreMatchLimit, allowing ReDoS on stream bodies; @rsub loops forever on an empty match
+   and ignores the i flag when the pattern contains a macro
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-hp3h-r9fj-3r97]
+     Behaviour change: a PCRE limit hit leaves the rest of the data unrewritten and sets TX:MSC_PCRE_LIMITS_EXCEEDED
+       (add a deny rule on it after the @rsub rules, in the same phase); set SecPcreMatchLimit once, before any rule;
+       an @rsub pattern without macros that does not compile stops the configuration from loading; bodies with NUL
+       bytes are rewritten in full; RegexDefaultOptions no longer applies to @rsub
+ * fix: NUL byte in request data causes out-of-bounds read and write on MATCHED_VARS and Lua
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-q8jp-jrgg-wq7w]
+ * fix: out-of-bounds NUL write in FILES_TMP_CONTENT at twice the file length
+   [PR from private repo - Anthropic's OSS Scanner, @welenofsky, @airween, @fzipi; fixed GHSA-4hvv-h853-6gpm]
+ * fix: XML request bodies with entity declarations leak memory when SecParseXmlIntoArgs is enabled
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-686g-x7hq-qvqf]
+ * fix: NULL pointer dereference expanding %{RULE.*} or %{XML.*} macros in msg, logdata, tag or pause
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-6x99-5c86-65vm]
+     Behaviour change: %{RULE.*} expands to the rule's own value; ctl:ruleRemoveByTag matches the expanded tag
+       (anchor the pattern, e.g. ^local/1$, to remove one rule only); %{XML...} with a namespace prefix uses the
+       xmlns actions of the chain starter; tags are logged by their length, a NUL byte in a tag is shown as \x00
+ * fix: NULL pointer dereference in the %{...}M log format item when no rule has run
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-gxgv-4gmx-22mh]
+ * fix: heap buffer overflow in stream input buffer on --enable-large-stream-input builds
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi, @tomsommer; fixed GHSA-7vh9-8384-6jwq]
+ * fix: NULL pointer dereference on MATCHED_VARS with SecCacheTransformations On
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-cp56-gqwv-m4vq]
+ * fix: use-after-free in hook_error_log() when a module logs during request pool cleanup
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-jwhj-jp4f-rq9j]
+ * fix: @validateHash accepts tampered signed links and crashes on crafted request values
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-m2x3-5856-wpc4]
+     Behaviour change: the alert text changed ("Hash parameter hash value = [...] is not valid", "No Hash parameter")
+ * fix(iis): IIS module buffers the whole response body without a limit
+   [PR from private repo - @airween, @A13501350, @tomsommer, @fzipi; fixed GHSA-mc8m-ppq4-vwm8]
+     Behaviour change: the IIS module runs phase 3 before it buffers the response body and buffers at most
+       SecResponseBodyLimit + 1 bytes; with Reject, a response with a known length over the limit is rejected
+       without being read. On 32-bit application pools keep SecResponseBodyLimit at about 256 MB or below.
+ * fix: quadratic CPU in SecStreamInBodyInspection via one-byte HTTP chunks
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi, @tomsommer; fixed GHSA-pcw6-96vh-8cj4]
+     Behaviour change: a failed allocation of the stream buffer ends the request with 500, also in DetectionOnly
+ * fix: @rx with a macro pattern and capture crashes the Apache child on a match that ends before it starts
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-q75x-f9fj-wfrh]
+ * fix: SecHashEngine double free on over-limit response denied in phase 4 or proxied
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-vcj8-7765-996h]
+ * fix: quadratic CPU and memory in SecCookieFormat 1 parser via repeated $ cookie keywords
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-w2c5-99hf-xvc4]
+     Behaviour change: only the first $Path, $Domain and $Port after a cookie are named $<cookie>_<keyword>
+ * fix: use-after-free of msr->r in apache2_exec() via PATH_INFO sub-request (remote worker crash)
+   [PR from private repo - Anthropic's OSS Scanner, @fajxo, @airween, @fzipi; fixed GHSA-w3r8-946w-f7c2]
+ * fix: use-after-free in @rsub with a macro pattern across concurrent requests
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-269h-m99f-jggq]
+ * fix: use-after-free and mix-up of redirect/proxy targets across threads (Apache worker/event, IIS)
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi, @tomsommer; fixed GHSA-p2ph-88xv-4v43]
+ * fix: use-after-free in gsb_db_create() makes @gsbLookup miss listed URLs or crash
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-3pxc-86jm-rhmj]
+     Behaviour change: a SecGsbLookupDB file that cannot be read in full fails the configuration load; entries
+       that are not '+' or '-' followed by 32 lower-case hex characters, separated by TAB, are ignored with a
+       startup warning (upper-case entries used to be loaded but could never match)
+ * fix: the hash engine leaks the HTML tree of every response when no link-hashing method applies
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-3p8c-f4gh-qmr2]
+ * fix: t:cmdLine stops at the first NUL byte, hiding the rest of the value from rules
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-fh6q-9qf9-qj72]
+ * fix: @ipMatch / @ipMatchFromFile abandon the rule on a value that is not an IP address, so a client can skip
+   an address blocklist or allow-list
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-2wgm-6fw5-w2jj]
+     Behaviour change: a value that is not an address is a non-match and no longer stops the rule; a value with a
+       NUL byte fires a negated !@ipMatch rule
+ * fix: t:normalizePath and t:normalizePathWin drop path segments that only end in "..", allowing rule bypass
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-367x-ppw2-2mrv]
+     Behaviour change: a root result is "/" instead of ""; in t:normalizePathWin separator runs that contain a
+       backslash become one "/"
+ * fix: requests httpd fails before inspection reach a local ErrorDocument uninspected
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-c6wv-j462-v962]
+     Behaviour change: these requests are now inspected and logged; with the OWASP CRS in blocking mode a request
+       without Host is denied (920280) and gets httpd's built-in error page instead of the local error document
+ * fix: ProcessPartial buffers the whole response despite SecResponseBodyLimit
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-577v-7m83-pq35]
+     Behaviour change: under ProcessPartial a response over the limit is no longer run through the hash engine;
+       a partial response keeps its original Content-Length; a response over the limit whose rest has no known
+       length (mod_cgi pipes) is sent chunked, and a Range request on it gets 200
+ * fix: @rsub d flag does not escape * | ^ $ { }, allowing rule bypass
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-gqr8-pcqh-5qrg]
+ * fix: @ipMatch writes a non-address value unescaped into its log message, so a client can add lines to its
+   audit log record
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-hhp7-5f32-7h29]
+     Behaviour change: such a value is logged escaped (\n, \", \xNN) and cut at 64 bytes
+ * fix: quadratic CPU in JSON request body processor via one-byte HTTP chunks
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-jfmr-g9mh-q72j]
+ * fix: MATCHED_VAR not NUL-terminated, @ipMatch over-reads and fails open
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-qj4c-fqw9-v2fj]
+ * fix: JSON audit log writes a NUL byte past a full request body chunk
+   [PR from private repo - Anthropic's OSS Scanner, @drzobin, @airween, @fzipi; fixed GHSA-vqfv-73j7-qw33]
+     Behaviour change: JSON audit records contain the whole request and response body; a NUL byte is written as
+       \u0000 followed by the rest of the body; records of binary bodies are larger and often not valid UTF-8; an
+       empty body is logged as [] instead of [""]
+ * fix: @pm, @pmFromFile and @pmf miss listed phrases due to wrong Aho-Corasick fail links, allowing rule bypass
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-j87m-vm3f-93p4]
+     Behaviour change: new matches on requests that always contained a listed phrase; TX:0 and the "Matched
+       phrase" message hold the listed phrase that ends first in the input, written as listed
+ * fix: phase 4 deny under ProcessPartial still sends the denied response body
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @fzipi; fixed GHSA-3968-x6q8-p2hf]
+ * note: extension modules built against earlier 2.9.x headers (for example ext/mod_reqbody_example.c) must be
+   rebuilt: the security fixes change the layout of modsec_rec, msre_actionset and msre_rule
+ * note: several of these fixes are in features that are deprecated and should not be used in new
+   configurations: SecCacheTransformations, SecStreamInBodyInspection / STREAM_INPUT_BODY / STREAM_OUTPUT_BODY
+   and @rsub, @gsbLookup / SecGsbLookupDb, SecHashEngine and the other SecHash* directives, the proxy, append
+   and prepend actions
+ * fix(multipart): set MULTIPART_INVALID_PART and MULTIPART_INVALID_QUOTING on invalid part headers; reject
+   whitespace between filename / filename* and =
+   [PR #3651 - @airween, @fzipi]
+ * IIS: build the MSI installer for v2 releases in GitHub Actions and let it upgrade an installed version
+   (2.9.7 included) in place, keeping the configuration
+   [Issue #3440, #3599, PR #3810 - @tomsommer, @airween]
+ * fix: pair curl_global_init with curl_global_cleanup on reload
+   [Issue #3590, PR #3682 - @fzipi, @airween]
+ * fix: provide ap_map_http_request_error for the standalone build
+   [Issue #3451, PR #3674 - @fzipi, @airween]
+ * fix: register the regex pool cleanup right after a successful compile
+   [Issue #2407, PR #3673 - @fzipi, @airween]
+ * fix(iis): report extension HTTP methods (e.g. PATCH) by name instead of INVALID
+   [Issue #2623, PR #3693 - @A13501350, @airween, @fzipi]
+ * fix(iis): strip the IPv6 zone/scope id from the client IP address
+   [Issue #3630, PR #3631 - @A13501350, @fzipi]
+ * fix(iis): use the HTTP.SYS buffer size for the file read buffer in ReadFileChunk
+   [Issue #3623, PR #3624 - @A13501350, @fzipi]
+ * fix(iis): fall back to the Host header when the cooked URL has no host name
+   [Issue #3621, PR #3622 - @A13501350, @fzipi]
+ * fix(iis): use matching format specifiers for the response Content-Length
+   [Issue #3619, PR #3620 - @A13501350, @fzipi]
+ * chore: update libinjection to v4.0.1, v4.0.2 and v4.0.3
+   [PR #3723, #3768, #3790 - @airween, @fzipi]
+ * fix: Lua m.setvar() returned -1 or a status, handing the script stack values; it now always returns nil
+   [Issue #3731, PR #3736 - @fzipi, @airween]
+ * doc: list MSC_PCRE_ERROR in modsecurity.conf-minimal
+   [PR #3719 - @airween, @fzipi]
+ * fix: handle regex errors of @validateHash like @rx
+   [Issue #3123, PR #3712 - @airween, @fzipi]
+ * fix: negated @rx must not match when the regex fails
+   [Issue #3123, PR #3709 - @airween, @fzipi]
+ * chore: add .oss-scanner directory with necessary contents
+   [PR #3704 - @airween, @fzipi]
+ * fix: t:utf8toUnicode drops the last hex digit of code points above U+FFFF
+   [Issue #3684, PR #3685 - @fzipi, @airween]
+
 29 Sep 2026 - 2.9.15
 --------------------
 

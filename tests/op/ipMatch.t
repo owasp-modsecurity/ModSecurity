@@ -25391,3 +25391,55 @@
    input => "a:b:c:d:e:f:0::",
    ret => 1,
 },
+# a value that is not an IP address is not in the list (it was an error)
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "unknown",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "10.10.10.10, 9.9.9.9",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "::1",
+   input => "::zz",
+   ret => 0,
+},
+# a value with a NUL byte: the part before the NUL is looked up (the operator
+# is not negated here)
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "10.10.10.10\0x",
+   ret => 1,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "192.168.0.1\0x",
+   ret => 0,
+},
+{
+   type => "op",
+   name => "ipMatch",
+   param => "10.10.10.10",
+   input => "\0" . "10.10.10.10",
+   ret => 0,
+},

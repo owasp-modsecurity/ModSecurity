@@ -413,6 +413,16 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
             msr_log(msr, 1, "%s", *error_msg);
         }
 
+#ifdef WITH_YAJL
+        /* No more data goes to the JSON processor after this; parse what
+         * it has accepted but is still holding back, so that all of it is
+         * seen in the later phases and in the audit log. Only the first
+         * time the limit is exceeded, and only if the parser has not
+         * failed.
+         */
+        json_process_flush_record(msr);
+#endif
+
         msr->msc_reqbody_error = 1;
 
         if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT))   {
@@ -438,107 +448,141 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
     return -1;
 }
 
-apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, int buflen, char **error_msg) {
+/* The next size of the STREAM_INPUT_BODY buffer when it is full (see
+ * modsecurity_request_body_to_stream()): doubled while the data fits in the
+ * limit, but not past the limit; grown by half once the data is over it. An
+ * over-limit body that is read to its end (SecRuleEngine DetectionOnly from a
+ * parent context with SecRequestBodyLimitAction Reject in a child context;
+ * in one context Reject becomes ProcessPartial) then peaks at about 1.5 times
+ * its size at most, instead of 2. Returns 0 when the size would overflow; the caller raises the
+ * result to what is needed.
+ */
+static apr_size_t stream_input_next_size(apr_size_t allocated, apr_size_t needed,
+    apr_size_t limit)
+{
+    apr_size_t grown = 0;
+
+    if ((limit > 0) && (needed > limit)) {
+        if (allocated <= ((apr_size_t)-1) - allocated / 2) {
+            grown = allocated + allocated / 2;
+        }
+    } else if (allocated <= ((apr_size_t)-1) / 2) {
+        grown = allocated * 2;
+        if ((limit > 0) && (grown > limit)) {
+            grown = limit;
+        }
+    }
+
+    return grown;
+}
+
+apr_status_t modsecurity_request_body_to_stream(modsec_rec *msr, const char *buffer, apr_size_t buflen, char **error_msg) {
     assert(msr != NULL);
     assert(error_msg != NULL);
     assert(buffer != NULL || buflen == 0);
-#ifndef MSC_LARGE_STREAM_INPUT
-    char *stream_input_body = NULL;
-    char *data = NULL;
-    int first_pkt = 0;
-#else
     apr_size_t allocate_length = 0;
+    apr_size_t needed = 0;
+    apr_size_t limit = 0;
     char* allocated = NULL;
-#endif
+
+    /* The buffer keeps room for a terminating NUL after the data. When it is
+     * full, it grows geometrically: the client chooses the number of buckets
+     * (one per HTTP chunk), so growing by buflen on each of them, and copying
+     * the data received so far each time, is quadratic in the body size.
+     * While the data fits in SecRequestBodyLimit, the buffer does not grow
+     * past the limit (plus the NUL). An over-limit body that is not rejected
+     * (SecRequestBodyLimitAction ProcessPartial, SecRuleEngine DetectionOnly)
+     * goes past it; from there on the buffer grows by half
+     * (stream_input_next_size()).
+     */
+    if (msr->txcfg->reqbody_limit > 0) {
+        limit = (apr_size_t)msr->txcfg->reqbody_limit + 1;
+    }
 
 #ifndef MSC_LARGE_STREAM_INPUT
-    if(msr->stream_input_data == NULL)  {
-        msr->stream_input_data = (char *)calloc(sizeof(char), msr->stream_input_length + 1);
-        first_pkt = 1;
-    }
-    else    {
-
-        data = (char *)malloc(msr->stream_input_length + 1 - buflen);
-
-        if(data == NULL)
-            return -1;
-
-        memcpy(data, msr->stream_input_data, msr->stream_input_length - buflen);
-        data[msr->stream_input_length - buflen] = '\0';
-
-        stream_input_body = (char *)realloc(msr->stream_input_data, msr->stream_input_length + 1);
-
-        msr->stream_input_data = (char *)stream_input_body;
-    }
-
-    if (msr->stream_input_data == NULL) {
-        if (data) free(data);
-        *error_msg = apr_psprintf(msr->mp, "Unable to allocate memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
-                msr->stream_input_length + 1);
-        return -1;
-    }
-
-    if(first_pkt)   {
-        memcpy(msr->stream_input_data, buffer, msr->stream_input_length);
-    } else {
-        memcpy(msr->stream_input_data, data, msr->stream_input_length - buflen);
-        memcpy(msr->stream_input_data+(msr->stream_input_length - buflen), buffer, buflen);
-    }
-    msr->stream_input_data[msr->stream_input_length] = '\0';
-
-    if (data) free(data);
-#else
-    if (msr->stream_input_data == NULL)  {
-        // Is the request body length known beforehand? (requests that are not Transfer-Encoding: chunked)
-        if (msr->request_content_length > 0) {
-            // Use min of Content-Length and SecRequestBodyLimit
-            allocate_length = msr->request_content_length < msr->txcfg->reqbody_limit ? msr->request_content_length : msr->txcfg->reqbody_limit;
+    /* The caller has already added buflen to msr->stream_input_length. */
+    needed = msr->stream_input_length + 1;
+    if ((msr->stream_input_data == NULL)
+        || (needed > msr->stream_input_allocated_length))
+    {
+        if (msr->stream_input_data != NULL) {
+            allocate_length = stream_input_next_size(
+                msr->stream_input_allocated_length, needed, limit);
         }
-        else {
-            // We don't know how this request is going to be, so hope for just buflen to begin with (requests that are Transfer-Encoding: chunked)
-            allocate_length = buflen;
+        if (allocate_length < needed) {
+            allocate_length = needed;
         }
 
-        allocated = (char*) calloc(allocate_length, sizeof(char));
-        if (allocated) {
-            msr->stream_input_data = allocated;
-            msr->stream_input_allocated_length = allocate_length;
-        }
-        else {
+        allocated = (char *)realloc(msr->stream_input_data, allocate_length);
+        if (allocated == NULL) {
             *error_msg = apr_psprintf(
                 msr->mp,
-                "Unable to allocate memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
+                "Unable to %s memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
+                (msr->stream_input_data == NULL) ? "allocate" : "reallocate",
                 allocate_length);
+            free(msr->stream_input_data);
+            msr->stream_input_data = NULL;
+            msr->stream_input_length = 0;
+            msr->stream_input_allocated_length = 0;
             return -1;
         }
-    }
-    else {
-        // Do we need to expand the space we have previously allocated?
-        if ((msr->stream_input_length + buflen) > msr->stream_input_allocated_length) {
-            // If this becomes a hotspot again, consider increasing by some percent extra each time, for fewer reallocs
-            allocate_length = msr->stream_input_length + buflen;
-
-            allocated = (char*) realloc(msr->stream_input_data, allocate_length);
-            if (allocated) {
-                msr->stream_input_data = allocated;
-                msr->stream_input_allocated_length = allocate_length;
-            }
-            else {
-                *error_msg = apr_psprintf(
-                    msr->mp,
-                    "Unable to reallocate memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
+        msr->stream_input_data = allocated;
+        msr->stream_input_allocated_length = allocate_length;
+        if (msr->txcfg->debuglog_level >= 9) {
+            msr_log(msr, 9, "Input filter: Stream buffer resized to %" APR_SIZE_T_FMT " bytes.",
                     allocate_length);
-                free(msr->stream_input_data);
-                msr->stream_input_data = NULL;
-                msr->stream_input_length = 0;
-                msr->stream_input_allocated_length = 0;
-                return -1;
-            }
         }
     }
-    // Append buffer to msr->stream_input_data
+
+    memcpy(msr->stream_input_data + (msr->stream_input_length - buflen), buffer, buflen);
+    msr->stream_input_data[msr->stream_input_length] = '\0';
+#else
+    needed = msr->stream_input_length + buflen + 1;
+    if ((msr->stream_input_data == NULL)
+        || (needed > msr->stream_input_allocated_length))
+    {
+        if (msr->stream_input_data == NULL) {
+            /* Is the request body length known beforehand? (requests that are not Transfer-Encoding: chunked) */
+            if (msr->request_content_length > 0) {
+                /* Use min of Content-Length and SecRequestBodyLimit */
+                allocate_length = (apr_size_t)(msr->request_content_length < msr->txcfg->reqbody_limit ? msr->request_content_length : msr->txcfg->reqbody_limit) + 1;
+            }
+        }
+        else {
+            allocate_length = stream_input_next_size(
+                msr->stream_input_allocated_length, needed, limit);
+        }
+        /* Never less than what is copied below: when an over-limit body is
+         * not rejected, the first bucket can be larger than SecRequestBodyLimit.
+         */
+        if (allocate_length < needed) {
+            allocate_length = needed;
+        }
+
+        allocated = (char *)realloc(msr->stream_input_data, allocate_length);
+        if (allocated == NULL) {
+            *error_msg = apr_psprintf(
+                msr->mp,
+                "Unable to %s memory to hold request body on stream. Asked for %" APR_SIZE_T_FMT " bytes.",
+                (msr->stream_input_data == NULL) ? "allocate" : "reallocate",
+                allocate_length);
+            free(msr->stream_input_data);
+            msr->stream_input_data = NULL;
+            msr->stream_input_length = 0;
+            msr->stream_input_allocated_length = 0;
+            return -1;
+        }
+        msr->stream_input_data = allocated;
+        msr->stream_input_allocated_length = allocate_length;
+        if (msr->txcfg->debuglog_level >= 9) {
+            msr_log(msr, 9, "Input filter: Stream buffer resized to %" APR_SIZE_T_FMT " bytes.",
+                    allocate_length);
+        }
+    }
+    /* Append buffer to msr->stream_input_data */
     memcpy(msr->stream_input_data + msr->stream_input_length, buffer, buflen);
     msr->stream_input_length += buflen;
+    msr->stream_input_data[msr->stream_input_length] = '\0';
 #endif
 
     return 1;
@@ -681,6 +725,14 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
         return -5;
     }
 
+#ifdef WITH_YAJL
+    /* The JSON processor may still be holding back the tail of the body;
+     * an error in it is recorded as in modsecurity_request_body_store().
+     */
+    if (json_process_flush_record(msr) < 0) {
+        *error_msg = (char *)msr->msc_reqbody_error_msg;
+    }
+#endif
 
     /* Finalise body processing. */
     if ((msr->msc_reqbody_processor != NULL) && (msr->msc_reqbody_error == 0)) {

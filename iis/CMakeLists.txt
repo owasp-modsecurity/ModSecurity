@@ -7,6 +7,14 @@ find_package(PCRE2 CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
 find_package(APR CONFIG REQUIRED)
 
+# apr-util from vcpkg (iis/vcpkg.json) if it is there: newer than the one of
+# the Apache Lounge builds, and it does not need libapriconv-1.dll. Otherwise
+# the apr-util of APACHE_ROOT is used.
+if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
+    find_library(APRUTIL_LIBRARY NAMES libaprutil-1 NO_DEFAULT_PATH
+        PATHS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
+endif()
+
 set(IIS_MODULE_NAME "modsecurityiis")
 
 set(IIS_APACHE_SOURCES
@@ -276,9 +284,12 @@ if(APACHE_ROOT)
     target_link_libraries(${IIS_MODULE_NAME} PRIVATE
         Apache::httpd
         Apache::apr
-        Apache::aprutil
-        Apache::apriconv
     )
+    if(APRUTIL_LIBRARY)
+        target_link_libraries(${IIS_MODULE_NAME} PRIVATE "${APRUTIL_LIBRARY}")
+    else()
+        target_link_libraries(${IIS_MODULE_NAME} PRIVATE Apache::aprutil Apache::apriconv)
+    endif()
 else()
     message(WARNING "APACHE_ROOT is not defined or path does not exist. Current APACHE_ROOT: '${APACHE_ROOT}'. Please set APACHE_ROOT to the Apache installation directory.")
 endif()
@@ -295,16 +306,19 @@ if(WITH_SSDEEP AND SSDEEP_INCLUDE_DIR AND SSDEEP_GENERATED_LIB)
     target_link_libraries(${IIS_MODULE_NAME} PRIVATE SSDEEP::fuzzy)
 endif()
 
+# the vcpkg DLLs (apr-util of vcpkg included) are copied by vcpkg itself
+set(APACHE_DLLS "${APACHE_ROOT}/bin/libhttpd.dll")
+if(NOT APRUTIL_LIBRARY)
+    list(APPEND APACHE_DLLS
+        "${APACHE_ROOT}/bin/libaprutil-1.dll"
+        "${APACHE_ROOT}/bin/libapriconv-1.dll"
+    )
+endif()
+
 if(APACHE_ROOT AND EXISTS "${APACHE_ROOT}/bin")
     add_custom_command(TARGET ${IIS_MODULE_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${APACHE_ROOT}/bin/libhttpd.dll"
-            $<TARGET_FILE_DIR:${IIS_MODULE_NAME}>
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${APACHE_ROOT}/bin/libaprutil-1.dll"
-            $<TARGET_FILE_DIR:${IIS_MODULE_NAME}>
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${APACHE_ROOT}/bin/libapriconv-1.dll"
+            ${APACHE_DLLS}
             $<TARGET_FILE_DIR:${IIS_MODULE_NAME}>
         COMMENT "Copying Apache DLLs to output directory"
     )
@@ -330,9 +344,7 @@ install(TARGETS ${IIS_MODULE_NAME}
 
 if(APACHE_ROOT AND EXISTS "${APACHE_ROOT}/bin")
     install(FILES
-        "${APACHE_ROOT}/bin/libhttpd.dll"
-        "${APACHE_ROOT}/bin/libaprutil-1.dll"
-        "${APACHE_ROOT}/bin/libapriconv-1.dll"
+        ${APACHE_DLLS}
         DESTINATION .
     )
 endif()
