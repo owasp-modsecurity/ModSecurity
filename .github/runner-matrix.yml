@@ -1,0 +1,17 @@
+# Ubuntu matrix for build, unit tests and regression tests.
+linux:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - ubuntu-26.04
+
+# Ubuntu host for cppcheck's Debian container.
+cppcheck: ubuntu-24.04
+
+# Windows host for IIS build, packaging and tests.
+windows_ci: windows-latest
+
+# Windows host for IIS release build, packaging and tests.
+windows_release: windows-2022
+
+# Ubuntu host for IIS release version check and publishing.
+release_ubuntu: ubuntu-latest

@@ -1,0 +1,73 @@
+name: Read runner matrix
+
+on:
+  workflow_call:
+    outputs:
+      linux:
+        description: JSON array. Ubuntu matrix for build, unit tests and regression tests.
+        value: ${{ jobs.read.outputs.linux }}
+      cppcheck:
+        description: Ubuntu host for cppcheck's Debian container.
+        value: ${{ jobs.read.outputs.cppcheck }}
+      windows_ci:
+        description: Windows host for IIS build, packaging and tests.
+        value: ${{ jobs.read.outputs.windows_ci }}
+      windows_release:
+        description: Windows host for IIS release build, packaging and tests.
+        value: ${{ jobs.read.outputs.windows_release }}
+      release_ubuntu:
+        description: Ubuntu host for IIS release version check and publishing.
+        value: ${{ jobs.read.outputs.release_ubuntu }}
+
+jobs:
+  read:
+    name: Read runner labels
+    # Bootstrap runner used to read the configuration before expanding matrices.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      linux: ${{ steps.labels.outputs.linux }}
+      cppcheck: ${{ steps.labels.outputs.cppcheck }}
+      windows_ci: ${{ steps.labels.outputs.windows_ci }}
+      windows_release: ${{ steps.labels.outputs.windows_release }}
+      release_ubuntu: ${{ steps.labels.outputs.release_ubuntu }}
+    steps:
+      - name: Check out runner configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/runner-matrix.yml
+          sparse-checkout-cone-mode: false
+      - name: Validate runner labels
+        id: labels
+        shell: bash
+        run: |
+          file=.github/runner-matrix.yml
+          if ! settings=$(yq -o=json -I=0 '.' "$file" | jq -ces '
+            def ubuntu:
+              if type == "string" then test("\\Aubuntu-(latest|[0-9]{2}\\.[0-9]{2})\\z") else false end;
+            def windows:
+              if type == "string" then test("\\Awindows-(latest|[0-9]{4})\\z") else false end;
+            def linux_list:
+              if type == "array" then
+                length > 0 and length == (unique | length) and all(.[]; ubuntu)
+              else false end;
+            def valid:
+              if type == "object" then
+                keys == ["cppcheck", "linux", "release_ubuntu", "windows_ci", "windows_release"]
+                and (.linux | linux_list)
+                and (.cppcheck | ubuntu)
+                and (.release_ubuntu | ubuntu)
+                and (.windows_ci | windows)
+                and (.windows_release | windows)
+              else false end;
+            if length == 1 and (.[0] | valid) then .[0] else empty end
+          '); then
+            printf '::error file=%s::Invalid runner configuration. Use a single YAML mapping with the declared runner keys, a nonempty list of unique Ubuntu labels, and Ubuntu or Windows labels for the corresponding jobs.\n' "$file"
+            exit 1
+          fi
+
+          jq -r 'to_entries[] | if .key == "linux" then .value |= tojson else . end
+            | "\(.key)=\(.value)"' <<< "$settings" >> "$GITHUB_OUTPUT"

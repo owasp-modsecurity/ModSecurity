@@ -5,8 +5,14 @@ on:
   pull_request:
 
 jobs:
+  runner-matrix:
+    uses: ./.github/workflows/read-runner-matrix.yml
+    permissions:
+      contents: read
+
   build-linux:
     name: Build / ${{ matrix.os }} / ${{ matrix.platform.label }} / ${{ matrix.compiler.cc }} / ${{ matrix.configure.label }}
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     env:
       CC: ${{ matrix.compiler.cc }}
@@ -19,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform:
           - {label: "x32", arch: "i386", triplet: "i386", flags: "-m32", bits: 32}
           - {label: "x64", arch: "amd64", triplet: "x86_64", flags: "", bits: 64}
@@ -140,6 +146,7 @@ jobs:
 
   test-linux:
     name: Unit tests / ${{ matrix.os }} / ${{ matrix.platform.label }} / ${{ matrix.compiler.cc }} / ${{ matrix.configure.label }}
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     env:
       CC: ${{ matrix.compiler.cc }}
@@ -152,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform:
           - {label: "x32", arch: "i386", triplet: "i386", flags: "-m32", bits: 32}
           - {label: "x64", arch: "amd64", triplet: "x86_64", flags: "", bits: 64}
@@ -238,6 +245,7 @@ jobs:
 
   test-regression-linux:
     name: Regression / ${{ matrix.os }} / ${{ matrix.platform.label }} / ${{ matrix.compiler.cc }} / ${{ matrix.configure.label }}
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
     env:
       CC: ${{ matrix.compiler.cc }}
@@ -250,7 +258,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         # ssdeep is not packaged for i386; keep regression coverage on x64.
         platform:
           - {label: "x64", arch: "amd64", triplet: "x86_64", flags: "", bits: 64}
@@ -320,7 +328,8 @@ jobs:
           retention-days: 7
 
   cppcheck:
-    runs-on: [ubuntu-24.04]
+    needs: runner-matrix
+    runs-on: ${{ needs.runner-matrix.outputs.cppcheck }}
     container:
       image: debian:sid
     steps:
