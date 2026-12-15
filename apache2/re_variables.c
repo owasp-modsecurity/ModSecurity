@@ -440,11 +440,16 @@ static int var_rule_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 {
     assert(msr != NULL);
     assert(var != NULL);
-    assert(rule != NULL);
-    assert(rule->actionset != NULL);
     assert(vartab != NULL);
     assert(mptmp != NULL);
     msre_actionset *actionset = NULL;
+
+    /* Some callers expand macros without a rule, for example the
+     * mod_log_config handler (%{...}M in a LogFormat). The collection
+     * is empty then.
+     */
+    if (rule == NULL) return 0;
+    assert(rule->actionset != NULL);
 
     actionset = rule->actionset;
     if (rule->chain_starter != NULL) actionset = rule->chain_starter->actionset;
@@ -502,7 +507,16 @@ static int var_env_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     assert(msr != NULL);
     assert(msr->r != NULL);
     assert(var != NULL);
-    char *value = get_env_var(msr->r, (char *)var->param);
+    char *value = NULL;
+
+    /* Macro expansion, the mod_log_config handler and the Lua
+     * m.getvar()/m.getvars() functions create the variable without
+     * var_env_validate(), so a bare %{ENV} arrives here without a
+     * name (and getenv(NULL) would crash).
+     */
+    if (var->param == NULL) return 0;
+
+    value = get_env_var(msr->r, (char *)var->param);
     if (value != NULL) {
         return var_simple_generate(var, vartab, mptmp, value);
     }
@@ -677,8 +691,6 @@ static int var_xml_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     assert(msr != NULL);
     assert(var != NULL);
     assert(var->name != NULL);
-    assert(rule != NULL);
-    assert(rule->actionset != NULL);
     assert(vartab != NULL);
     assert(mptmp != NULL);
     const apr_array_header_t *tarr;
@@ -721,21 +733,33 @@ static int var_xml_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
     /* Look through the actionset of the associated rule
      * for the namespace information. Register them if any are found.
+     * Some callers expand macros without a rule (see
+     * var_rule_generate()): no namespaces are registered then.
      */
-    tarr = apr_table_elts(rule->actionset->actions);
-    telts = (const apr_table_entry_t*)tarr->elts;
-    for (i = 0; i < tarr->nelts; i++) {
+    tarr = NULL;
+    telts = NULL;
+    if (rule != NULL) {
+        assert(rule->actionset != NULL);
+        tarr = apr_table_elts(rule->actionset->actions);
+        telts = (const apr_table_entry_t*)tarr->elts;
+    }
+    for (i = 0; (tarr != NULL) && (i < tarr->nelts); i++) {
         msre_action *action = (msre_action *)telts[i].val;
 
         if (strcasecmp(action->metadata->name, "xmlns") == 0) {
             char *prefix, *href;
 
-            if (parse_name_eq_value(mptmp, action->param, &prefix, &href) < 0) return -1;
-            if ((prefix == NULL)||(href == NULL)) return -1;
+            if ((parse_name_eq_value(mptmp, action->param, &prefix, &href) < 0)
+                || (prefix == NULL) || (href == NULL))
+            {
+                xmlXPathFreeContext(xpathCtx);
+                return -1;
+            }
 
             if(xmlXPathRegisterNs(xpathCtx, (const xmlChar*)prefix, (const xmlChar*)href) != 0) {
                 msr_log(msr, 1, "Failed to register XML namespace href \"%s\" prefix \"%s\".",
                     log_escape(mptmp, prefix), log_escape(mptmp, href));
+                xmlXPathFreeContext(xpathCtx);
                 return -1;
             }
 
@@ -1067,13 +1091,17 @@ static int var_ip_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
 /* MATCHED_VAR */
 
+/* MATCHED_VAR and MATCHED_VAR_NAME are copied NUL-terminated as defence in
+ * depth. Operators must not rely on it: the input is value + value_len, and
+ * an operator that needs a C string makes its own terminated copy.
+ */
 static int var_matched_var_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
     assert(msr != NULL);
     assert(msr->matched_var != NULL);
     return var_simple_generate_ex(var, vartab, mptmp,
-                                  apr_pmemdup(mptmp,
+                                  apr_pstrmemdup(mptmp,
                                       msr->matched_var->value,
                                       msr->matched_var->value_len),
                                   msr->matched_var->value_len);
@@ -1087,7 +1115,7 @@ static int var_matched_var_name_generate(modsec_rec *msr, msre_var *var, msre_ru
     assert(msr != NULL);
     assert(msr->matched_var != NULL);
     return var_simple_generate_ex(var, vartab, mptmp,
-                                  apr_pmemdup(mptmp,
+                                  apr_pstrmemdup(mptmp,
                                       msr->matched_var->name,
                                       msr->matched_var->name_len),
                                   msr->matched_var->name_len);
@@ -1356,39 +1384,69 @@ static int var_files_tmp_contents_generate(modsec_rec *msr, msre_var *var,
             }
             /* If we had a match add this argument to the collection. */
             if (match) {
-                char buf[1024];
                 FILE *file;
-                size_t nread;
                 char *full_content = NULL;
-                char *full_content_tmp_ptr = NULL;
-                size_t total_lenght = 0;
+                size_t total_length = 0;
                 msre_var *rvar = NULL;
 
-                file = fopen(parts[i]->tmp_file_name, "r");
-                if (file == NULL) continue;
+                /* Binary mode, so that the content is read byte-exact on
+                 * Windows too (no CR LF translation, no stop at 0x1A)
+                 */
+                file = fopen(parts[i]->tmp_file_name, "rb");
+                if (file == NULL) {
+                    /* Level 3 goes to the error log whatever the debug log
+                     * level: the rules do not see this upload. */
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s not created, "
+                        "failed to open temporary file %s.",
+                        log_escape_nq(mptmp, parts[i]->name),
+                        log_escape(mptmp, parts[i]->tmp_file_name));
+                    continue;
+                }
 
-                full_content = (char *)apr_pcalloc(mptmp, (sizeof(char)*parts[i]->length) + 1);
+                /* No need to zero the buffer: it is terminated at the end
+                 * of what was read, and value_len is set from that.
+                 */
+                full_content = (char *)apr_palloc(mptmp, (sizeof(char)*parts[i]->length) + 1);
                 if (full_content == NULL) {
-                    if (msr->txcfg->debuglog_level >= 3) {
-                        msr_log(msr, 3, "Variable FILES_TMP_CONTENT will not be created, not " \
-                            "enough memory available.");
-                    }
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT will not be created, not " \
+                        "enough memory available.");
+                    fclose(file);
                     goto files_tmp_content_not_enough_mem;
                 }
-                full_content_tmp_ptr = full_content;
 
-                while ((nread = fread(buf, 1, 1023, file)) > 0)
-                {   
-                    full_content_tmp_ptr = memcpy(full_content_tmp_ptr, buf, nread);
-                    full_content_tmp_ptr += nread;
-                    total_lenght         += nread;
+                /* Read at most the number of bytes the buffer was sized for
+                 * and terminate at the end of what was read.
+                 */
+                total_length = fread(full_content, 1, parts[i]->length, file);
+                full_content[total_length] = '\0';
+                if (ferror(file)) {
+                    /* A real I/O error: the rules see less than was uploaded.
+                     * Level 3 goes to the error log whatever the debug log
+                     * level. */
+                    msr_log(msr, 3, "Variable FILES_TMP_CONTENT:%s: read error after %"
+                        APR_SIZE_T_FMT " of %u bytes from temporary file %s.",
+                        log_escape_nq(mptmp, parts[i]->name), total_length,
+                        parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
                 }
-                full_content_tmp_ptr[total_lenght] = '\0';
+                else if (total_length < parts[i]->length) {
+                    /* The file holds less than the part length, e.g. when the
+                     * multipart parser stopped writing it; the parser reports
+                     * that itself, so this is a debug message only (level 4:
+                     * not sent to the error log, does not make the
+                     * transaction relevant).
+                     */
+                    if (msr->txcfg->debuglog_level >= 4) {
+                        msr_log(msr, 4, "Variable FILES_TMP_CONTENT:%s: read %" APR_SIZE_T_FMT
+                            " of %u bytes from temporary file %s.",
+                            log_escape_nq(mptmp, parts[i]->name), total_length,
+                            parts[i]->length, log_escape(mptmp, parts[i]->tmp_file_name));
+                    }
+                }
                 fclose(file);
 
                 rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
                 rvar->value = full_content;
-                rvar->value_len = total_lenght;
+                rvar->value_len = total_length;
                 rvar->name = apr_psprintf(mptmp, "FILES_TMP_CONTENT:%s",
                     log_escape_nq(mptmp, parts[i]->name));
                 apr_table_addn(vartab, rvar->name, (void *)rvar);
@@ -2826,7 +2884,7 @@ static int var_matched_vars_names_generate(modsec_rec *msr, msre_var *var, msre_
 
             rvar->param = NULL;
             rvar->param_data = NULL;
-            rvar->metadata = NULL;
+            rvar->metadata = var->metadata;
             rvar->param_regex = NULL;
 
             rvar->value = apr_pstrndup(mptmp, str->name, strlen(str->name));
@@ -2896,10 +2954,10 @@ static int var_matched_vars_generate(modsec_rec *msr, msre_var *var, msre_rule *
 
             rvar->param = NULL;
             rvar->param_data = NULL;
-            rvar->metadata = NULL;
+            rvar->metadata = var->metadata;
             rvar->param_regex = NULL;
 
-            rvar->value = apr_pstrndup(mptmp, str->value, str->value_len);
+            rvar->value = apr_pstrmemdup(mptmp, str->value, str->value_len);
             rvar->value_len = str->value_len;
             rvar->name = apr_psprintf(mptmp, "%s",
                     log_escape_nq(mptmp, str->name));
@@ -2917,7 +2975,8 @@ static int var_matched_vars_generate(modsec_rec *msr, msre_var *var, msre_rule *
             apr_table_addn(vartab, rvar->name, (void *)rvar);
 
             if (msr->txcfg->debuglog_level >= 9) {
-                msr_log(msr, 9, "Set variable \"%s\" value \"%s\" size %d to collection.", rvar->name, rvar->value, rvar->value_len);
+                msr_log(msr, 9, "Set variable \"%s\" value \"%s\" size %d to collection.", rvar->name,
+                    log_escape_nq_ex(mptmp, rvar->value, rvar->value_len), rvar->value_len);
             }
 
             count++;
@@ -3446,6 +3505,8 @@ static int var_response_headers_names_generate(modsec_rec *msr, msre_var *var, m
     const apr_array_header_t *arr = NULL;
     const apr_table_entry_t *te = NULL;
     int i, count = 0;
+
+    if (msr->response_headers == NULL) return 0;
 
     arr = apr_table_elts(msr->response_headers);
     assert(arr != NULL);
@@ -4274,7 +4335,7 @@ void msre_engine_register_default_variables(msre_engine *engine) {
         0, 1,
         var_generic_list_validate,
         var_matched_vars_names_generate,
-        VAR_CACHE,
+        VAR_DONT_CACHE, /* temp copy */
         PHASE_REQUEST_HEADERS
     );
 
@@ -4285,7 +4346,7 @@ void msre_engine_register_default_variables(msre_engine *engine) {
         0, 1,
         var_generic_list_validate,
         var_matched_vars_generate,
-        VAR_CACHE,
+        VAR_DONT_CACHE, /* temp copy */
         PHASE_REQUEST_HEADERS
     );
 

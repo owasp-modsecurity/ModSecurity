@@ -12,6 +12,7 @@
 		SecRule REQUEST_LINE "^POST" "phase:1,pass,log,auditlog,id:500169"
 		SecRule ARGS "val1" "phase:1,pass,log,auditlog,id:500170"
 		SecRule RESPONSE_HEADERS:Last-Modified "." "phase:1,pass,log,auditlog,id:500171"
+		SecRule RESPONSE_HEADERS_NAMES "Last-Modified" "phase:1,pass,log,auditlog,id:500402"
 		SecRule RESPONSE_BODY "TEST" "phase:1,pass,log,auditlog,id:500172"
 	),
 	match_log => {
