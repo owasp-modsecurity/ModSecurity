@@ -90,7 +90,7 @@ VALGRIND_SUPPRESSIONS_FILES = valgrind_suppressions.txt
 
 LOG_DRIVER = env $(SHELL) $(top_srcdir)/test/custom-test-driver
 AM_TESTS_ENVIRONMENT=AUTOMAKE_TESTS=true; export AUTOMAKE_TESTS;
-LOG_COMPILER=test/test-suite.sh
+LOG_COMPILER = "$(abs_top_srcdir)/test/test-suite.sh"
 
 TESTS=
 include test/test-suite.in

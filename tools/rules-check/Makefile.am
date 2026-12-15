@@ -30,7 +30,7 @@ modsec_rules_check_LDFLAGS = \
 	$(LIBXML2_LDFLAGS)
 
 modsec_rules_check_CPPFLAGS = \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	$(GLOBAL_CPPFLAGS) \
 	$(PCRE_CFLAGS) \
 	$(PCRE2_CFLAGS) \

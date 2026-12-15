@@ -372,8 +372,12 @@ AC_CONFIG_FILES([\
     tools/rules-check/Makefile
     ])
 
-AM_COND_IF([TEST_UTILITIES],
-       [AC_CONFIG_FILES([test/Makefile test/benchmark/Makefile])])
+AM_COND_IF([TEST_UTILITIES], [
+    AC_CONFIG_FILES([test/Makefile test/benchmark/Makefile])
+    AS_IF([test "$srcdir" != "."], [
+        AC_CONFIG_LINKS([test/runtime/test-cases:test/test-cases])
+    ])
+])
 
 AM_COND_IF([EXAMPLES],
        [AC_CONFIG_FILES([ \
