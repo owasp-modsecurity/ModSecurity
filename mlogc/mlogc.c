@@ -1232,6 +1232,29 @@ static int curl_debugfunction(CURL *curl, curl_infotype infotype,
 #define MLOGC_CURL_OPTION_FAILED(curl, res, option, value) \
     (((res) = curl_easy_setopt(curl, option, value)) != CURLE_OK)
 
+static CURLcode set_collector_protocols(CURL *curl, int supports_tls)
+{
+#if LIBCURL_VERSION_NUM >= 0x075500
+    CURLcode res = curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR,
+                                    supports_tls ? "http,https" : "http");
+    if (res != CURLE_UNKNOWN_OPTION) {
+        return res;
+    }
+#endif
+
+    /* A libcurl runtime older than the headers may only support the bitmask. */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    return curl_easy_setopt(curl, CURLOPT_PROTOCOLS,
+                            (long)CURLPROTO_HTTP |
+                            (supports_tls ? (long)CURLPROTO_HTTPS : 0L));
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+}
+
 static CURLcode configure_curl_handle(CURL *curl)
 {
     static const long tls_versions[] = {
@@ -1242,18 +1265,14 @@ static CURLcode configure_curl_handle(CURL *curl)
     /* A libcurl build without TLS still supports plain HTTP collectors. */
     const int supports_tls = (curl_version_info(CURLVERSION_NOW)->features &
                               CURL_VERSION_SSL) != 0;
-    CURLcode res;
+    CURLcode res = set_collector_protocols(curl, supports_tls);
+
+    if (res != CURLE_OK) {
+        return res;
+    }
 
     if (MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_UPLOAD, 1L) ||
         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_URL, console_uri) ||
-#if LIBCURL_VERSION_NUM >= 0x075500
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_PROTOCOLS_STR,
-                                 supports_tls ? "http,https" : "http") ||
-#else
-        MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_PROTOCOLS,
-                                 (long)CURLPROTO_HTTP |
-                                 (supports_tls ? (long)CURLPROTO_HTTPS : 0L)) ||
-#endif
         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_FOLLOWLOCATION, 0L) ||
         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_HTTPAUTH, (long)CURLAUTH_BASIC) ||
         MLOGC_CURL_OPTION_FAILED(curl, res, CURLOPT_CONNECTTIMEOUT, connect_timeout) ||
