@@ -66,8 +66,7 @@ bool contains(const std::string &s, const std::string &pattern) {
 }
 
 void clearAuditLog(const std::string &filename) {
-    if (!filename.empty() && filename.find("http://") != 0 &&
-        filename.find("https://") != 0) {
+    if (!filename.empty()) {
         std::ofstream file{filename.c_str(), std::ofstream::out | std::ofstream::trunc};
         if (!file.is_open() || file.fail()) {
             std::cout << std::endl << "Failed to clear previous contents of audit log: " \
@@ -276,7 +275,9 @@ void perform_unit_test(const ModSecurityTest<RegressionTest> &test,
             modsec_transaction.setRequestHostName(t->hostname);
         }
 
-        clearAuditLog(modsec_transaction.m_rules->m_auditLog->m_path1);
+        if (!t->audit_log.empty()) {
+            clearAuditLog(modsec_transaction.m_rules->m_auditLog->m_path1);
+        }
 
         modsec_transaction.processConnection(t->clientIp.c_str(),
             t->clientPort, t->serverIp.c_str(), t->serverPort);

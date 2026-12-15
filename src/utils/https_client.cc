@@ -42,9 +42,9 @@ namespace Utils {
 #ifdef MSC_WITH_CURL
 namespace {
 
-size_t discardAuditResponse(char *, size_t size, size_t nmemb, void *) {
+constexpr curl_write_callback discardAuditResponse = [](char *, size_t size, size_t nmemb, auto) {
     return size * nmemb;
-}
+};
 
 }  // namespace
 #endif
@@ -124,16 +124,22 @@ bool HttpsClient::download(const std::string &uri) {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1);
 
     if (m_requestBody.empty() == false) {
-        // Audit delivery runs synchronously during transaction logging.
-        if ((res = curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L)) != CURLE_OK ||
-            (res = curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L)) != CURLE_OK ||
-            (res = curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L)) != CURLE_OK ||
-            (res = curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str())) != CURLE_OK ||
-            (res = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &discardAuditResponse)) != CURLE_OK) {
-            error = curl_easy_strerror(res);
-            curl_slist_free_all(headers_chunk);
-            curl_easy_cleanup(curl);
-            return false;
+        // NOSIGNAL keeps audit delivery thread-safe. A synchronous libcurl DNS
+        // resolver cannot interrupt hostname resolution when these timeouts expire.
+        const CURLcode options[] = {
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L),
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L),
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L),
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_requestBody.c_str()),
+            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardAuditResponse),
+        };
+        for (const auto option : options) {
+            if (option != CURLE_OK) {
+                error = curl_easy_strerror(option);
+                curl_slist_free_all(headers_chunk);
+                curl_easy_cleanup(curl);
+                return false;
+            }
         }
         headers_chunk = curl_slist_append(headers_chunk, "Expect:"); // Disable Expect: 100-continue
     }

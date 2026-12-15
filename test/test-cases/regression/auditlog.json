@@ -887,7 +887,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "HTTPS audit writer reports an unreachable loopback HTTP collector",
+    "title": "HTTPS audit writer reports an unreachable loopback collector",
     "resource": "curl",
     "client": {
       "ip": "127.0.0.1",
@@ -913,7 +913,7 @@
       "SecRuleEngine On",
       "SecAuditEngine On",
       "SecAuditLogType HTTPS",
-      "SecAuditLog http://127.0.0.1:0/audit"
+      "SecAuditLog https://127.0.0.1:0/audit"
     ]
   },
   {
@@ -928,7 +928,7 @@
       "SecRuleEngine On",
       "SecAuditEngine On",
       "SecAuditLogType HTTPS",
-      "SecAuditLog http://127.0.0.1:0/audit"
+      "SecAuditLog https://127.0.0.1:0/audit"
     ]
   }
 ]

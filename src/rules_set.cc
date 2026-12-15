@@ -235,9 +235,9 @@ int RulesSet::evaluate(int phase, Transaction *t) {
 
 namespace {
 
-bool validAuditConfiguration(const audit_log::AuditLog *auditLog, std::ostringstream &error) {
-    const char *message = auditLog ? auditLog->configurationError() : nullptr;
-    if (message) {
+bool validAuditConfiguration(const audit_log::AuditLog *destination,
+    const audit_log::AuditLog *source, std::ostringstream &error) {
+    if (const char *message = destination ? destination->configurationError(source) : nullptr) {
         error << message;
         return false;
     }
@@ -248,7 +248,7 @@ bool validAuditConfiguration(const audit_log::AuditLog *auditLog, std::ostringst
 
 
 int RulesSet::merge(Driver *from) {
-    if (!validAuditConfiguration(from->m_auditLog, m_parserError)) {
+    if (!validAuditConfiguration(m_auditLog, from->m_auditLog, m_parserError)) {
         return -1;
     }
     int amount_of_rules = 0;
@@ -265,7 +265,7 @@ int RulesSet::merge(Driver *from) {
 
 
 int RulesSet::merge(RulesSet *from) {
-    if (!validAuditConfiguration(from->m_auditLog, m_parserError)) {
+    if (!validAuditConfiguration(m_auditLog, from->m_auditLog, m_parserError)) {
         return -1;
     }
     int amount_of_rules = 0;
