@@ -128,8 +128,8 @@ bool HttpsClient::download(const std::string &uri) {
     if (m_requestBody.empty() == false) {
         const char *setupError = nullptr;
         // With NOSIGNAL, libcurl cannot enforce a deadline during synchronous DNS.
-        const auto features = curl_version_info(CURLVERSION_NOW)->features;
-        if ((features & CURL_VERSION_ASYNCHDNS) == 0) {
+        if (const auto features = curl_version_info(CURLVERSION_NOW)->features;
+            (features & CURL_VERSION_ASYNCHDNS) == 0) {
             setupError = "HTTPS audit delivery requires libcurl with asynchronous DNS support.";
         } else {
             const std::array options{
