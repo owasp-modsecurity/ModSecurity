@@ -8,7 +8,7 @@ import os
 required_conan_version = ">=2.4"
 
 
-class lmdbConan(ConanFile):
+class LmdbConan(ConanFile):
     name = "lmdb"
     license = "OLDAP-2.8"
     url = "https://github.com/conan-io/conan-center-index"

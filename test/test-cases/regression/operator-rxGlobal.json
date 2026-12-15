@@ -467,5 +467,261 @@
       "SecAuditLogType Serial",
       "SecAuditLogRelevantStatus \"^(?:5|4(?!04))\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal reports a zero-length match found after the scan start once",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?a=xxx",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rxGlobal \\s*$\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@eq 1\" \"id:4002,phase:2,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal reports a lookahead match found after the scan start once",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?a=xxx12",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rxGlobal (?=(\\d{2}))\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@eq 2\" \"id:4002,phase:2,deny,status:403\"",
+      "SecRule TX:1 \"!@streq 12\" \"id:4003,phase:2,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal terminates on a zero-length match after \\K",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?id=",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_URI \"@rxGlobal id=\\K\\d*\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@eq 1\" \"id:4002,phase:2,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal terminates when \\K in a lookbehind ends the match at the scan start (PCRE2 10.46 and older; later releases reject the match)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?a=aaa",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "debug_log": "(?:Added regex subexpression TX\\.2: a\\n|rxGlobal: regex error 'OTHER')"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rxGlobal (?<=(?&k))(?(DEFINE)(?<k>\\Ka))\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@rx ^(?:0|3)$\" \"id:4002,phase:2,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal terminates on a macro pattern whose match starts after its end (PCRE2 10.46 and older; later releases reject the match)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?p=(%3F%3D(%3F1))%7C(a%5CK)&x=a",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "debug_log": "(?:Added regex subexpression TX\\.0: \\n|rxGlobal: regex error 'OTHER')"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:x \"@rxGlobal %{ARGS.p}\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@rx ^(?:0|1)$\" \"id:4002,phase:2,deny,status:403\"",
+      "SecRule TX:0 \"@rx .\" \"id:4003,phase:2,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing Operator :: @rxGlobal moves on when the retry after a zero-length match finds an empty match further on",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?a=xab",
+      "method": "GET",
+      "body": []
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:a \"@rxGlobal (?=x)|xab\\K\" \"id:4001,phase:2,pass,capture\"",
+      "SecRule &TX:/^[0-9]+$/ \"!@eq 2\" \"id:4002,phase:2,deny,status:403\""
+    ]
   }
 ]
