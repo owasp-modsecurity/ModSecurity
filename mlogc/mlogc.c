@@ -1262,8 +1262,7 @@ struct curl_long_option {
 static CURLcode set_curl_long_options(CURL *curl, const struct curl_long_option *options,
                                     size_t count)
 {
-    size_t i;
-    for (i = 0; i < count; ++i) {
+    for (size_t i = 0; i < count; ++i) {
         CURLcode res = curl_easy_setopt(curl, options[i].option, options[i].value);
         if (res != CURLE_OK) {
             return res;
