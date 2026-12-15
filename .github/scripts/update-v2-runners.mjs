@@ -2,9 +2,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const imagesUrl = 'https://github.com/actions/runner-images#available-images';
-const ubuntuVersion = /^ubuntu-[0-9]{2}\.04$/;
-const windowsVersion = /^windows-[0-9]{4}$/;
+const ubuntuVersion = /^ubuntu-\d{2}\.04$/;
+const windowsVersion = /^windows-\d{4}$/;
 const fixedRunners = ['cppcheck', 'release_ubuntu', 'windows_ci', 'windows_release'];
+
+function catalogStatus(name) {
+  if (/\bdeprecated\b/i.test(name)) return 'deprecated';
+  if (/\b(beta|preview)\b/i.test(name)) return 'preview';
+  return 'available';
+}
+
+function validateCatalog(images) {
+  for (const family of [ubuntuVersion, windowsVersion]) {
+    const hasStableImage = [...images].some(([label, status]) => family.test(label) && status === 'available');
+    if (!hasStableImage) throw new Error('The catalog is missing a stable x64 runner family.');
+  }
+}
 
 function readCatalog(readme) {
   const section = readme.split(/^## Available Images\s*$/m)[1]?.split(/^#{1,3} /m)[0];
@@ -18,20 +31,34 @@ function readCatalog(readme) {
     const [, name, architecture, labels] = row.split('|');
     if (architecture?.trim() !== 'x64' || !labels) continue;
 
-    const status = /\bdeprecated\b/i.test(name) ? 'deprecated'
-      : /\b(beta|preview)\b/i.test(name) ? 'preview'
-      : 'available';
-    for (const [, label] of labels.matchAll(/\x60(ubuntu-[0-9]{2}\.04|windows-[0-9]{4})\x60/g)) {
+    const status = catalogStatus(name);
+    for (const [, label] of labels.matchAll(/\x60(ubuntu-\d{2}\.04|windows-\d{4})\x60/g)) {
       if (images.has(label)) throw new Error('Duplicate runner label in the catalog: ' + label);
       images.set(label, status);
     }
   }
 
-  for (const family of [ubuntuVersion, windowsVersion]) {
-    const hasStableImage = [...images].some(([label, status]) => family.test(label) && status === 'available');
-    if (!hasStableImage) throw new Error('The catalog is missing a stable x64 runner family.');
-  }
+  validateCatalog(images);
   return images;
+}
+
+function announcedRunner(title) {
+  const clean = title.replace(/^\[[^\]]+\]\s*/, '').replaceAll('\x60', '');
+  const image = /^(?:the )?(Ubuntu|Windows(?: Server)?) (\d+(?:\.\d+)?)\s+(.+)/i.exec(clean);
+  if (!image) return null;
+
+  const [, family, version, description] = image;
+  const isRunnerImage = /^(?:based |actions )?runner images?\b/i.test(description);
+  const isRetirement = /^(?:image )?retirement\b/i.test(description);
+  if (!isRunnerImage && !isRetirement) return null;
+  if (!/\b(deprecat\w*|retir\w*|unsupported)\b/i.test(description)) return null;
+
+  if (/^Ubuntu$/i.test(family)) {
+    const label = 'ubuntu-' + (version.includes('.') ? version : version + '.04');
+    return ubuntuVersion.test(label) ? label : null;
+  }
+  const label = 'windows-' + version;
+  return windowsVersion.test(label) ? label : null;
 }
 
 function readAnnouncements(issues) {
@@ -40,20 +67,17 @@ function readAnnouncements(issues) {
 
   for (const { title, html_url: url } of issues) {
     if (typeof title !== 'string' || typeof url !== 'string') continue;
-    if (!/^https:\/\/github\.com\/actions\/runner-images\/issues\/[0-9]+$/.test(url)) continue;
+    if (!/^https:\/\/github\.com\/actions\/runner-images\/issues\/\d+$/.test(url)) continue;
 
-    const clean = title.replace(/^\[[^\]]+\]\s*/, '').replaceAll('\x60', '');
-    const image = /^(?:the )?(Ubuntu|Windows(?: Server)?) ([0-9]+(?:\.[0-9]+)?)\s+((?:based |actions )?runner images?\b.*|(?:image )?retirement\b.*)/i.exec(clean);
-    if (!image || !/\b(deprecat\w*|retir\w*|unsupported)\b/i.test(image[3])) continue;
-
-    const isUbuntu = /^Ubuntu$/i.test(image[1]);
-    const version = isUbuntu && !image[2].includes('.') ? image[2] + '.04' : image[2];
-    const label = (isUbuntu ? 'ubuntu-' : 'windows-') + version;
-    const format = isUbuntu ? ubuntuVersion : windowsVersion;
-    if (format.test(label) && !announcements.has(label)) announcements.set(label, url);
+    const label = announcedRunner(title);
+    if (label && !announcements.has(label)) announcements.set(label, url);
   }
 
   return announcements;
+}
+
+function ubuntuRelease(label) {
+  return Number(label.slice('ubuntu-'.length));
 }
 
 function validateLinuxList(name, labels) {
@@ -95,10 +119,12 @@ export function planRunnerUpdate(matrix, readme, issues) {
   const changes = matrix.linux.filter(label => !linux.includes(label)).map(label =>
     '- Drop ' + label + ' (' + status(label) + '): ' + link(label)
   );
-  const newest = [...matrix.linux].sort().at(-1);
+  const newest = Math.max(...matrix.linux.map(ubuntuRelease));
+  const candidates = [...images.keys()].filter(label => ubuntuVersion.test(label))
+    .sort((left, right) => ubuntuRelease(left) - ubuntuRelease(right));
 
-  for (const label of [...images.keys()].filter(label => ubuntuVersion.test(label)).sort()) {
-    if (label <= newest || matrix.linux.includes(label) || status(label) !== 'available') continue;
+  for (const label of candidates) {
+    if (ubuntuRelease(label) <= newest || matrix.linux.includes(label) || status(label) !== 'available') continue;
     if (!matrix.linux_candidates.includes(label)) {
       warnings.push(label + ' is available; verify v2 compatibility before adding it to linux_candidates.');
       continue;
