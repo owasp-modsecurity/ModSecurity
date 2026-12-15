@@ -88,11 +88,16 @@ constexpr curl_write_callback appendDownload = [](auto data, size_t size,
 
 using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
 
-CURLcode configureDownload(const CurlHandle& curl, DownloadBuffer& buffer) {
+struct DownloadRequest {
+    DownloadBuffer buffer;
+    CurlHandle curl;
+};
+
+CURLcode configureDownload(DownloadRequest& request) {
     CURLcode result = CURLE_OK;
-    auto setOption = [&result, &curl](CURLoption option, auto value) {
+    auto setOption = [&result, &request](CURLoption option, auto value) {
         if (result == CURLE_OK) {
-            result = curl_easy_setopt(curl.get(), option, value);
+            result = curl_easy_setopt(request.curl.get(), option, value);
         }
     };
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -106,19 +111,26 @@ CURLcode configureDownload(const CurlHandle& curl, DownloadBuffer& buffer) {
     setOption(CURLOPT_NOSIGNAL, 1L);
     setOption(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxDownloadBytes));
     setOption(CURLOPT_WRITEFUNCTION, appendDownload);
-    setOption(CURLOPT_WRITEDATA, &buffer);
+    setOption(CURLOPT_WRITEDATA, &request.buffer);
     return result;
 }
 
-bool performDownload(const CurlHandle& curl, DownloadBuffer& buffer, std::string& error) {
-    CURLcode result = configureDownload(curl, buffer);
+bool performDownload(DownloadRequest& request, std::string& error) {
+    // With NOSIGNAL, libcurl cannot enforce a deadline during synchronous DNS.
+    if (const auto features = curl_version_info(CURLVERSION_NOW)->features;
+        (features & CURL_VERSION_ASYNCHDNS) == 0) {
+        error = "Remote downloads require libcurl with asynchronous DNS support.";
+        return false;
+    }
+
+    CURLcode result = configureDownload(request);
     if (result == CURLE_OK) {
-        result = curl_easy_perform(curl.get());
+        result = curl_easy_perform(request.curl.get());
     }
     if (result != CURLE_OK) {
-        buffer.content.clear();
-        if (buffer.error != nullptr) {
-            error = buffer.error;
+        request.buffer.content.clear();
+        if (request.buffer.error != nullptr) {
+            error = request.buffer.error;
         } else {
             error = result == CURLE_FILESIZE_EXCEEDED ? kDownloadSizeError : curl_easy_strerror(result);
         }
@@ -126,11 +138,11 @@ bool performDownload(const CurlHandle& curl, DownloadBuffer& buffer, std::string
     }
 
     long responseCode = 0;
-    result = curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &responseCode);
+    result = curl_easy_getinfo(request.curl.get(), CURLINFO_RESPONSE_CODE, &responseCode);
     if (result == CURLE_OK && responseCode == 200) {
         return true;
     }
-    buffer.content.clear();
+    request.buffer.content.clear();
     if (result == CURLE_OK) {
         error = "Unexpected HTTP response status " + std::to_string(responseCode);
     } else {
@@ -235,9 +247,8 @@ bool HttpsClient::download(const std::string &uri) {
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_chunk);
 
     if (isDownload) {
-        DownloadBuffer buffer{content};
-        const CurlHandle handle{curl, curl_easy_cleanup};
-        const bool success = performDownload(handle, buffer, error);
+        DownloadRequest request{DownloadBuffer{content}, CurlHandle{curl, &curl_easy_cleanup}};
+        const bool success = performDownload(request, error);
         curl_slist_free_all(headers_chunk);
         return success;
     }

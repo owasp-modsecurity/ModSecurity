@@ -90,6 +90,25 @@ bool checkResponse(const char* name, std::string_view response,
     return true;
 }
 
+bool checkDownloads() {
+    if (const auto features = curl_version_info(CURLVERSION_NOW)->features;
+        (features & CURL_VERSION_ASYNCHDNS) == 0) {
+        modsecurity::Utils::HttpsClient client;
+        return !client.download("") && client.content.empty() &&
+            client.error == "Remote downloads require libcurl with asynchronous DNS support.";
+    }
+
+    return checkResponse("HTTP 200",
+        "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
+        true, "abc", "") &&
+        checkResponse("HTTP 302",
+            "HTTP/1.1 302 Found\r\nLocation: /other\r\nContent-Length: 3\r\n"
+            "Connection: close\r\n\r\nabc", false, "", "Unexpected HTTP response status 302") &&
+        checkResponse("Download size limit",
+            "HTTP/1.1 200 OK\r\nContent-Length: 10485761\r\nConnection: close\r\n\r\n",
+            false, "", "Remote download exceeds the 10 MiB size limit");
+}
+
 }  // namespace
 
 int main() {
@@ -99,15 +118,7 @@ int main() {
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
         return EXIT_FAILURE;
     }
-    const bool success = checkResponse("HTTP 200",
-        "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
-        true, "abc", "") &&
-        checkResponse("HTTP 302",
-            "HTTP/1.1 302 Found\r\nLocation: /other\r\nContent-Length: 3\r\n"
-            "Connection: close\r\n\r\nabc", false, "", "Unexpected HTTP response status 302") &&
-        checkResponse("Download size limit",
-            "HTTP/1.1 200 OK\r\nContent-Length: 10485761\r\nConnection: close\r\n\r\n",
-            false, "", "Remote download exceeds the 10 MiB size limit");
+    const bool success = checkDownloads();
     curl_global_cleanup();
     return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }
