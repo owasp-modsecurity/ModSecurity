@@ -5,12 +5,18 @@ on:
   pull_request:
 
 jobs:
+  runner-matrix:
+    uses: ./.github/workflows/read-runner-matrix.yml
+    permissions:
+      contents: read
+
   build:
     strategy:
       matrix:
         arch: [x64, x86]
         config: [Release, RelWithDebInfo]
-    runs-on: windows-latest
+    needs: runner-matrix
+    runs-on: ${{ needs.runner-matrix.outputs.windows_ci }}
     
     # For Caching
     permissions:
@@ -126,8 +132,8 @@ jobs:
         path: iis/build/${{ matrix.config }}/
     
   package:
-    needs: build
-    runs-on: windows-latest
+    needs: [runner-matrix, build]
+    runs-on: ${{ needs.runner-matrix.outputs.windows_ci }}
     strategy:
       matrix:
         config: [Release, RelWithDebInfo]
@@ -166,8 +172,8 @@ jobs:
         path: iis/modsecurityiis.msi
 
   test:
-    needs: package
-    runs-on: windows-latest
+    needs: [runner-matrix, package]
+    runs-on: ${{ needs.runner-matrix.outputs.windows_ci }}
     strategy:
       matrix:
         config: [Release, RelWithDebInfo]
