@@ -440,10 +440,19 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
         /* A part that declares a multipart media type of its own holds a
          * nested multipart body. It is not parsed (at any depth), so the
          * files inside it never reach FILES, while some backends unpack
-         * them. Report it instead of passing it on as an opaque value:
+         * them. Report the cases below instead of passing them on as an
+         * opaque value:
          * MULTIPART_INVALID_PART makes the reason visible in the message
          * of the recommended strict-validation rule, and level 3 puts
          * the first such line into the error log.
+         *
+         * multipart/mixed is reported always: backends (Apache Commons
+         * FileUpload) unpack it before they look at the filename. Other
+         * multipart subtypes are reported only when the part is not a
+         * file part here: a file part (a saved web page uploaded as
+         * multipart/related, for example) goes to FILES and is handled
+         * like any other uploaded file, which is how such a backend sees
+         * it.
          */
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Type");
         if (header_value != NULL) {
@@ -452,7 +461,9 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
              * HTAB: some backends trim all of them from a header value.
              */
             while ((*ct != '\0') && (*ct <= 0x20)) ct++;
-            if (strncasecmp((const char *)ct, "multipart/", 10) == 0) {
+            if ((strncasecmp((const char *)ct, "multipart/mixed", 15) == 0)
+                || ((strncasecmp((const char *)ct, "multipart/", 10) == 0)
+                    && (msr->mpd->mpp->type != MULTIPART_FILE))) {
                 /* Level 3 reaches the error log: write it once per request. */
                 msr_log(msr, (msr->mpd->flag_nested_multipart == 0) ? 3 : 4,
                     "Multipart: Invalid part (nested multipart body is not "

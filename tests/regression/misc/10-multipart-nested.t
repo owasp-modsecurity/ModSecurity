@@ -3,7 +3,7 @@
 # nested multipart/mixed part is a strict error
 {
     type => "misc",
-    comment => "multipart parser: nested multipart/mixed part is a strict error (1/11)",
+    comment => "multipart parser: nested multipart/mixed part is a strict error (1/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -43,7 +43,7 @@
 # nested part, media type in upper case after extra whitespace
 {
     type => "misc",
-    comment => "multipart parser: nested part, media type in upper case after extra whitespace (2/11)",
+    comment => "multipart parser: nested part, media type in upper case after extra whitespace (2/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -82,7 +82,7 @@
 # nested part inside a file part (outer filename present)
 {
     type => "misc",
-    comment => "multipart parser: nested part inside a file part (outer filename present) (3/11)",
+    comment => "multipart parser: nested part inside a file part (outer filename present) (3/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -121,7 +121,7 @@
 # control: ordinary file part with a data line starting with --
 {
     type => "misc",
-    comment => "multipart parser: control: ordinary file part with a data line starting with -- (4/11)",
+    comment => "multipart parser: control: ordinary file part with a data line starting with -- (4/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -159,7 +159,7 @@
 # control: media type that only contains the word multipart
 {
     type => "misc",
-    comment => "multipart parser: control: media type that only contains the word multipart (5/11)",
+    comment => "multipart parser: control: media type that only contains the word multipart (5/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -195,7 +195,7 @@
 # vertical tab before the media type
 {
     type => "misc",
-    comment => "multipart parser: vertical tab before the media type (6/11)",
+    comment => "multipart parser: vertical tab before the media type (6/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -230,7 +230,7 @@
 # lone CR before the media type
 {
     type => "misc",
-    comment => "multipart parser: lone CR before the media type (7/11)",
+    comment => "multipart parser: lone CR before the media type (7/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -265,7 +265,7 @@
 # lower-case header name
 {
     type => "misc",
-    comment => "multipart parser: lower-case header name (8/11)",
+    comment => "multipart parser: lower-case header name (8/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -300,7 +300,7 @@
 # folded header value
 {
     type => "misc",
-    comment => "multipart parser: folded header value (9/11)",
+    comment => "multipart parser: folded header value (9/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -336,7 +336,7 @@
 # control: empty Content-Type value
 {
     type => "misc",
-    comment => "multipart parser: control: empty Content-Type value (10/11)",
+    comment => "multipart parser: control: empty Content-Type value (10/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -368,7 +368,7 @@
 # two nested parts write one error-log line
 {
     type => "misc",
-    comment => "multipart parser: two nested parts write one error-log line (11/11)",
+    comment => "multipart parser: two nested parts write one error-log line (11/14)",
     conf => qq(
         SecRuleEngine On
         SecDebugLog $ENV{DEBUG_LOG}
@@ -408,5 +408,124 @@
             "UPLOAD-CONTROL\r\n" .
             "--inner-boundary--\r\n" .
             "--0000--\r\n",
+    ),
+},
+
+# control: saved web page (multipart/related) uploaded as a file
+{
+    type => "misc",
+    comment => "multipart parser: control: saved web page (multipart/related) uploaded as a file (12/14)",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+    ),
+    match_log => {
+        -debug => [ qr/nested multipart/, 1 ],
+        -error => [ qr/failed strict validation/, 1 ],
+    },
+    match_response => {
+        status => qr/^200$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => q(multipart/form-data; boundary=0000),
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename="page.mht"
+                Content-Type: multipart/related; boundary=inner-boundary; type="text/html"
+                
+                --inner-boundary
+                Content-Type: text/html
+                Content-Location: https://example.com/
+                
+                <html><body>saved page</body></html>
+                --inner-boundary--
+                --0000--
+            ),
+        ),
+    ),
+},
+
+# multipart/related part without a filename
+{
+    type => "misc",
+    comment => "multipart parser: multipart/related part without a filename (13/14)",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+    ),
+    match_log => {
+        debug => [ qr/Multipart: Invalid part \(nested multipart body is not inspected\)/, 1 ],
+    },
+    match_response => {
+        status => qr/^400$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => q(multipart/form-data; boundary=0000),
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"
+                Content-Type: multipart/related; boundary=inner-boundary
+                
+                --inner-boundary
+                Content-Disposition: attachment; filename="shell.php"
+                
+                UPLOAD-CONTROL
+                --inner-boundary--
+                --0000--
+            ),
+        ),
+    ),
+},
+
+# nested Multipart/Mixed part with a filename, mixed case
+{
+    type => "misc",
+    comment => "multipart parser: nested Multipart/Mixed part with a filename, mixed case (14/14)",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation: RE %{REQBODY_ERROR}, BQ %{MULTIPART_BOUNDARY_QUOTED}, BW %{MULTIPART_BOUNDARY_WHITESPACE}, DB %{MULTIPART_DATA_BEFORE}, DA %{MULTIPART_DATA_AFTER}, DH %{MULTIPART_DUPLICATE_PART_HEADER}, HF %{MULTIPART_HEADER_FOLDING}, LF %{MULTIPART_LF_LINE}, SM %{MULTIPART_MISSING_SEMICOLON}, IQ %{MULTIPART_INVALID_QUOTING}, IP %{MULTIPART_INVALID_PART}, IH %{MULTIPART_INVALID_HEADER_FOLDING}, FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
+    ),
+    match_log => {
+        debug => [ qr/Multipart: Invalid part \(nested multipart body is not inspected\)/, 1 ],
+    },
+    match_response => {
+        status => qr/^400$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => q(multipart/form-data; boundary=0000),
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename="outer.txt"
+                Content-Type: Multipart/Mixed; boundary=inner-boundary
+                
+                --inner-boundary
+                Content-Disposition: attachment; filename="shell.php"
+                
+                UPLOAD-CONTROL
+                --inner-boundary--
+                --0000--
+            ),
+        ),
     ),
 },
