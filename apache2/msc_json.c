@@ -553,6 +553,19 @@ int json_complete(modsec_rec *msr, char **error_msg) {
 
     /* Wrap up the parsing process */
     msr->json->status = yajl_complete_parse(msr->json->handle);
+    if (msr->json->status == yajl_status_ok) {
+        /* yajl_complete_parse() ends the input with a space. A string that
+         * follows the complete top-level value and is never closed, e.g.
+         * {}"abc, takes the space in, so yajl still waits for the rest of
+         * that token and reports success. A newline is whitespace between
+         * tokens but is not allowed inside a string: feeding one reports
+         * such a tail as trailing garbage. With yajl_allow_partial_values
+         * off, success here means the top-level value is complete, so a
+         * well-formed document parses as before.
+         */
+        msr->json->status = yajl_parse(msr->json->handle,
+            (const unsigned char *)"\n", 1);
+    }
     if (msr->json->status != yajl_status_ok) {
 	if (msr->json->depth_limit_exceeded) {
            *error_msg = "JSON depth limit exceeded";
