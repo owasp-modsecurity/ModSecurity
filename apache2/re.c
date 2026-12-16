@@ -2143,10 +2143,14 @@ static const char *msre_format_severity(int severity) {
 }
 
 /**
- * Creates a string containing the metadata of the supplied rule.
+ * Creates a string containing the metadata of the supplied rule. The
+ * string and the expanded and escaped values are allocated from mp. Macros
+ * can expand to values as large as the request and this runs for every
+ * alert, so mp should be a short-lived pool, not the transaction pool.
  */
-char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
+char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset, apr_pool_t *mp) {
     assert(msr != NULL);
+    assert(mp != NULL);
     const apr_array_header_t *tarr;
     const apr_table_entry_t *telts;
     char *id = "";
@@ -2165,38 +2169,45 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
 
 #ifndef LOG_NO_FILENAME
     if ((actionset->rule != NULL) && (actionset->rule->filename != NULL)) {
-        fn = apr_psprintf(msr->mp, " [file \"%s\"] [line \"%d\"]",
+        fn = apr_psprintf(mp, " [file \"%s\"] [line \"%d\"]",
                 actionset->rule->filename, actionset->rule->line_num);
     }
 #endif
     if (actionset->id != NULL) {
-        id = apr_psprintf(msr->mp, " [id \"%s\"]",
-                log_escape(msr->mp, actionset->id));
+        id = apr_psprintf(mp, " [id \"%s\"]",
+                log_escape(mp, actionset->id));
     }
     if (actionset->rev != NULL) {
-        rev = apr_psprintf(msr->mp, " [rev \"%s\"]",
-                log_escape(msr->mp, actionset->rev));
+        rev = apr_psprintf(mp, " [rev \"%s\"]",
+                log_escape(mp, actionset->rev));
     }
     if (actionset->msg != NULL) {
         /* Expand variables in the message string. */
-        msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+        msc_string *var = (msc_string *)apr_pcalloc(mp, sizeof(msc_string));
         var->value = (char *)actionset->msg;
         var->value_len = strlen(actionset->msg);
-        expand_macros(msr, var, actionset->rule, msr->mp);
+        expand_macros_tmp(msr, var, actionset->rule, mp);
 
-        msg = apr_psprintf(msr->mp, " [msg \"%s\"]",
-                log_escape_ex(msr->mp, var->value, var->value_len));
+        msg = apr_psprintf(mp, " [msg \"%s\"]",
+                log_escape_ex(mp, var->value, var->value_len));
     }
     if (actionset->logdata != NULL) {
         /* Expand variables in the message string. */
-        msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+        msc_string *var = (msc_string *)apr_pcalloc(mp, sizeof(msc_string));
         var->value = (char *)actionset->logdata;
         var->value_len = strlen(actionset->logdata);
-        expand_macros(msr, var, actionset->rule, msr->mp);
+        expand_macros_tmp(msr, var, actionset->rule, mp);
 
-        logdata = apr_psprintf(msr->mp, " [data \"%s",
-                log_escape_hex(msr->mp, (unsigned char *)var->value, var->value_len));
-        logdata = apr_pstrcat(msr->mp, logdata, "\"]", NULL);
+        /* The escaped data is logged whole only up to 511 bytes, else
+         * cut to 509 bytes and "..." (see below). Escaping works byte by
+         * byte and never makes data shorter, so the first 512 bytes of
+         * the value give the same logged text.
+         */
+        if (var->value_len > 512) var->value_len = 512;
+
+        logdata = apr_psprintf(mp, " [data \"%s",
+                log_escape_hex(mp, (unsigned char *)var->value, var->value_len));
+        logdata = apr_pstrcat(mp, logdata, "\"]", NULL);
 
         /* If it is > 512 bytes, then truncate at 512 with ellipsis.
          * NOTE: 512 actual data + 9 bytes of label = 521
@@ -2211,19 +2222,19 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         }
     }
     if ((actionset->severity >= 0)&&(actionset->severity <= 7)) {
-        severity = apr_psprintf(msr->mp, " [severity \"%s\"]",
+        severity = apr_psprintf(mp, " [severity \"%s\"]",
                 msre_format_severity(actionset->severity));
     }
     if (actionset->version != NULL) {
-        version = apr_psprintf(msr->mp, " [ver \"%s\"]",
-                log_escape(msr->mp, actionset->version));
+        version = apr_psprintf(mp, " [ver \"%s\"]",
+                log_escape(mp, actionset->version));
     }
     if (actionset->maturity >= 0) {
-        maturity = apr_psprintf(msr->mp, " [maturity \"%d\"]",
+        maturity = apr_psprintf(mp, " [maturity \"%d\"]",
                 actionset->maturity);
     }
     if (actionset->accuracy >= 0) {
-        accuracy = apr_psprintf(msr->mp, " [accuracy \"%d\"]",
+        accuracy = apr_psprintf(mp, " [accuracy \"%d\"]",
                 actionset->accuracy);
     }
 
@@ -2235,18 +2246,18 @@ char *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset) {
         msre_action *action = (msre_action *)telts[k].val;
         if (strcmp(telts[k].key, "tag") == 0) {
             /* Expand variables in the tag argument. */
-            msc_string *var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
+            msc_string *var = (msc_string *)apr_pcalloc(mp, sizeof(msc_string));
 
             var->value = (char *)action->param;
             var->value_len = strlen(action->param);
-            expand_macros(msr, var, actionset->rule, msr->mp);
+            expand_macros_tmp(msr, var, actionset->rule, mp);
 
-            tags = apr_psprintf(msr->mp, "%s [tag \"%s\"]", tags,
-               log_escape_ex(msr->mp, var->value, var->value_len));
+            tags = apr_psprintf(mp, "%s [tag \"%s\"]", tags,
+               log_escape_ex(mp, var->value, var->value_len));
         }
     }
 
-    return apr_pstrcat(msr->mp, fn, id, rev, msg, logdata, severity, version, maturity, accuracy, tags, NULL);
+    return apr_pstrcat(mp, fn, id, rev, msg, logdata, severity, version, maturity, accuracy, tags, NULL);
 }
 
 char * msre_rule_generate_unparsed(apr_pool_t *pool,  const msre_rule *rule, const char *targets,
