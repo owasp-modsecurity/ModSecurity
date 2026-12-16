@@ -1,0 +1,34 @@
+# The images of the GitHub-hosted runners that the workflows run on.
+# .github/workflows/read-runner-matrix.yml checks and reads this file.
+#
+# The "Update runners" workflow of v3/master, the default branch, proposes
+# changes to it once a week (see .github/scripts/update-runners.sh there): it
+# adds the new Ubuntu images to linux and drops those that GitHub deprecates or
+# will deprecate. It only reports the runners that are no list. Keep the
+# format: one "- name" line per entry, below its key.
+
+# Ubuntu matrix for build, unit tests and regression tests.
+linux:
+  - ubuntu-22.04
+  - ubuntu-24.04
+  - ubuntu-26.04
+
+# Ubuntu host for cppcheck's Debian container.
+cppcheck: ubuntu-24.04
+
+# Windows host for IIS build, packaging and tests.
+windows_ci: windows-latest
+
+# Windows host for IIS release build, packaging and tests.
+windows_release: windows-2022
+
+# Ubuntu host for IIS release version check and publishing.
+release_ubuntu: ubuntu-latest
+
+# Images that the update does not add to linux
+ignore: []
+
+# Images that linux or a job keeps on purpose: the update only warns when
+# GitHub deprecates one of them
+pinned:
+  - ubuntu-22.04  # the only one with a 32-bit Apache
