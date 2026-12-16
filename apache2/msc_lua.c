@@ -254,7 +254,7 @@ static int l_getvar(lua_State *L) {
 
         lua_pushnil(L);
 
-        return 0;
+        return 1;
     }
 
     /* Resolve transformation functions. */
@@ -265,7 +265,7 @@ static int l_getvar(lua_State *L) {
     if (vx == NULL) {
         lua_pushnil(L);
 
-        return 0;
+        return 1;
     }
 
     /* Return variable value. */
