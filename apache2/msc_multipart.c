@@ -437,6 +437,33 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             msr->mpd->mpp->type = MULTIPART_FORMDATA;
         }
 
+        /* A part that declares a multipart media type of its own holds a
+         * nested multipart body. It is not parsed (at any depth), so the
+         * files inside it never reach FILES, while some backends unpack
+         * them. Report it instead of passing it on as an opaque value:
+         * MULTIPART_INVALID_PART makes the reason visible in the message
+         * of the recommended strict-validation rule, and level 3 puts
+         * the first such line into the error log.
+         */
+        header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Type");
+        if (header_value != NULL) {
+            const unsigned char *ct = (const unsigned char *)header_value;
+            /* Skip every control character and space, not only SP and
+             * HTAB: some backends trim all of them from a header value.
+             */
+            while ((*ct != '\0') && (*ct <= 0x20)) ct++;
+            if (strncasecmp((const char *)ct, "multipart/", 10) == 0) {
+                /* Level 3 reaches the error log: write it once per request. */
+                msr_log(msr, (msr->mpd->flag_nested_multipart == 0) ? 3 : 4,
+                    "Multipart: Invalid part (nested multipart body is not "
+                    "inspected): name \"%s\", Content-Type: %s",
+                    log_escape(msr->mp, msr->mpd->mpp->name),
+                    log_escape(msr->mp, header_value));
+                msr->mpd->flag_nested_multipart = 1;
+                msr->mpd->flag_invalid_part = 1;
+            }
+        }
+
         msr->mpd->mpp_state = 1;
         msr->mpd->mpp_substate_part_data_read = 0;
         msr->mpd->mpp->last_header_name = NULL;
@@ -1127,6 +1154,10 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
 
         if (msr->mpd->flag_invalid_header_folding) {
             msr_log(msr, 4, "Multipart: Warning: invalid header folding used.");
+        }
+
+        if (msr->mpd->flag_nested_multipart) {
+            msr_log(msr, 4, "Multipart: Warning: nested multipart part not inspected.");
         }
     }
 

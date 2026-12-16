@@ -2158,6 +2158,7 @@ static int var_multipart_strict_error_generate(modsec_rec *msr, msre_var *var, m
             ||(msr->mpd->flag_invalid_part != 0)
             ||(msr->mpd->flag_invalid_header_folding != 0)
             ||(msr->mpd->flag_file_limit_exceeded != 0)
+            ||(msr->mpd->flag_nested_multipart != 0)
         ) {
             return var_simple_generate(var, vartab, mptmp, "1");
         }
