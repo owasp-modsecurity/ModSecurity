@@ -145,6 +145,19 @@ regression_tests_CPPFLAGS = \
 	$(LIBXML2_CFLAGS)
 
 
+# shared files locking
+
+noinst_PROGRAMS += shared_files_lock_tests
+shared_files_lock_tests_SOURCES = \
+        shared_files/shared_files_lock_test.cc
+
+shared_files_lock_tests_LDADD = $(unit_tests_LDADD)
+
+shared_files_lock_tests_LDFLAGS = $(unit_tests_LDFLAGS)
+
+shared_files_lock_tests_CPPFLAGS = $(unit_tests_CPPFLAGS)
+
+
 # optimization
 
 

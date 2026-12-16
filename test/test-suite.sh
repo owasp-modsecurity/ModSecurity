@@ -25,6 +25,18 @@ then
         fi
         echo $VALGRIND $PARAM ./regression_tests ../$FILE:$i
     done;
+elif [[ $FILE == *"shared_files/shared_files_lock_test.cc" ]]
+then
+    # forks and times its children: run it without valgrind
+    ./shared_files_lock_tests
+    RET=$?
+    if [ $RET -eq 127 ]; then
+        echo ":test-result: SKIP: test utilities are not built. (shared_files/$RET)"
+    elif [ $RET -eq 142 ]; then
+        echo ":test-result: FAIL timeout: (shared_files/$RET)"
+    elif [ $RET -gt 1 ]; then
+        echo ":test-result: FAIL possible segfault: (shared_files/$RET)"
+    fi
 else
       $VALGRIND $PARAM ./unit_tests ../$FILE
       RET=$?

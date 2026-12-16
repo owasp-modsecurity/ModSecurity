@@ -94,6 +94,8 @@ LOG_COMPILER=test/test-suite.sh
 
 TESTS=
 include test/test-suite.in
+# not in test-suite.in: the Windows build reads that list and has no fork()
+TESTS+=test/shared_files/shared_files_lock_test.cc
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = modsecurity.pc
