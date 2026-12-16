@@ -372,7 +372,10 @@ struct modsec_rec {
 
     apr_pool_t          *msc_reqbody_mp;             /* this is where chunks are allocated from  */
     apr_array_header_t  *msc_reqbody_chunks;         /* data chunks when stored in memory        */
-    unsigned int         msc_reqbody_length;         /* the amount of data received              */
+    unsigned int         msc_reqbody_length;         /* the amount of data stored in memory      */
+                                                     /* (before any switch to disk)              */
+    apr_size_t           msc_reqbody_stored_length;  /* the amount of data stored, in memory     */
+                                                     /* or on disk (REQUEST_BODY_LENGTH)         */
     int                  msc_reqbody_chunk_position; /* used when retrieving the body            */
     unsigned int         msc_reqbody_chunk_offset;   /* offset of the chunk currently in use     */
     msc_data_chunk      *msc_reqbody_chunk_current;  /* current chunk                            */
