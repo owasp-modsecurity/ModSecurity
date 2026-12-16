@@ -186,11 +186,7 @@ class VariableMonkeyResolution {
     // Case-insensitive equality; neither side needs to be upper case.
     static inline bool compCaseless(const std::string &a,
         const std::string &b) {
-        return a.size() == b.size()
-             && std::equal(a.begin(), a.end(), b.begin(),
-            [](unsigned char aa, unsigned char bb) {
-            return tolower(aa) == tolower(bb);
-        });
+        return utils::string::asciiCaseInsensitiveEqual(a, b);
     }
 
     static void stringMatchResolveMulti(Transaction *t,

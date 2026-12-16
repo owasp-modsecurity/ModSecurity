@@ -232,8 +232,7 @@ void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
         for (const auto& x : m_map) {
             // case-insensitive, like the MyEqual lookups on m_map
             if (x.first.size() < prefix.size()
-                || !std::equal(prefix.begin(), prefix.end(), x.first.begin(),
-                    [](char a, char b) { return tolower(a) == tolower(b); })) {
+                || !utils::string::asciiCaseInsensitiveEqual(x.first, prefix, prefix.size())) {
                 continue;
             }
             const auto ret = Utils::regex_search(

@@ -296,6 +296,55 @@ inline std::string string_to_hex(std::string_view input) {
 }
 
 
+/*
+ * Fast ASCII locale independent case-insensitive comparsion of two strings. Caller needs to garantue
+ * that both strings has at least `len` chars
+ */
+inline bool asciiCaseInsensitiveEqual(std::string_view a, std::string_view b, size_t len) noexcept {
+    for (size_t i = 0; i < len; ++i) {
+        const unsigned char x = a[i];
+        const unsigned char y = b[i];
+
+        if (x == y) {
+            continue;
+        }
+
+        if ((x ^ y) != 0x20 ||
+            (x | 0x20) < 'a' ||
+            (x | 0x20) > 'z') {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+inline bool asciiCaseInsensitiveEqual(std::string_view a, std::string_view b) noexcept {
+    if (a.size() != b.size()) {
+        return false;
+    }
+
+    return asciiCaseInsensitiveEqual(a, b, a.size());
+}
+
+
+inline size_t asciiCaseInsensitiveFnvHash(std::string_view a) noexcept {
+    size_t h = 14695981039346656037ULL;
+
+    for (unsigned char c : a) {
+        if (c >= 'A' && c <= 'Z') {
+            c += 'a' - 'A';
+        }
+
+        h ^= c;
+        h *= 1099511628211ULL;
+    }
+
+    return h;
+}
+
+
 template<typename Operation>
 inline std::string toCaseHelper(std::string str, Operation op) { // cppcheck-suppress syntaxError ; false positive
     std::transform(str.begin(),
