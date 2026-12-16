@@ -45,12 +45,13 @@ jobs:
         shell: bash
         run: |
           file=.github/runner-matrix.yml
-          # yq may accept a key that occurs twice: only one entry would be used
-          repeated=$(sed -nE "s/^ *[\"']?([A-Za-z0-9_-]+)[\"']? *:([[:space:]].*)?\$/\1/p" "$file" | sort | uniq -d)
-          if [[ -n "$repeated" ]]; then
-            echo "::error file=${file}::Invalid runner configuration. More than one entry for ${repeated//$'\n'/, }."
-            exit 1
-          fi
+          for key in cppcheck linux release_ubuntu windows_ci windows_release; do
+            # yq may accept a key that occurs twice, and use only one entry
+            if [[ "$(grep -cE "^${key}:( |\$)" "$file")" -ne 1 ]]; then
+              echo "::error file=${file}::Invalid runner configuration. Write \"${key}:\" exactly once, at the start of a line."
+              exit 1
+            fi
+          done
           if ! settings=$(yq -o=json -I=0 '.' "$file" | jq -ces '
             def ubuntu:
               if type == "string" then test("\\Aubuntu-(latest|[0-9]{2}\\.[0-9]{2})\\z") else false end;
