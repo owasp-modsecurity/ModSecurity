@@ -970,9 +970,18 @@ int Multipart::process_part_header(std::string *error, int offset) {
         /* A part that declares a multipart media type of its own holds a
          * nested multipart body. It is not parsed (at any depth), so the
          * files inside it never reach FILES, while some backends unpack
-         * them. Report it instead of passing it on as an opaque value:
+         * them. Report the cases below instead of passing them on as an
+         * opaque value:
          * MULTIPART_INVALID_PART makes the reason visible in the message
          * of the recommended strict-validation rule.
+         *
+         * multipart/mixed is reported always: backends (Apache Commons
+         * FileUpload) unpack it before they look at the filename. Other
+         * multipart subtypes are reported only when the part is not a
+         * file part here: a file part (a saved web page uploaded as
+         * multipart/related, for example) goes to FILES and is handled
+         * like any other uploaded file, which is how such a backend sees
+         * it.
          */
         if (m_mpp->m_headers.count("Content-Type") > 0) {
             const std::string &part_ct =
@@ -985,8 +994,10 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 && static_cast<unsigned char>(part_ct[ct_start]) <= 0x20) {
                 ct_start++;
             }
-            if (strncasecmp(part_ct.c_str() + ct_start,
-                    "multipart/", 10) == 0) {
+            const char *media_type = part_ct.c_str() + ct_start;
+            if ((strncasecmp(media_type, "multipart/mixed", 15) == 0)
+                || ((strncasecmp(media_type, "multipart/", 10) == 0)
+                    && (m_mpp->m_type != MULTIPART_FILE))) {
                 std::string msg("Multipart: Invalid part (nested " \
                     "multipart body is not inspected): name \""
                     + utils::string::toHexIfNeeded(m_mpp->m_name, true)
