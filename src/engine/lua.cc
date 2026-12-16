@@ -280,7 +280,7 @@ int Lua::getvar(lua_State *L) {
 
     if (var.size() == 0) {
         lua_pushnil(L);
-        return 0;
+        return 1;
     }
 
     lua_pushlstring(L, var.c_str(), var.size());
