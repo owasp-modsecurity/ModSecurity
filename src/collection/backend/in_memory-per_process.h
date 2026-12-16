@@ -31,6 +31,7 @@
 #include "modsecurity/collection/collection.h"
 #include "src/collection/backend/collection_data.h"
 #include "src/variables/variable.h"
+#include "src/utils/string.h"
 
 #ifndef SRC_COLLECTION_BACKEND_IN_MEMORY_PER_PROCESS_H_
 #define SRC_COLLECTION_BACKEND_IN_MEMORY_PER_PROCESS_H_
@@ -40,33 +41,16 @@ namespace modsecurity {
 namespace collection {
 namespace backend {
 
-/*
- * FIXME:
- *
- * This was an example grabbed from:
- * http://stackoverflow.com/questions/8627698/case-insensitive-stl-containers-e-g-stdunordered-set
- *
- * We have to have a better hash function, maybe based on the std::hash.
- *
- */
+
 struct MyEqual {
     bool operator()(const std::string& Left, const std::string& Right) const {
-        return Left.size() == Right.size()
-             && std::equal(Left.begin(), Left.end(), Right.begin(),
-            [](char a, char b) {
-            return tolower(a) == tolower(b);
-        });
+        return utils::string::asciiCaseInsensitiveEqual(Left, Right);
     }
 };
 
 struct MyHash{
     size_t operator()(const std::string& Keyval) const {
-        // You might need a better hash function than this
-        size_t h = 0;
-        std::for_each(Keyval.begin(), Keyval.end(), [&](char c) {
-            h += tolower(c);
-        });
-        return h;
+        return utils::string::asciiCaseInsensitiveFnvHash(Keyval);
     }
 };
 

@@ -18,8 +18,6 @@
 
 #include "transformation.h"
 
-#include <algorithm>
-
 namespace modsecurity::actions::transformations {
 
 class LowerCase : public Transformation {
@@ -27,19 +25,6 @@ class LowerCase : public Transformation {
     using Transformation::Transformation;
 
     bool transform(std::string &value, const Transaction *trans) const override;
-
-    template<typename Operation>
-    static bool convert(std::string &val, Operation op) {
-        bool changed = false;
-
-        std::transform(val.begin(), val.end(), val.data(),
-                       [&](auto c) { 
-                            const auto nc = op(c);
-                            if(nc != c) changed = true; 
-                            return nc; });
-
-        return changed;
-    }
 };
 
 }  // namespace modsecurity::actions::transformations

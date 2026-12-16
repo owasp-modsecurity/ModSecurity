@@ -16,17 +16,19 @@
 
 #include "upper_case.h"
 
-#include <cctype>
-
-#include "lower_case.h"
-
 
 namespace modsecurity::actions::transformations {
 
 
 bool UpperCase::transform(std::string &value, const Transaction *trans) const {
-    return LowerCase::convert(value, [](auto c)
-                              { return std::toupper(c); });
+    bool changed = false;
+    for (char& c : value) {
+        if (c >= 'a' && c <= 'z') {
+            c -= 'a' - 'A';
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 
