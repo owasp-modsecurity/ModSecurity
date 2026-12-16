@@ -26,10 +26,9 @@ windows_release: windows-2022
 release_ubuntu: ubuntu-latest
 
 # Images that the update does not add to linux
-ignore:
-  # not yet tried with the build and test matrix of v2: #3729 does that
-  - ubuntu-26.04
+ignore: []
 
 # Images that linux or a job keeps on purpose: the update only warns when
 # GitHub deprecates one of them
-pinned: []
+pinned:
+  - ubuntu-22.04  # the only one with a 32-bit Apache
