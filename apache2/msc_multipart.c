@@ -173,7 +173,19 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
             p++;
             const char* start_of_language = p;
+            /* RFC 8187 allows only an RFC 5646 language tag here (ASCII
+             * letters, digits and '-') or nothing. Any other byte, such as
+             * a quote, a backslash, ';', '=' or a blank, would let a parser
+             * that does not handle filename* split the header differently,
+             * so it is treated like a missing closing quote.
+             */
             while ((*p != '\0') && (*p != '\'')) {
+                if (!(((*p >= 'A') && (*p <= 'Z')) || ((*p >= 'a') && (*p <= 'z'))
+                    || ((*p >= '0') && (*p <= '9')) || (*p == '-')))
+                {
+                    msr->mpd->flag_invalid_quoting = 1;
+                    return -17; // Invalid character in the language
+                }
                 p++;
             }
             if (*p != '\'') {
