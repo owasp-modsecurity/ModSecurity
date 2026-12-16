@@ -141,6 +141,7 @@ Multipart::Multipart(const std::string &header, Transaction *transaction)
     m_flag_invalid_part(0),
     m_flag_invalid_header_folding(0),
     m_flag_file_limit_exceeded(0),
+    m_flag_nested_multipart(0),
     m_header(header),
     m_transaction(transaction) { }
 
@@ -966,6 +967,41 @@ int Multipart::process_part_header(std::string *error, int offset) {
             m_mpp->m_type = MULTIPART_FORMDATA;
         }
 
+        /* A part that declares a multipart media type of its own holds a
+         * nested multipart body. It is not parsed (at any depth), so the
+         * files inside it never reach FILES, while some backends unpack
+         * them. Report it instead of passing it on as an opaque value:
+         * MULTIPART_INVALID_PART makes the reason visible in the message
+         * of the recommended strict-validation rule.
+         */
+        if (m_mpp->m_headers.count("Content-Type") > 0) {
+            const std::string &part_ct =
+                m_mpp->m_headers.at("Content-Type").second;
+            /* Skip every control character and space, not only SP and
+             * HTAB: some backends trim all of them from a header value.
+             */
+            size_t ct_start = 0;
+            while (ct_start < part_ct.size()
+                && static_cast<unsigned char>(part_ct[ct_start]) <= 0x20) {
+                ct_start++;
+            }
+            if (strncasecmp(part_ct.c_str() + ct_start,
+                    "multipart/", 10) == 0) {
+                std::string msg("Multipart: Invalid part (nested " \
+                    "multipart body is not inspected): name \""
+                    + utils::string::toHexIfNeeded(m_mpp->m_name, true)
+                    + "\", Content-Type: "
+                    + utils::string::toHexIfNeeded(part_ct, true));
+                if (m_flag_nested_multipart == 0) {
+                    ms_dbg_a(m_transaction, 3, msg);
+                } else {
+                    ms_dbg_a(m_transaction, 4, msg);
+                }
+                m_flag_nested_multipart = 1;
+                m_flag_invalid_part = 1;
+            }
+        }
+
         m_mpp_state = 1;
         m_mpp_substate_part_data_read = 0;
         m_mpp->m_last_header_name.assign("");
@@ -1300,6 +1336,11 @@ int Multipart::multipart_complete(std::string *error) {
             "Multipart: Warning: invalid header folding used.");
     }
 
+    if (m_flag_nested_multipart) {
+        ms_dbg_a(m_transaction, 4,
+            "Multipart: Warning: nested multipart part not inspected.");
+    }
+
     m_transaction->m_variableMultipartStrictError.set(
         std::to_string(m_flag_error || m_flag_boundary_quoted != 0
         || m_flag_boundary_whitespace != 0 || m_flag_data_before != 0
@@ -1307,7 +1348,8 @@ int Multipart::multipart_complete(std::string *error) {
         || m_flag_header_folding != 0  || m_flag_lf_line != 0
         || m_flag_missing_semicolon != 0 || m_flag_invalid_quoting != 0
         || m_flag_invalid_part != 0 || m_flag_invalid_header_folding != 0
-        || m_flag_file_limit_exceeded != 0), m_transaction->m_variableOffset);
+        || m_flag_file_limit_exceeded != 0
+        || m_flag_nested_multipart != 0), m_transaction->m_variableOffset);
 
 
     if ((m_seen_data != 0) && (m_is_complete == 0)) {
