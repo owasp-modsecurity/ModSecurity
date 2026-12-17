@@ -48,6 +48,11 @@ class LuaScriptBlob {
 
 
     void write(const void *data, size_t len) {
+        // Lua 5.5 signals the end of the dump with an empty write.
+        if (len == 0) {
+            return;
+        }
+
         unsigned char *d = (unsigned char *)realloc((unsigned char *)m_data, len + m_len);
         std::memcpy(d + m_len, data, len);
         m_len = m_len + len;
