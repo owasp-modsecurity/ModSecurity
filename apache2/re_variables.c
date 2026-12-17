@@ -2737,6 +2737,83 @@ static int var_request_basename_generate(modsec_rec *msr, msre_var *var, msre_ru
 
 /* FULL_REQUEST */
 
+/**
+ * Returns the length of the stored request body, whichever body processor
+ * (if any) ran: the in-memory length, or the size of the temporary file once
+ * the body was moved to disk (msc_reqbody_length does not count the bytes
+ * written to disk). Returns -1 on error.
+ */
+static long full_request_body_length(modsec_rec *msr, apr_pool_t *mptmp)
+{
+    if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
+        apr_finfo_t finfo;
+
+        if (msr->msc_reqbody_filename == NULL) return 0;
+        if (apr_stat(&finfo, msr->msc_reqbody_filename, APR_FINFO_SIZE,
+                    mptmp) != APR_SUCCESS) {
+            return -1;
+        }
+        if (finfo.size < 0 || finfo.size > INT_MAX) return -1;
+        return (long)finfo.size;
+    }
+
+    return (long)msr->msc_reqbody_length;
+}
+
+/**
+ * Copies up to max bytes of the stored request body to dest, from the
+ * in-memory chunks or from the temporary file. It does not use the request
+ * body retrieval functions, whose position the input filter uses to forward
+ * the body. Returns the number of bytes copied, or -1 on error.
+ */
+static long full_request_copy_body(modsec_rec *msr, char *dest,
+        unsigned long max)
+{
+    unsigned long copied = 0;
+
+    if (max == 0) return 0;
+
+    if (msr->msc_reqbody_storage == MSC_REQBODY_MEMORY) {
+        msc_data_chunk **chunks;
+        int i;
+
+        if (msr->msc_reqbody_chunks == NULL) return 0;
+        chunks = (msc_data_chunk **)msr->msc_reqbody_chunks->elts;
+        for (i = 0; i < msr->msc_reqbody_chunks->nelts && copied < max; i++) {
+            unsigned long len;
+
+            if (chunks[i] == NULL || chunks[i]->data == NULL) continue;
+            len = chunks[i]->length;
+            if (len > max - copied) len = max - copied;
+            memcpy(dest + copied, chunks[i]->data, len);
+            copied += len;
+        }
+        return (long)copied;
+    }
+
+    if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
+        int fd;
+
+        if (msr->msc_reqbody_filename == NULL) return -1;
+        fd = open(msr->msc_reqbody_filename, O_RDONLY | O_BINARY);
+        if (fd < 0) return -1;
+        while (copied < max) {
+            long n = read(fd, dest + copied, max - copied);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                close(fd);
+                return -1;
+            }
+            if (n == 0) break;
+            copied += (unsigned long)n;
+        }
+        close(fd);
+        return (long)copied;
+    }
+
+    return -1;
+}
+
 static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         msre_rule *rule, apr_table_t *vartab, apr_pool_t *mptmp)
 {
@@ -2749,6 +2826,15 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
     int full_request_length = 0;
     int headers_length = 0;
     int request_line_length = 0;
+    long body_length = 0;
+
+    /* Once the request body has been read, the value no longer changes:
+     * build it once per transaction and reuse it.
+     */
+    if (msr->msc_reqbody_read && msr->msc_full_request_buffer != NULL) {
+        return var_simple_generate_ex(var, vartab, mptmp,
+                msr->msc_full_request_buffer, msr->msc_full_request_length);
+    }
 
     arr = apr_table_elts(msr->request_headers);
     headers_length = msc_headers_to_buffer(arr, NULL, 0);
@@ -2758,11 +2844,29 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         goto failed_measure_buffer;
     }
 
-    request_line_length = strlen(msr->request_line) + /* \n\n: */ 2;
-    full_request_length = request_line_length + headers_length +
-        msr->msc_reqbody_length + /* \0: */1;
+    body_length = full_request_body_length(msr, mptmp);
+    if (body_length < 0) {
+        msr_log(msr, 1, "Variable FULL_REQUEST will not be created, failed " \
+                "to measure the request body.");
+        goto failed_measure_buffer;
+    }
 
-    full_request = malloc(sizeof(char)*full_request_length);
+    request_line_length = strlen(msr->request_line) + /* \n\n: */ 2;
+    if (body_length > INT_MAX - request_line_length - headers_length - 1) {
+        msr_log(msr, 1, "Variable FULL_REQUEST will not be created, the " \
+                "request is too large.");
+        goto failed_measure_buffer;
+    }
+    full_request_length = request_line_length + headers_length +
+        (int)body_length + /* \0: */1;
+
+    /* Allocated from a pool, so evaluating FULL_REQUEST again neither
+     * leaks the earlier copy nor frees one that is still in use: from the
+     * transaction pool once the body has been read (the value is final and
+     * kept), otherwise from the rule's temporary pool.
+     */
+    full_request = apr_palloc(msr->msc_reqbody_read ? msr->mp : mptmp,
+            full_request_length);
     if (full_request == NULL) {
         if (msr->txcfg->debuglog_level >= 9) {
             msr_log(msr, 8, "Variable FULL_REQUEST will not be created, not " \
@@ -2771,7 +2875,7 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         goto failed_not_enough_mem;
     }
     full_request[0] = '\0';
-    msr->msc_full_request_buffer = full_request;
+    msr->msc_full_request_buffer = NULL;
     msr->msc_full_request_length = full_request_length;
 
     apr_snprintf(full_request, request_line_length + 1,
@@ -2786,11 +2890,24 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         goto failed_fill_buffer;
     }
 
-    if (msr->msc_reqbody_length > 0 && msr->msc_reqbody_buffer != NULL) {
-        memcpy(full_request + (headers_length + request_line_length),
-                msr->msc_reqbody_buffer, msr->msc_reqbody_length);
+    if (body_length > 0) {
+        long copied = full_request_copy_body(msr,
+                full_request + (headers_length + request_line_length),
+                (unsigned long)body_length);
+        /* The temporary file is kept until the end of the transaction,
+         * so this fails only on an I/O error; then the variable is not
+         * created.
+         */
+        if (copied != body_length) {
+            msr_log(msr, 1, "Variable FULL_REQUEST will not be created, " \
+                    "failed to read the request body.");
+            goto failed_fill_buffer;
+        }
     }
     full_request[msr->msc_full_request_length-1] = '\0';
+    if (msr->msc_reqbody_read) {
+        msr->msc_full_request_buffer = full_request;
+    }
 
     return var_simple_generate_ex(var, vartab, mptmp, full_request,
             msr->msc_full_request_length);
@@ -2816,9 +2933,11 @@ static int var_full_request_length_generate(modsec_rec *msr, msre_var *var, msre
 
     arr = apr_table_elts(msr->request_headers);
     headers_length = msc_headers_to_buffer(arr, NULL, 0);
-    msr->msc_full_request_length = headers_length + msr->msc_reqbody_length + /* \0: */1;
-
-    value = apr_psprintf(mptmp, "%d", msr->msc_full_request_length);
+    /* Not stored in msc_full_request_length: that is the length of the
+     * FULL_REQUEST value kept for reuse.
+     */
+    value = apr_psprintf(mptmp, "%d",
+            headers_length + (int)msr->msc_reqbody_length + /* \0: */1);
     return var_simple_generate(var, vartab, mptmp, value);
 }
 
@@ -4290,7 +4409,7 @@ void msre_engine_register_default_variables(msre_engine *engine) {
         0, 0,
         NULL,
         var_full_request_generate,
-        VAR_CACHE,
+        VAR_DONT_CACHE, /* the value may live in the rule's temporary pool */
         PHASE_REQUEST_BODY
     );
 
