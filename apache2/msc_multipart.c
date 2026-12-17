@@ -82,9 +82,11 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 #endif
 
 /**
- * Parses the Content-Disposition header value. *filename_param_space is set
- * to 1 when "filename" or "filename*" is followed by whitespace before "=",
- * which crude parsers looking for "filename=" miss.
+ * Parses the Content-Disposition header value. *filename_param_space gets
+ * bit 1 when "filename" or "filename*", and bit 2 when "name", has whitespace
+ * before or after "=", which crude parsers looking for "filename=" miss and
+ * parsers that want a token or a quoted string directly after "=" (e.g.
+ * Werkzeug) drop.
  */
 static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
     int *filename_param_space)
@@ -128,12 +130,16 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         if (*p == '\0') return -5;
 
         if (*p != '=') return -13;
-        if (space_before_eq
-            && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
-        {
-            *filename_param_space = 1;
-        }
         p++;
+
+        int space_after_eq = ((*p == '\t') || (*p == ' '));
+        if (space_before_eq || space_after_eq) {
+            if ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)) {
+                *filename_param_space |= 1;
+            } else if (strcmp(name, "name") == 0) {
+                *filename_param_space |= 2;
+            }
+        }
 
         while((*p == '\t') || (*p == ' ')) p++;
         if (*p == '\0') return -6;
@@ -266,6 +272,19 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             start = p;
             while((*p != '\0') && (is_token_char(*p))) p++;
             value = apr_pstrmemdup(msr->mp, start, (p - start));
+
+            /* An unquoted value is an RFC 9110 token. "{", "}" and "*" are
+             * token characters to RFC 2045 (and so to is_token_char()) but
+             * not to RFC 9110 (or, for "*", special to RFC 2231): backends
+             * drop or cut such a value. "'" is handled by validate_quotes().
+             */
+            if (strpbrk(value, "{}*") != NULL) {
+                if (msr->txcfg->debuglog_level >= 4) {
+                    msr_log(msr, 4, "Multipart: Warning: invalid character in an unquoted "
+                        "Content-Disposition value: %s", log_escape_nq(msr->mp, value));
+                }
+                msr->mpd->flag_invalid_quoting = 1;
+            }
         }
 
         /* evaluate part */
@@ -329,9 +348,24 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         else return -11;
 
         if (*p != '\0') {
+            const char *after_value = p;
+            int name_or_filename = (strcmp(name, "name") == 0)
+                || (strcmp(name, "filename") == 0);
+
             while((*p == '\t') || (*p == ' ')) p++;
             /* the next character must be a zero or a semi-colon */
-            if (*p == '\0') return 1; /* this is OK */
+            if (*p == '\0') {
+                /* Trailing whitespace after the name or filename value:
+                 * parsers that want the value to end the header or to be
+                 * followed by "; " do not see the parameter.
+                 */
+                if ((p != after_value) && name_or_filename) {
+                    msr_log(msr, 4, "Multipart: Warning: trailing whitespace after the "
+                        "Content-Disposition %s value", name);
+                    msr->mpd->flag_invalid_quoting = 1;
+                }
+                return 1; /* this is OK */
+            }
             if (*p != ';') {
                 p--;
                 /* A quote is a quoting problem both before the bad character
@@ -350,7 +384,29 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 // p++;
                 return -12;
             }
+            /* Another parameter after the filename value: only "; " right
+             * after the value lets every backend see the end of the value
+             * (some read "a";name=… or "a" ;… as part of it).
+             */
+            if ((strcmp(name, "filename") == 0) && (*(p + 1) != '\0')
+                && !((p == after_value) && ((*(p + 1) == ' ') || (*(p + 1) == '\t'))))
+            {
+                if (msr->txcfg->debuglog_level >= 4) {
+                    msr_log(msr, 4, "Multipart: Warning: filename value not followed by \"; \"");
+                }
+                msr->mpd->flag_invalid_quoting = 1;
+            }
+
             p++; /* move over the semi-colon */
+
+            /* A semicolon that ends the header after the name or filename
+             * value hides the parameter from the same parsers.
+             */
+            if ((*p == '\0') && name_or_filename) {
+                msr_log(msr, 4, "Multipart: Warning: trailing semicolon after the "
+                    "Content-Disposition %s value", name);
+                msr->mpd->flag_invalid_quoting = 1;
+            }
         }
 
         /* loop will stop when (*p == '\0') */
@@ -421,13 +477,15 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
 
         /* Some parsers use crude methods to extract the name and filename
          * values from the C-D header. We need to check for the case where they
-         * didn't understand C-D but we did: whitespace between "filename" or
-         * "filename*" and "=". Each parameter is checked on its own, so the
-         * presence of the other one (or of "filename=" somewhere else in the
-         * header, e.g. inside the name value) does not hide it.
+         * didn't understand C-D but we did: whitespace before or after the
+         * "=" of "name", "filename" or "filename*". Each parameter is checked
+         * on its own, so the presence of the other one (or of "filename="
+         * somewhere else in the header, e.g. inside the name value) does not
+         * hide it.
          */
         if (filename_param_space) {
-            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
+            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%s).",
+                (filename_param_space & 1) ? "filename" : "name");
             return -1;
         }
 
