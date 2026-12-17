@@ -149,6 +149,7 @@ TESTS+=test/test-cases/regression/variable-FILES_SIZES.json
 TESTS+=test/test-cases/regression/variable-FILES_TMP_CONTENT.json
 TESTS+=test/test-cases/regression/variable-FULL_REQUEST.json
 TESTS+=test/test-cases/regression/variable-FULL_REQUEST_LENGTH.json
+TESTS+=test/test-cases/regression/variable-FULL_REQUEST-request-line.json
 TESTS+=test/test-cases/regression/variable-GEO.json
 TESTS+=test/test-cases/regression/variable-HIGHEST_SEVERITY.json
 TESTS+=test/test-cases/regression/variable-INBOUND_DATA_ERROR.json
