@@ -44,7 +44,8 @@ XMLNodes::XMLNodes(Transaction *transaction)
     currval(""),
     currval_is_set(false),
     m_transaction(transaction),
-    parsing_ctx_arg(NULL)
+    parsing_ctx_arg(NULL),
+    dtd_rejected(false)
     {}
 
 XMLNodes::~XMLNodes() {};
@@ -151,6 +152,93 @@ extern "C" {
     }
 }
 
+namespace {
+
+const char *kInternalSubsetError = "XML: DTD internal subset is not allowed.";
+
+/*
+ * A request body with an internal DTD subset is refused: its entity and
+ * attribute-list declarations would make the tree (and the ARGS view)
+ * differ from what the application's parser reads, and expanding them costs
+ * memory and CPU. Every internal subset is refused, an empty one too; a
+ * DOCTYPE with only an external identifier is accepted (the external subset
+ * is never loaded). The parser is stopped at the DOCTYPE, so nothing after
+ * it is parsed.
+ *
+ * libxml2 calls internalSubset right after the DOCTYPE name and external
+ * identifier; the next byte is '[' when an internal subset follows.
+ */
+bool doctypeHasInternalSubset(xmlParserCtxtPtr ctxt) {
+    return ctxt != nullptr && ctxt->input != nullptr
+        && ctxt->input->cur != nullptr && *ctxt->input->cur == '[';
+}
+
+void rejectInternalSubset(bool *flag, xmlParserCtxtPtr ctxt) {
+    *flag = true;
+    if (ctxt != nullptr) {
+        xmlStopParser(ctxt);
+    }
+}
+
+/* Tree parser: userData is the parser context, _private the xml_data. */
+void treeOnInternalSubset(void *ctx, const xmlChar *name,
+    const xmlChar *ExternalID, const xmlChar *SystemID) {
+    xmlParserCtxtPtr ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+    xml_data *data = static_cast<xml_data *>(ctxt->_private);
+    if (doctypeHasInternalSubset(ctxt)) {
+        rejectInternalSubset(&data->dtd_rejected, ctxt);
+        return;
+    }
+    xmlSAX2InternalSubset(ctx, name, ExternalID, SystemID);
+}
+
+/* Defence in depth: the parser stops at the DOCTYPE, so no declaration
+ * reaches these handlers; if one ever did, it is refused as well. */
+void treeOnEntityDecl(void *ctx, const xmlChar *name, int type,
+    const xmlChar *publicId, const xmlChar *systemId, xmlChar *content) {
+    xmlParserCtxtPtr ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+    xml_data *data = static_cast<xml_data *>(ctxt->_private);
+    rejectInternalSubset(&data->dtd_rejected, ctxt);
+}
+
+void treeOnAttributeDecl(void *ctx, const xmlChar *elem,
+    const xmlChar *fullname, int type, int def,
+    const xmlChar *defaultValue, xmlEnumerationPtr tree) {
+    xmlParserCtxtPtr ctxt = static_cast<xmlParserCtxtPtr>(ctx);
+    xml_data *data = static_cast<xml_data *>(ctxt->_private);
+    if (tree != nullptr) {
+        xmlFreeEnumeration(tree);
+    }
+    rejectInternalSubset(&data->dtd_rejected, ctxt);
+}
+
+/* ARGS (SAX) parser: userData is the XMLNodes state. */
+void argsOnInternalSubset(void *ctx, const xmlChar *name,
+    const xmlChar *ExternalID, const xmlChar *SystemID) {
+    XMLNodes *nodes = static_cast<XMLNodes *>(ctx);
+    if (doctypeHasInternalSubset(nodes->parsing_ctx_arg)) {
+        rejectInternalSubset(&nodes->dtd_rejected, nodes->parsing_ctx_arg);
+    }
+}
+
+void argsOnEntityDecl(void *ctx, const xmlChar *name, int type,
+    const xmlChar *publicId, const xmlChar *systemId, xmlChar *content) {
+    XMLNodes *nodes = static_cast<XMLNodes *>(ctx);
+    rejectInternalSubset(&nodes->dtd_rejected, nodes->parsing_ctx_arg);
+}
+
+void argsOnAttributeDecl(void *ctx, const xmlChar *elem,
+    const xmlChar *fullname, int type, int def,
+    const xmlChar *defaultValue, xmlEnumerationPtr tree) {
+    XMLNodes *nodes = static_cast<XMLNodes *>(ctx);
+    if (tree != nullptr) {
+        xmlFreeEnumeration(tree);
+    }
+    rejectInternalSubset(&nodes->dtd_rejected, nodes->parsing_ctx_arg);
+}
+
+}  // namespace
+
 XML::XML(Transaction *transaction)
     : m_transaction(transaction) {
     m_data.doc = NULL;
@@ -179,9 +267,11 @@ void XML::freeArgsParserCtx() {
     if (m_data.parsing_ctx_arg != nullptr) {
         /* Even in SAX mode libxml2 creates myDoc to keep the internal
          * general entity declarations of the DTD in, and xmlFreeParserCtxt()
-         * does not free it. libxml2 before 2.13 never frees it itself in a
-         * push parse; later versions do, but not after a well-formedness
-         * error or xmlStopParser(). */
+         * does not free it. A body with an internal subset is now refused
+         * before any declaration is parsed, so this is defensive cleanup:
+         * libxml2 before 2.13 never frees it itself in a push parse; later
+         * versions do, but not after a well-formedness error or
+         * xmlStopParser(). */
         if (m_data.parsing_ctx_arg->myDoc != nullptr) {
             xmlFreeDoc(m_data.parsing_ctx_arg->myDoc);
             m_data.parsing_ctx_arg->myDoc = nullptr;
@@ -218,6 +308,9 @@ bool XML::init() {
         m_data.sax_handler->startElementNs = &MSC_startElement;
         m_data.sax_handler->endElementNs = &MSC_endElement;
         m_data.sax_handler->characters = &MSC_xmlcharacters;
+        m_data.sax_handler->internalSubset = &argsOnInternalSubset;
+        m_data.sax_handler->entityDecl = &argsOnEntityDecl;
+        m_data.sax_handler->attributeDecl = &argsOnAttributeDecl;
 
         // set the parser state struct
         m_data.xml_parser_state                  = std::make_unique<XMLNodes>(m_transaction);
@@ -272,8 +365,18 @@ bool XML::processChunk(const char *buf, unsigned int size,
                 error->assign("XML: Failed to create parsing context.");
                 return false;
             }
-            // disable parser errors being printed to stderr
-            m_data.parsing_ctx->options |= XML_PARSE_NOWARNING | XML_PARSE_NOERROR;
+            // disable parser errors being printed to stderr; never fetch
+            // anything over the network; never load the external subset,
+            // validate or substitute entities, whatever the process-wide
+            // libxml2 defaults are (the options not given are turned off)
+            xmlCtxtUseOptions(m_data.parsing_ctx,
+                XML_PARSE_NOWARNING | XML_PARSE_NOERROR | XML_PARSE_NONET);
+            // the context owns its copy of the default SAX2 handler
+            m_data.parsing_ctx->sax->externalSubset = nullptr;
+            m_data.parsing_ctx->_private = &m_data;
+            m_data.parsing_ctx->sax->internalSubset = &treeOnInternalSubset;
+            m_data.parsing_ctx->sax->entityDecl = &treeOnEntityDecl;
+            m_data.parsing_ctx->sax->attributeDecl = &treeOnAttributeDecl;
         }
 
         if (m_transaction->m_secXMLParseXmlIntoArgs
@@ -290,8 +393,11 @@ bool XML::processChunk(const char *buf, unsigned int size,
                 error->assign("XML: Failed to create parsing context for ARGS.");
                 return false;
             }
-            // disable parser errors being printed to stderr
-            m_data.parsing_ctx_arg->options |= XML_PARSE_NOWARNING | XML_PARSE_NOERROR;
+            // disable parser errors being printed to stderr; never fetch
+            // anything over the network; never load the external subset,
+            // validate or substitute entities
+            xmlCtxtUseOptions(m_data.parsing_ctx_arg,
+                XML_PARSE_NOWARNING | XML_PARSE_NOERROR | XML_PARSE_NONET);
             // the SAX callback (onEndElement) stops parsing through this
             // context when SecArgumentsLimit is hit; it must be set here,
             // not only in the multi-chunk branch below.
@@ -309,6 +415,11 @@ bool XML::processChunk(const char *buf, unsigned int size,
         if (m_data.xml_parser_state) {
             m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
         }
+        if (m_data.dtd_rejected) {
+            error->assign(kInternalSubsetError);
+            ms_dbg_a(m_transaction, 4, kInternalSubsetError);
+            return false;
+        }
         if (m_data.parsing_ctx->wellFormed != 1) {
             error->assign("XML: Failed to parse document.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
@@ -325,6 +436,11 @@ bool XML::processChunk(const char *buf, unsigned int size,
               == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
         ) {
         xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0);
+        if (m_data.xml_parser_state->dtd_rejected) {
+            error->assign(kInternalSubsetError);
+            ms_dbg_a(m_transaction, 4, kInternalSubsetError);
+            return false;
+        }
         if (m_data.parsing_ctx_arg->wellFormed != 1) {
             error->assign("XML: Failed to parse document for ARGS.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document for ARGS.");
@@ -347,6 +463,9 @@ bool XML::complete(std::string *error) {
 
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
+            if (m_data.dtd_rejected) {
+                m_data.well_formed = 0;
+            }
             m_data.doc = m_data.parsing_ctx->myDoc;
 
             /* Clean up everything else. */
@@ -355,6 +474,12 @@ bool XML::complete(std::string *error) {
             ms_dbg_a(m_transaction, 4, "XML: Parsing complete (well_formed " \
                 + std::to_string(m_data.well_formed) + ").");
 
+            if (m_data.dtd_rejected) {
+                error->assign(kInternalSubsetError);
+                ms_dbg_a(m_transaction, 4, kInternalSubsetError);
+                freeArgsParserCtx();
+                return false;
+            }
             if (m_data.well_formed != 1) {
                 error->assign("XML: Failed to parse document.");
                 ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
@@ -371,7 +496,14 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0) {
+            int rc = xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1);
+            if (m_data.xml_parser_state->dtd_rejected) {
+                error->assign(kInternalSubsetError);
+                ms_dbg_a(m_transaction, 4, kInternalSubsetError);
+                freeArgsParserCtx();
+                return false;
+            }
+            if (rc != 0) {
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
                 }
