@@ -550,7 +550,7 @@
 
 {
 	type => "rule",
-	comment => "Test SecParseXmlIntoArgs On, DOCTYPE with entity declarations",
+	comment => "Test SecParseXmlIntoArgs On, DOCTYPE with entity declarations is refused",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -564,10 +564,11 @@
 		        phase:2,deny"
 	),
 	match_log => {
-		debug => [ qr/Adding XML argument 'xml.order.comment' with value 'attack'/s, 1 ],
+		error => [ qr/XML parser error: XML: DTD internal subset is not allowed\./, 1 ],
+		-debug => [ qr/Adding XML argument/, 1 ],
 	},
 	match_response => {
-		status => qr/^403$/,
+		status => qr/^500$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
@@ -588,7 +589,7 @@
 },
 {
 	type => "rule",
-	comment => "Test SecParseXmlIntoArgs OnlyArgs, entity declaration and mismatched end tag",
+	comment => "Test SecParseXmlIntoArgs OnlyArgs, mismatched end tag",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -607,12 +608,12 @@
 		[
 			"Content-Type" => "application/xml",
 		],
-		q(<!DOCTYPE order [<!ENTITY a "">]><order><comment>hello</order>),
+		q(<order><comment>hello</order>),
 	),
 },
 {
 	type => "rule",
-	comment => "Test SecParseXmlIntoArgs On, entity declaration and SecArgumentsLimit reached",
+	comment => "Test SecParseXmlIntoArgs On, SecArgumentsLimit reached",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -632,6 +633,6 @@
 		[
 			"Content-Type" => "application/xml",
 		],
-		q(<!DOCTYPE order [<!ENTITY a "">]><order><a>1</a><b>2</b><c>3</c></order>),
+		q(<order><a>1</a><b>2</b><c>3</c></order>),
 	),
 },
