@@ -332,8 +332,21 @@ const char *contentDispositionErrorMessage(int rc) {
 }
 
 
+/* RFC 9110 tchar without '*' and '\'': the characters an unquoted name or
+ * filename value may hold. Backends that read only these (or that end the
+ * value at '{', '}' or '*') see another value or no value at all.
+ */
+static bool is_unquoted_value_char(unsigned char c) {
+    if (('0' <= c && c <= '9') || ('A' <= c && c <= 'Z')
+        || ('a' <= c && c <= 'z')) {
+        return true;
+    }
+    return (c != '\0') && (strchr("!#$%&+-.^_`|~", c) != NULL);
+}
+
+
 int Multipart::parse_content_disposition(const char *c_d_value, int offset,
-    bool *filename_param_space) {
+    bool *filename_param_space, bool *name_param_space) {
     const char *p = NULL;
 
     /* accept only what we understand */
@@ -394,12 +407,16 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             return CD_ERR_EQUALS_EXPECTED;
         }
 
-        if (space_before_eq
-            && ((name == "filename") || (name == "filename*"))) {
-            *filename_param_space = true;
-        }
-
         p++;
+
+        /* whitespace before or after "=" */
+        if (space_before_eq || (*p == '\t') || (*p == ' ')) {
+            if ((name == "filename") || (name == "filename*")) {
+                *filename_param_space = true;
+            } else if (name == "name") {
+                *name_param_space = true;
+            }
+        }
 
         while ((*p == '\t') || (*p == ' ')) {
             p++;
@@ -532,6 +549,19 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                 p++;
             }
             value.assign(start, p - start);
+
+            if ((name == "name") || (name == "filename")) {
+                for (const unsigned char c : value) {
+                    if (!is_unquoted_value_char(c)) {
+                        ms_dbg_a(m_transaction, 9,
+                            "Multipart: Invalid quoting detected: " \
+                            "unquoted " + name + " value with a " \
+                            "character that needs quoting: " + value);
+                        m_flag_invalid_quoting = 1;
+                        break;
+                    }
+                }
+            }
         }
 
         /* evaluate part */
@@ -599,6 +629,40 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p != '\0') {
+            /* A name or filename value that ends the header with whitespace
+             * or a ';' (and whitespace): some backends expect the value to
+             * end the header or to be followed by "; ", and read the part
+             * otherwise (for example as a form field).
+             */
+            if ((name == "name") || (name == "filename")) {
+                const char *q = p;
+                while ((*q == '\t') || (*q == ' ')) {
+                    q++;
+                }
+                if (*q == ';') {
+                    q++;
+                    while ((*q == '\t') || (*q == ' ')) {
+                        q++;
+                    }
+                }
+                if (*q == '\0') {
+                    ms_dbg_a(m_transaction, 9,
+                        "Multipart: Invalid quoting detected: " \
+                        "whitespace or ';' after the last " + name \
+                        + " value");
+                    m_flag_invalid_quoting = 1;
+                } else if ((name == "filename") && !((*p == ';')
+                    && ((*(p + 1) == ' ') || (*(p + 1) == '\t')))) {
+                    /* Another parameter follows the filename value: only
+                     * "; " lets every backend see the end of the value.
+                     */
+                    ms_dbg_a(m_transaction, 9,
+                        "Multipart: Invalid quoting detected: " \
+                        "filename value not followed by \"; \"");
+                    m_flag_invalid_quoting = 1;
+                }
+            }
+
             while ((*p == '\t') || (*p == ' ')) {
                 p++;
             }
@@ -911,10 +975,11 @@ int Multipart::process_part_header(std::string *error, int offset) {
         header_value = m_mpp->m_headers.at("Content-Disposition").second;
 
         bool filename_param_space = false;
+        bool name_param_space = false;
         try {
             rc = parse_content_disposition(header_value.c_str(),
                 m_mpp->m_headers.at("Content-Disposition").first,
-                &filename_param_space);
+                &filename_param_space, &name_param_space);
         } catch (...) {
             ms_dbg_a(m_transaction, 1,
                 "Multipart: Unexpected error parsing Content-Disposition header.");
@@ -945,10 +1010,11 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
         /* Some parsers use crude methods to extract the name and filename
          * values from the C-D header. We need to check for the case where they
-         * didn't understand C-D but we did: whitespace between "filename" or
-         * "filename*" and "=". Each parameter is checked on its own, so the
-         * presence of the other one (or of "filename=" somewhere else in the
-         * header, e.g. inside the name value) does not hide it.
+         * didn't understand C-D but we did: whitespace before or after the
+         * "=" of "filename", "filename*" or "name". Each parameter is checked
+         * on its own, so the presence of the other one (or of "filename="
+         * somewhere else in the header, e.g. inside the name value) does not
+         * hide it.
          */
         if (filename_param_space) {
             ms_dbg_a(m_transaction, 1,
@@ -957,6 +1023,16 @@ int Multipart::process_part_header(std::string *error, int offset) {
 
             error->assign("Multipart: Invalid Content-Disposition " \
                 "header (filename).");
+            return -1;
+        }
+
+        if (name_param_space) {
+            ms_dbg_a(m_transaction, 1,
+                "Multipart: Invalid Content-Disposition " \
+                "header (name).");
+
+            error->assign("Multipart: Invalid Content-Disposition " \
+                "header (name).");
             return -1;
         }
 
