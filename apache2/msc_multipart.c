@@ -1240,9 +1240,12 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
 
             *(msr->mpd->bufptr) = 0;
 
-            /* Do we have something that looks like a boundary? */
+            /* Do we have something that looks like a boundary? Every
+             * line that starts with "--" is tested, whatever its length:
+             * a short line can be a delimiter to a backend too (e.g. "--"
+             * LF for an empty boundary, or "--a" NUL for the boundary "a").
+             */
             if (   msr->mpd->buf_contains_line
-                && (strlen(msr->mpd->buf) > 3)
                 && (*(msr->mpd->buf) == '-')
                 && (*(msr->mpd->buf + 1) == '-') )
             {
@@ -1338,6 +1341,17 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                     }
 
                     msr->mpd->flag_unmatched_boundary = 1;
+
+                    /* A "--" LF line, or "--" followed by a NUL (which ends
+                     * the line for a backend that reads it as a C string),
+                     * is the delimiter of an empty boundary, which a backend
+                     * may derive from the C-T header (e.g. by cutting the
+                     * value at a comma).
+                     */
+                    if ((msr->mpd->buf[2] == '\n') || (msr->mpd->buf[2] == '\0')) {
+                        msr->mpd->flag_invalid_part = 1;
+                        msr_log(msr, 4, "Multipart: Warning: Invalid part (bare \"--\" line)");
+                    }
                 }
             } else { /* We do not think the buffer contains a boundary. */
                 /* Look into the buffer to see if there's anything
