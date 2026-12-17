@@ -552,12 +552,15 @@ static int var_uniqueid_generate(modsec_rec *msr, msre_var *var, msre_rule *rule
 /**
  * The path of the request target in origin form (RFC 9112, section 3.2.1).
  * httpd leaves parsed_uri.path NULL for a target without a path ("?a=b",
- * "http://host?a=b"), and serves such a request as "/".
+ * "http://host?a=b"), and serves such a request as "/", or as "*" for
+ * OPTIONS (see ap_parse_uri()).
  */
 static const char *request_path(modsec_rec *msr) {
     const char *path = msr->r->parsed_uri.path;
 
-    return (path != NULL) ? path : "/";
+    if (path != NULL) return path;
+    if (msr->r->method_number == M_OPTIONS) return "*";
+    return "/";
 }
 
 /* REQUEST_URI */

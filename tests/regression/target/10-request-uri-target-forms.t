@@ -1,6 +1,7 @@
 ### REQUEST_URI, REQUEST_FILENAME and REQUEST_BASENAME for request targets
 ### that are not in origin form: a target without a path is served as "/",
-### so the variables hold "/" as the path (RFC 9112, section 3.2.1).
+### so the variables hold "/" as the path (RFC 9112, section 3.2.1), or "*"
+### for OPTIONS, as httpd does.
 
 # query-only target
 {
@@ -156,6 +157,31 @@
 	request => normalize_raw_request_data(
 		qq(
 			GET http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?a=b HTTP/1.1
+			Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+			Connection: close
+
+		),
+	),
+},
+# OPTIONS: httpd serves a path-less target as "*"
+{
+	type => "target",
+	comment => "REQUEST_URI, REQUEST_FILENAME and REQUEST_BASENAME (OPTIONS with an absolute-form target with no path)",
+	conf => qq(
+		SecRuleEngine On
+		SecRule REQUEST_URI "\@streq *" "id:500967,phase:1,deny,status:403,log,chain"
+			SecRule REQUEST_FILENAME "\@streq *" "chain"
+			SecRule REQUEST_BASENAME "\@streq *" ""
+	),
+	match_log => {
+		error => [ qr/\[id "500967"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => normalize_raw_request_data(
+		qq(
+			OPTIONS http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT} HTTP/1.1
 			Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
 			Connection: close
 
