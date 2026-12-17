@@ -231,6 +231,20 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                         msr->mpd->flag_invalid_quoting = 1;
                         return -8;
                     }
+                    /* Backends read a backslash in a field name in
+                     * different ways (as an escape before any character,
+                     * only before a quote, or as a plain character), so
+                     * any backslash in a quoted name is a quoting problem.
+                     * The file name keeps the tolerance below (Windows
+                     * paths sent by old browsers).
+                     */
+                    if (strcmp(name, "name") == 0) {
+                        if (msr->txcfg->debuglog_level >= 4) {
+                            msr_log(msr, 4, "Multipart: Warning: backslash in a quoted "
+                                "Content-Disposition name");
+                        }
+                        msr->mpd->flag_invalid_quoting = 1;
+                    }
                     /* only quote and \ can be escaped */
                     if ((*(p + 1) == quote) || (*(p + 1) == '\\')) {
                         p++;
