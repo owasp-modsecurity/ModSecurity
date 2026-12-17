@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "src/operators/operator.h"
+#include "src/utils/regex.h"
 
 #ifdef WITH_PCRE
 #if PCRE_HAVE_JIT
@@ -136,6 +137,7 @@ bool VerifyCC::init(const std::string &param2, std::string *error) {
 
 bool VerifyCC::evaluate(Transaction *t, RuleWithActions *rule,
     const std::string& i, RuleMessage &ruleMessage) {
+    const bool step_by_byte = Utils::patternNeedsByteStepping(m_param);
 #ifndef WITH_PCRE
     PCRE2_SIZE offset = 0;
     size_t target_length = i.length();
@@ -167,17 +169,25 @@ bool VerifyCC::evaluate(Transaction *t, RuleWithActions *rule,
         int ovector[33];
         memset(ovector, 0, sizeof(ovector));
         int ret = pcre_exec(m_pc, m_pce, i.c_str(), i.size(), offset,
-            0, ovector, 33) > 0;
+            0, ovector, 33);
 
-        /* If there was no match, then we are done. */
+        /* If there was no match, then we are done, unless the pattern
+         * needs byte stepping: this branch used to search from every byte
+         * in any case, so such patterns keep doing that. */
         if (ret == PCRE_ERROR_NOMATCH) {
+            if (step_by_byte) {
+                continue;
+            }
             break;
         }
         if (ret < 0) {
-            return false;
+            continue;
         }
 #endif
-        if (ret > 0) {
+        /* ret is the number of captured groups, or 0 (legacy PCRE only)
+         * when the pattern has more groups than ovector holds; group 0 is
+         * set in both cases. */
+        if (ret >= 0) {
             std::string match = std::string(i, ovector[0], ovector[1] - ovector[0]);
             int is_cc = luhnVerify(match.c_str(), match.size());
             if (is_cc) {
@@ -196,6 +206,11 @@ bool VerifyCC::evaluate(Transaction *t, RuleWithActions *rule,
                 pcre2_match_data_free(match_data);
 #endif
                 return true;
+            }
+            /* Not a card number: the next search starts one byte after
+             * the start of this candidate, so it is not found again. */
+            if (!step_by_byte && ovector[0] > offset) {
+                offset = ovector[0];
             }
         }
     }

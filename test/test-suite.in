@@ -227,6 +227,7 @@ TESTS+=test/test-cases/unit/operator-ipmatch-nul.json
 TESTS+=test/test-cases/unit/operator-pm-fail-links.json
 TESTS+=test/test-cases/unit/operator-pm-high-bytes.json
 TESTS+=test/test-cases/unit/operator-pm-matched-phrase.json
+TESTS+=test/test-cases/unit/operator-verify-rescan.json
 TESTS+=test/test-cases/unit/transformation-hash-base64.json
 TESTS+=test/test-cases/unit/transformation-html-entity-decode.json
 TESTS+=test/test-cases/secrules-language-tests/operators/endsWith.json

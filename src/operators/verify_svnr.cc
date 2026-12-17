@@ -2,6 +2,7 @@
 #include "src/operators/verify_svnr.h"
 
 #include <string>
+#include <vector>
 
 #include "src/operators/operator.h"
 
@@ -79,34 +80,49 @@ bool VerifySVNR::verify(const char *svnrnumber, int len) const {
 
 bool VerifySVNR::evaluate(Transaction *t, RuleWithActions *rule,
     const std::string& input, RuleMessage &ruleMessage) {
-    std::list<SMatch> matches;
-    bool is_svnr = false;
-
     if (m_param.empty()) {
-        return is_svnr;
+        return false;
     }
 
-    for (size_t i = 0; i + 1 < input.size() && !is_svnr; i++) {
-        matches = m_re->searchAll(input.substr(i, input.size()));
-
-        for (const auto & j : matches) {
-            is_svnr = verify(j.str().c_str(), j.str().size());
-            if (is_svnr) {
-                logOffset(ruleMessage, i + j.offset(), j.str().size());
+    /* The whole value is the subject of every search, so anchors and
+     * lookbehinds see the real start of the value. After a candidate
+     * that fails the check, the next search starts one byte after the
+     * start of that candidate: overlapping candidates are still tried,
+     * and no candidate is found and checked more than once. */
+    const bool step_by_byte = Utils::patternNeedsByteStepping(m_param);
+    std::vector<Utils::SMatchCapture> captures;
+    for (size_t offset = 0; offset < input.size(); offset++) {
+        captures.clear();
+        if (m_re->searchOneMatch(input, captures, 0, offset)
+            != Utils::RegexResult::Ok) {
+            continue;
+        }
+        if (captures.empty()) {
+            if (step_by_byte) {
+                continue;
+            }
+            break;
+        }
+        /* The match and its capture groups, the last group first. */
+        for (auto c = captures.rbegin(); c != captures.rend(); ++c) {
+            const std::string match(input, c->m_offset, c->m_length);
+            if (verify(match.c_str(), match.size())) {
+                logOffset(ruleMessage, c->m_offset, c->m_length);
                 if (rule && t && rule->hasCaptureAction()) {
                     t->m_collections.m_tx_collection->storeOrUpdateFirst(
-                        "0", j.str());
+                        "0", match);
                     ms_dbg_a(t, 7, "Added VerifySVNR match TX.0: " + \
-                        j.str());
+                        match);
                 }
-
-                goto out;
+                return true;
             }
+        }
+        if (!step_by_byte && captures[0].m_offset > offset) {
+            offset = captures[0].m_offset;
         }
     }
 
-out:
-    return is_svnr;
+    return false;
 }
 
 
