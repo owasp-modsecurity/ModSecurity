@@ -338,6 +338,34 @@ bool Transaction::addArgument(const std::string& orig, const std::string& key,
 }
 
 
+/*
+ * Length of "scheme://authority" at the start of an absolute-form request
+ * target (RFC 9112, section 3.2.2), or 0 for any other form. The scheme is
+ * ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) (RFC 3986, section 3.1); the
+ * authority ends at the first "/" or "?".
+ */
+static size_t absoluteFormPrefixLength(const std::string &target) {
+    size_t sep = target.find("://");
+    if (sep == std::string::npos || sep == 0) {
+        return 0;
+    }
+    for (size_t i = 0; i < sep; i++) {
+        char c = target[i];
+        bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        bool other = (c >= '0' && c <= '9') || c == '+' || c == '-'
+            || c == '.';
+        if (!alpha && (i == 0 || !other)) {
+            return 0;
+        }
+    }
+    size_t end = target.find_first_of("/?", sep + 3);
+    if (end == std::string::npos) {
+        return target.size();
+    }
+    return end;
+}
+
+
 /**
  * @name    processURI
  * @brief   Perform the analysis on the URI and all the query string variables.
@@ -379,13 +407,25 @@ int Transaction::processURI(const char *uri, const char *method,
         uri_s = uri_s.substr(0, pos_raw_fragment);
     }
 
+    // Rules see the request target in origin form (RFC 9112, section 3.2.1):
+    // an absolute-form target loses "scheme://authority", and when that
+    // leaves no path, or the target is only a query ("?a=b"), the path is
+    // "/", the path the server serves it as.
+    size_t origin_start = absoluteFormPrefixLength(uri_s);
+    std::string origin(uri_s, origin_start);
+    if ((origin_start > 0 && origin.empty())
+        || (!origin.empty() && origin[0] == '?')) {
+        origin.insert(0, "/");
+    }
+
     size_t pos_raw_query = uri_s.find("?");
 
     std::string path_info_raw;
-    if (pos_raw_query == std::string::npos) {
-        path_info_raw = std::string(uri_s, 0);
+    size_t pos_origin_query = origin.find("?");
+    if (pos_origin_query == std::string::npos) {
+        path_info_raw = origin;
     } else {
-        path_info_raw = std::string(uri_s, 0, pos_raw_query);
+        path_info_raw = std::string(origin, 0, pos_origin_query);
     }
     std::string path_info = utils::uri_decode(path_info_raw);
 
@@ -416,11 +456,12 @@ int Transaction::processURI(const char *uri, const char *method,
     if (var_size == std::string::npos) {
         var_size = uri_s.size();
     }
+    var_size = var_size - origin_start;
 
     m_variablePathInfo.set(path_info, m_variableOffset + strlen(method) +
-        1, var_size);
+        1 + origin_start, var_size);
     m_variableRequestFilename.set(path_info,  m_variableOffset +
-        strlen(method) + 1, var_size);
+        strlen(method) + 1 + origin_start, var_size);
 
 
     size_t offset = path_info.find_last_of("/\\");
@@ -428,37 +469,15 @@ int Transaction::processURI(const char *uri, const char *method,
         std::string basename = std::string(path_info, offset + 1,
             path_info.length() - (offset + 1));
         m_variableRequestBasename.set(basename, m_variableOffset +
-            strlen(method) + 1 + offset + 1);
+            strlen(method) + 1 + origin_start + offset + 1);
     }
 
     m_variableOffset = m_variableRequestLine.m_value.size();
 
-    std::string parsedURI = m_uri_decoded;
-    // The more popular case is without domain
-    if (!m_uri_decoded.empty() && m_uri_decoded[0] != '/') {
-        bool fullDomain = true;
-        size_t scheme = m_uri_decoded.find(":")+1;
-        if (scheme == std::string::npos) {
-            fullDomain = false;
-        }
-        // Searching with a pos of -1 is undefined we also shortcut
-        if (scheme != std::string::npos && fullDomain == true) {
-            // Assuming we found a colon make sure its followed
-            size_t netloc = m_uri_decoded.find("//", scheme) + 2;
-            if (netloc == std::string::npos || (netloc != scheme + 2)) {
-                fullDomain = false;
-            }
-            if (netloc != std::string::npos && fullDomain == true) {
-                size_t path = m_uri_decoded.find("/", netloc);
-                if (path != std::string::npos) {
-                    parsedURI = m_uri_decoded.substr(path);
-                }
-            }
-        }
-    }
+    std::string parsedURI = utils::uri_decode(origin);
 
-    m_variableRequestURI.set(parsedURI, std::string(method).size() + 1,
-        uri_s.size());
+    m_variableRequestURI.set(parsedURI, std::string(method).size() + 1
+        + origin_start, uri_s.size() - origin_start);
     m_variableRequestURIRaw.set(uri, std::string(method).size() + 1);
 
     if (m_variableQueryString.m_value.empty() == false) {
