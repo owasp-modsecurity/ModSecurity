@@ -4816,16 +4816,21 @@ static int msre_op_inspectFile_execute(modsec_rec *msr, msre_rule *rule, msre_va
         argv[1] = target_file;
         argv[2] = NULL;
 
+        /* An approver that cannot be started, times out or prints
+         * nothing has given no verdict. That does not approve the
+         * value: treat it as rejected, so that the rule matches. */
         if (apache2_exec(msr, approver_script, (const char **)argv, &script_output) <= 0) {
-            *error_msg = apr_psprintf(msr->mp, "Execution of the approver script \"%s\" failed (invocation failed).",
+            *error_msg = apr_psprintf(msr->mp, "Execution of the approver script \"%s\" failed (invocation failed, timed out or no output); "
+                "no verdict, treated as rejected.",
                 log_escape(msr->mp, approver_script));
-            return -1;
+            return 1; /* Match. */
         }
 
         if (script_output == NULL) {
-            *error_msg = apr_psprintf(msr->mp, "Execution of the approver script \"%s\" failed (no output).",
+            *error_msg = apr_psprintf(msr->mp, "Execution of the approver script \"%s\" failed (no output); "
+                "no verdict, treated as rejected.",
                 log_escape(msr->mp, approver_script));
-            return -1;
+            return 1; /* Match. */
         }
 
         if (script_output[0] != '1') {
@@ -4844,8 +4849,11 @@ static int msre_op_inspectFile_execute(modsec_rec *msr, msre_rule *rule, msre_va
 
         rc = lua_execute(script, target, msr, rule, error_msg);
         if (rc < 0) {
-            /* Error. */
-            return -1;
+            /* A script that fails has given no verdict: treat the
+             * value as rejected, as for an external approver. */
+            *error_msg = apr_psprintf(msr->mp, "%s; no verdict, treated as rejected.",
+                (*error_msg != NULL) ? log_escape_nq(msr->mp, *error_msg) : "Lua: Script execution failed");
+            return 1; /* Match. */
         }
 
         return rc;
