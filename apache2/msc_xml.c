@@ -184,7 +184,11 @@ static void xml_tree_on_internal_subset(void *ctx, const xmlChar *name,
     const xmlChar *ExternalID, const xmlChar *SystemID)
 {
     xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
-    modsec_rec *msr = (modsec_rec *)ctxt->_private;
+    modsec_rec *msr;
+
+    assert(ctxt != NULL);
+    msr = (modsec_rec *)ctxt->_private;
+    assert(msr != NULL);
 
     if (xml_doctype_has_internal_subset(ctxt)) {
         xml_reject_internal_subset(msr, ctxt);
@@ -199,6 +203,8 @@ static void xml_tree_on_entity_decl(void *ctx, const xmlChar *name, int type,
     const xmlChar *publicId, const xmlChar *systemId, xmlChar *content)
 {
     xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
+    assert(ctxt != NULL);
+    assert(ctxt->_private != NULL);
     xml_reject_internal_subset((modsec_rec *)ctxt->_private, ctxt);
 }
 
@@ -207,6 +213,8 @@ static void xml_tree_on_attribute_decl(void *ctx, const xmlChar *elem,
     xmlEnumerationPtr tree)
 {
     xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
+    assert(ctxt != NULL);
+    assert(ctxt->_private != NULL);
     if (tree != NULL) {
         xmlFreeEnumeration(tree);
     }
@@ -219,6 +227,7 @@ static void msc_xml_on_internal_subset(void *ctx, const xmlChar *name,
 {
     modsec_rec *msr = (modsec_rec *)ctx;
 
+    assert(msr != NULL);
     if (xml_doctype_has_internal_subset(msr->xml->parsing_ctx_arg)) {
         xml_reject_internal_subset(msr, msr->xml->parsing_ctx_arg);
     }
@@ -228,6 +237,7 @@ static void msc_xml_on_entity_decl(void *ctx, const xmlChar *name, int type,
     const xmlChar *publicId, const xmlChar *systemId, xmlChar *content)
 {
     modsec_rec *msr = (modsec_rec *)ctx;
+    assert(msr != NULL);
     xml_reject_internal_subset(msr, msr->xml->parsing_ctx_arg);
 }
 
@@ -236,6 +246,7 @@ static void msc_xml_on_attribute_decl(void *ctx, const xmlChar *elem,
     xmlEnumerationPtr tree)
 {
     modsec_rec *msr = (modsec_rec *)ctx;
+    assert(msr != NULL);
     if (tree != NULL) {
         xmlFreeEnumeration(tree);
     }
@@ -454,16 +465,16 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             xmlFreeParserCtxt(msr->xml->parsing_ctx);
             msr->xml->parsing_ctx = NULL;
             if (msr->xml->dtd_rejected) {
+                /* The parser stopped at the DOCTYPE: drop the partial tree. */
                 msr->xml->well_formed = 0;
+                if (msr->xml->doc != NULL) {
+                    xmlFreeDoc(msr->xml->doc);
+                    msr->xml->doc = NULL;
+                }
             }
             msr_log(msr, 4, "XML: Parsing complete (well_formed %u).", msr->xml->well_formed);
 
-            if (msr->xml->dtd_rejected) {
-                *error_msg = msr->xml->xml_error;
-                return -1;
-            }
-
-            if (msr->xml->well_formed != 1) {
+            if (!msr->xml->dtd_rejected && msr->xml->well_formed != 1) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
@@ -475,11 +486,7 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
 
             xml_free_args_parser(msr);
 
-            if (msr->xml->dtd_rejected) {
-                *error_msg = msr->xml->xml_error;
-                return -1;
-            }
-            if (rc != 0) {
+            if (!msr->xml->dtd_rejected && rc != 0) {
                 if (msr->xml->xml_error) {
                     *error_msg = msr->xml->xml_error;
                 }
@@ -490,6 +497,17 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             }
         }
 
+        /* A refused internal subset is a request body error for the rules
+         * of phase 2 (REQBODY_ERROR, rule 200002), not a failure of the
+         * request: returning -1 here would end the request with 500 before
+         * phase 2, also with SecRuleEngine DetectionOnly. This is also what
+         * happens when the DOCTYPE arrives after the first input chunk. */
+        if (msr->xml->dtd_rejected) {
+            msr->msc_reqbody_error = 1;
+            msr->msc_reqbody_error_msg = apr_psprintf(msr->mp,
+                "XML parsing error: %s", msr->xml->xml_error);
+            msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+        }
     }
 
     return 1;

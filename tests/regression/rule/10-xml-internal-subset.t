@@ -7,12 +7,11 @@
 # the DOCTYPE. A DOCTYPE without an internal subset is still accepted, and its
 # external subset is never loaded.
 
-# Refused bodies, for each SecParseXmlIntoArgs mode. A body parsed in one
-# piece fails at the end of the body (500); when the DOCTYPE arrives in a later
-# input chunk, REQBODY_ERROR is set while reading and rule 500601 denies.
+# Refused bodies, for each SecParseXmlIntoArgs mode: REQBODY_ERROR is set and
+# rule 500601 denies in phase 2, whether the DOCTYPE arrives in the first input
+# chunk or in a later one.
 (map {;
-	my ($mode, $name, $body, $status) = @$_;
-	$status //= 500;
+	my ($mode, $name, $body) = @$_;
 	+{
 		type => "rule",
 		comment => "XML internal subset refused (SecParseXmlIntoArgs $mode): $name",
@@ -27,11 +26,11 @@
 			SecRule REQBODY_ERROR "!\@eq 0" "id:500601,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}'"
 		),
 		match_log => {
-			error => [ qr/XML pars(?:er|ing) error: XML: DTD internal subset is not allowed\./, 1 ],
+			error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
 			-debug => [ qr/Adding XML argument/, 1 ],
 		},
 		match_response => {
-			status => qr/^$status$/,
+			status => qr/^400$/,
 		},
 		request => new HTTP::Request(
 			POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
@@ -78,7 +77,7 @@
 	  . join(" ", map { qq(xmlns:p$_ CDATA "u") } 0 .. 199)
 	  . q(>]><r>) . ("<a/>" x 200) . q(</r>) ],
 	[ "DOCTYPE after a long comment (several input chunks)",
-	  q(<!--) . ("x" x 70000) . q(--><!DOCTYPE r [<!ENTITY e "attack">]><r><a>&e;</a></r>), 400 ],
+	  q(<!--) . ("x" x 70000) . q(--><!DOCTYPE r [<!ENTITY e "attack">]><r><a>&e;</a></r>) ],
 )),
 
 # Accepted bodies, for each SecParseXmlIntoArgs mode: the payload in <a> is
@@ -101,7 +100,7 @@
 		),
 		match_log => {
 			error => [ qr/Pattern match "attack" at /, 1 ],
-			-error => [ qr/XML parser error|id "500602"/, 1 ],
+			-error => [ qr/XML pars(?:er|ing) error|id "500602"/, 1 ],
 		},
 		match_response => {
 			status => qr/^403$/,
@@ -128,10 +127,14 @@
 	  q(<!DOCTYPE r PUBLIC "-//X//DTD X//EN" "http://127.0.0.1:9/x.dtd"><r><a>attack</a></r>) ],
 	[ "predefined entities and character references",
 	  q(<r><a>&lt;&amp;&#97;ttack&#x3e;</a></r>) ],
+	# With an external identifier, libxml2 reports a reference to an entity
+	# that is not declared as a warning only; the body is accepted.
+	[ "undeclared entity reference with an external identifier only",
+	  q(<!DOCTYPE r SYSTEM "x.dtd"><r><a>attack&e;</a></r>) ],
 )),
 
-# With SecRuleEngine DetectionOnly the refusal takes the path of any XML body
-# that fails at its end: 500 before phase 2.
+# With SecRuleEngine DetectionOnly the refusal is only logged: REQBODY_ERROR
+# is set and the request goes on.
 {
 	type => "rule",
 	comment => "XML internal subset refused with SecRuleEngine DetectionOnly",
@@ -140,12 +143,13 @@
 		SecRequestBodyAccess On
 		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\\+|/)|text/)xml" "id:500604, \\
 		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500605,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}'"
 	),
 	match_log => {
-		error => [ qr/XML parser error: XML: DTD internal subset is not allowed\./, 1 ],
+		error => [ qr/id "500605".*msg "XML parsing error: XML: DTD internal subset is not allowed\."/, 1 ],
 	},
 	match_response => {
-		status => qr/^500$/,
+		status => qr/^200$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",

@@ -564,11 +564,11 @@
 		        phase:2,deny"
 	),
 	match_log => {
-		error => [ qr/XML parser error: XML: DTD internal subset is not allowed\./, 1 ],
+		error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
 		-debug => [ qr/Adding XML argument/, 1 ],
 	},
 	match_response => {
-		status => qr/^500$/,
+		status => qr/^200$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
