@@ -1059,6 +1059,28 @@ int multipart_init(modsec_rec *msr, char **error_msg) {
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid boundary in C-T (empty).");
             return -1;
         }
+
+        /* Prepare the search for the delimiter ("--" + boundary) in the
+         * middle of a line (KMP failure table).
+         */
+        {
+            unsigned int i, k = 0;
+
+            msr->mpd->delim = apr_pstrcat(msr->mp, "--", msr->mpd->boundary, NULL);
+            if (msr->mpd->delim == NULL) return -1;
+            msr->mpd->delim_len = strlen(msr->mpd->delim);
+            msr->mpd->delim_fail = apr_pcalloc(msr->mp,
+                msr->mpd->delim_len * sizeof(unsigned int));
+            if (msr->mpd->delim_fail == NULL) return -1;
+
+            for (i = 1; i < msr->mpd->delim_len; i++) {
+                while ((k > 0) && (msr->mpd->delim[i] != msr->mpd->delim[k])) {
+                    k = msr->mpd->delim_fail[k - 1];
+                }
+                if (msr->mpd->delim[i] == msr->mpd->delim[k]) k++;
+                msr->mpd->delim_fail[i] = k;
+            }
+        }
     }
     else { /* Could not find boundary in the C-T header. */
         msr->mpd->flag_error = 1;
@@ -1181,6 +1203,40 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
 }
 
 /**
+ * Feeds one byte of the body to the search for the delimiter ("--" +
+ * boundary). Records whether the delimiter was completed in the middle of
+ * the current line or at its start.
+ */
+static void multipart_delim_feed(multipart_data *mpd, char c) {
+    if (mpd->delim_fail == NULL) return;
+
+    if (c == '\n') {
+        /* the delimiter holds no LF */
+        mpd->delim_matched = 0;
+        mpd->line_len = 0;
+        return;
+    }
+
+    mpd->line_len++;
+
+    while ((mpd->delim_matched > 0) && (c != mpd->delim[mpd->delim_matched])) {
+        mpd->delim_matched = mpd->delim_fail[mpd->delim_matched - 1];
+    }
+    if (c == mpd->delim[mpd->delim_matched]) {
+        mpd->delim_matched++;
+    }
+
+    if (mpd->delim_matched == mpd->delim_len) {
+        if (mpd->line_len == mpd->delim_len) {
+            mpd->buf_delim_linestart = 1;
+        } else {
+            mpd->buf_delim_midline = 1;
+        }
+        mpd->delim_matched = mpd->delim_fail[mpd->delim_len - 1];
+    }
+}
+
+/**
  *
  */
 int multipart_process_chunk(modsec_rec *msr, const char *buf,
@@ -1230,6 +1286,8 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
             *(msr->mpd->bufptr) = c;
             msr->mpd->bufptr++;
             msr->mpd->bufleft--;
+
+            multipart_delim_feed(msr->mpd, c);
         }
 
         /* until we either reach the end of the line
@@ -1340,24 +1398,26 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                     msr->mpd->flag_unmatched_boundary = 1;
                 }
             } else { /* We do not think the buffer contains a boundary. */
-                /* Look into the buffer to see if there's anything
-                 * there that resembles a boundary.
+                /* The delimiter at the start of a line that the test
+                 * above did not look at.
                  */
-                if (msr->mpd->buf_contains_line) {
-                    int i, len = (MULTIPART_BUF_SIZE - msr->mpd->bufleft);
-                    char *p = msr->mpd->buf;
-
-                    for(i = 0; i < len; i++) {
-                        if ((p[i] == '-') && (i + 1 < len) && (p[i + 1] == '-'))
-                        {
-                            if (strncmp(p + i + 2, msr->mpd->boundary, strlen(msr->mpd->boundary)) == 0) {
-                                msr->mpd->flag_unmatched_boundary = 1;
-                                break;
-                            }
-                        }
-                    }
+                if (msr->mpd->buf_contains_line && msr->mpd->buf_delim_linestart) {
+                    msr->mpd->flag_unmatched_boundary = 1;
                 }
             }
+
+            /* "--" + boundary in the middle of a line (anywhere in the line,
+             * also after the first buffer or across two buffers): a backend
+             * that does not require a line break before the delimiter splits
+             * the body there, so it is ambiguous.
+             */
+            if ((processed_as_boundary == 0) && (msr->mpd->buf_delim_midline)) {
+                msr->mpd->flag_unmatched_boundary = 1;
+                msr->mpd->flag_invalid_part = 1;
+                msr_log(msr, 4, "Multipart: Warning: Invalid part (boundary in the middle of a line)");
+            }
+            msr->mpd->buf_delim_midline = 0;
+            msr->mpd->buf_delim_linestart = 0;
 
             /* Process as data if it was not a boundary. */
             if (processed_as_boundary == 0) {

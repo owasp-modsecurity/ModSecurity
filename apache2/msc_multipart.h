@@ -125,6 +125,20 @@ struct multipart_data {
      */
     char                     reserve[4];
 
+    /* Search for "--" + boundary in the middle of a line, across buffer
+     * boundaries: the delimiter, its KMP failure table, the number of
+     * delimiter bytes matched so far, the length of the current line, and
+     * whether the current buffer completed a match in the middle of a line
+     * or at the start of a line.
+     */
+    char                    *delim;
+    unsigned int             delim_len;
+    unsigned int            *delim_fail;
+    unsigned int             delim_matched;
+    apr_size_t               line_len;
+    int                      buf_delim_midline;
+    int                      buf_delim_linestart;
+
     int                      seen_data;
     int                      is_complete;
 
