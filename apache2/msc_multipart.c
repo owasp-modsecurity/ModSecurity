@@ -1048,6 +1048,32 @@ int multipart_init(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
+        /* An unquoted boundary may hold only letters, digits and
+         * "+", "_", "-", ".". Space, the tspecials "(", ")", ",", "/", ":",
+         * "=", "?" and the apostrophe are allowed only in a quoted boundary:
+         * backends cut an unquoted value at them or remove the apostrophes,
+         * and so use another boundary.
+         */
+        if (msr->mpd->flag_boundary_quoted == 0) {
+            const char *q;
+
+            for (q = msr->mpd->boundary; *q != '\0'; q++) {
+                if (!(   ((*q >= '0') && (*q <= '9'))
+                      || ((*q >= 'A') && (*q <= 'Z'))
+                      || ((*q >= 'a') && (*q <= 'z'))
+                      || (*q == '+') || (*q == '_') || (*q == '-') || (*q == '.')))
+                {
+                    msr->mpd->flag_invalid_quoting = 1;
+                    if (msr->txcfg->debuglog_level >= 4) {
+                        msr_log(msr, 4, "Multipart: Warning: unquoted boundary contains a "
+                            "character that requires quoting: %s",
+                            log_escape_nq(msr->mp, msr->mpd->boundary));
+                    }
+                    break;
+                }
+            }
+        }
+
         if (msr->txcfg->debuglog_level >= 9) {
             msr_log(msr, 9, "Multipart: Boundary%s: %s",
                 (msr->mpd->flag_boundary_quoted ? " (quoted)" : ""),
