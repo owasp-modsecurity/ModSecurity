@@ -110,6 +110,7 @@ void MultipartPartTmpFile::Close() {
 
 Multipart::Multipart(const std::string &header, Transaction *transaction)
     : m_reqbody_no_files_length(0),
+    m_arguments_limit_exceeded(false),
     m_nfiles(0),
     m_boundary_count(0),
     m_buf{0},
@@ -1402,8 +1403,6 @@ int Multipart::multipart_complete(std::string *error) {
 
     int file_combined_size = 0;
     for (MultipartPart *m : m_parts) {
-        // FIXME: duplicate code, see transaction.
-        //        we need a helper function for this.
         if (m->m_name.empty()) {
             continue;
         }
@@ -1441,33 +1440,17 @@ int Multipart::multipart_complete(std::string *error) {
                std::to_string(file_combined_size),
                m->m_tmp_file_size.second, m->m_tmp_file_size.first);
         } else {
-            ms_dbg_a(m_transaction, 4,
-                "Adding request argument (BODY): name \"" +
-                m->m_name + "\", value \"" + m->m_value + "\"");
-            m_transaction->m_variableArgs.set(m->m_name, m->m_value,
-                offset + m->m_valueOffset);
-            m_transaction->m_variableArgsPost.set(m->m_name, m->m_value,
-               offset + m->m_valueOffset);
+            // Through the transaction, so that SecArgumentsLimit and
+            // ARGS_COMBINED_SIZE count form fields as they count the
+            // arguments of the other body processors. A field over the
+            // limit is skipped; the remaining ones are still tried, as in
+            // v2, and the transaction reports the skip in REQBODY_ERROR.
+            if (!m_transaction->addArgumentWithOffsets("BODY", m->m_name,
+                m->m_value, offset + m->m_nameOffset,
+                offset + m->m_valueOffset)) {
+                m_arguments_limit_exceeded = true;
+            }
         }
-#if 0
-        if (m_transaction->m_namesArgs->empty()) {
-            m_transaction->m_namesArgs->assign(key);
-        } else {
-            m_transaction->m_namesArgs->assign(*m_namesArgs + " " + key);
-        }
-        if (m_transaction->m_namesArgsPost->empty()) {
-            m_transaction->m_namesArgsPost->assign(key);
-        } else {
-            m_transaction->m_namesArgsPost->assign(
-                *m_namesArgsPost + " " + key);
-        }
-
-        m_transaction->m_ARGScombinedSize = \
-            m_transaction->m_ARGScombinedSize + \
-            m->m_name.length() + m->m_value.length();
-        m_transaction->m_ARGScombinedSizeStr->assign(
-            std::to_string(m_transaction->->m_ARGScombinedSize));
-#endif
     }
 
 
