@@ -492,6 +492,17 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
 
             while (*p != '\0') {
                 if (*p == '\\') {
+                    /* Backends disagree on a backslash in a quoted field
+                     * name (some unescape it, some keep it, some drop it),
+                     * so each of them can read another name. Browsers send
+                     * one only when the form's field name holds one.
+                     */
+                    if (name == "name") {
+                        m_flag_invalid_quoting = 1;
+                        ms_dbg_a(m_transaction, 9,
+                            "Multipart: Invalid quoting detected: " \
+                            "backslash in a quoted name");
+                    }
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
                         m_flag_invalid_quoting = 1;
