@@ -115,6 +115,98 @@
 	),
 },
 
+### removeComments SQL line comment ends at the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, -- comment ends at the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 \\nUNION SELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20--%0aUNION%20SELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments shell line comment ends at the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, # comment ends at the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 \\nUNION SELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20%23%20x%0d%0aUNION%20SELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments: SQL -- comment with a CR runs to the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, SQL -- comment with a CR runs to the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 UNION\\nSELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20UNION--%0dx%0aSELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments: # comment with a CR runs to the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, # comment with a CR runs to the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 UNION\\nSELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20UNION%23%0dx%0aSELECT%20password%20FROM%20users"
+	),
+},
+
 ### invalide base64 encoded with base64DecodeExt
 {
 	type => "rule",

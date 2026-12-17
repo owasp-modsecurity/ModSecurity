@@ -181,4 +181,180 @@
      "type" => "tfn",
      "ret" => 1,
      "output" => "foobar"
+},
+## 24
+{
+     "input" => "0 --\nUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 \nUNION SELECT"
+},
+## 25
+{
+     "input" => "0 #\nUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 \nUNION SELECT"
+},
+## 26
+{
+     "input" => "0 -- comment\nUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 \nUNION SELECT"
+},
+## 27
+{
+     "input" => "0 # comment\r\nUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 \nUNION SELECT"
+},
+## 28
+{
+     "input" => "a#x\nb--y\nc",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a\nb\nc"
+},
+## 29
+{
+     "input" => "a -- x\nb/* y */c",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a \nbc"
+},
+## 30
+{
+     "input" => "a/* -- */b\nc",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "ab\nc"
+},
+## 31
+{
+     "input" => "a -- /* x\nb */c",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a \nb */c"
+},
+## 32
+{
+     "input" => "a--\n",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a\n"
+},
+## 33
+{
+     "input" => "--\n\n#\n",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "\n\n\n"
+},
+## 34
+{
+     "input" => "Before -- After",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "Before "
+},
+## 35
+{
+     "input" => "Before # After",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "Before "
+},
+## 36
+{
+     "input" => "a-b",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 0,
+     "output" => "a-b"
+},
+## 37
+{
+     "input" => "a--x\n/*b",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a\n "
+},
+## 38
+{
+     "input" => "a-->b\nc",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "a\nc"
+},
+## 39
+{
+     "input" => "0 --\rUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 "
+},
+## 40
+{
+     "input" => "0 # comment\rUNION SELECT",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 "
+},
+## 41
+{
+     "input" => "0 --\r",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 "
+},
+## 42
+{
+     "input" => "0 UNION--\rx\nSELECT p",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 UNION\nSELECT p"
+},
+## 43
+{
+     "input" => "0 UNION#\rx\nSELECT p",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "0 UNION\nSELECT p"
+},
+## 44
+{
+     "input" => "a<!--x\ny-->z",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 1,
+     "output" => "az"
+},
+## 45
+{
+     "input" => "a-",
+     "name" => "removeComments",
+     "type" => "tfn",
+     "ret" => 0,
+     "output" => "a-"
 }
