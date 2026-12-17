@@ -113,11 +113,6 @@ void Pm::cleanup(acmp_node_t *n) {
 
     acmp_btree_free(n->btree);
 
-    if (n->text && strlen(n->text) > 0) {
-        free(n->text);
-        n->text = NULL;
-    }
-
     if (n->pattern && strlen(n->pattern) > 0) {
         free(n->pattern);
         n->pattern = NULL;

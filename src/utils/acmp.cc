@@ -66,7 +66,8 @@ static void acmp_strtoucs(ACMP *parser, const char *str, long *ucs_chars, int le
     const char *c = str;
 
     for (int i = 0;i < len;i++) {
-        *(ucs_chars++) = *(c++);
+        /* as unsigned, the same way acmp_process_quick() reads the input */
+        *(ucs_chars++) = (unsigned char)*(c++);
     }
 }
 
@@ -138,28 +139,6 @@ static inline acmp_node_t *acmp_goto(acmp_node_t *node, long letter) {
     return acmp_btree_find(node, letter);
 }
 
-/**
- * Connects each node with its first fail node that is end of a phrase.
- */
-static void acmp_connect_other_matches(ACMP *parser, acmp_node_t *node) {
-    acmp_node_t *child, *om;
-
-    for (child = node->child; child != NULL; child = child->sibling) {
-        if (child->fail == NULL) continue;
-        for (om = child->fail; om != parser->root_node; om = om->fail) {
-            if (om->is_last) {
-                child->o_match = om;
-                break;
-            }
-        }
-    }
-
-    /* Go recursively through children of this node that have a child node */
-    for(child = node->child; child != NULL; child = child->sibling) {
-        if (child->child != NULL) acmp_connect_other_matches(parser, child);
-    }
-}
-
 void acmp_btree_free(acmp_btree_node_t *node) {
     if (node == nullptr) {
         return;
@@ -172,6 +151,7 @@ void acmp_btree_free(acmp_btree_node_t *node) {
 }
 
 /**
+
  * Adds leaves to binary tree, working from sorted array of keyword tree nodes
  */
 static bool acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
@@ -286,19 +266,17 @@ static bool acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
 }
 
 /**
- * Constructs fail paths on keyword trie
+ * Constructs fail paths on keyword trie, and connects each node with the
+ * first node on its fail chain that is the end of a phrase (o_match).
  */
 static int acmp_connect_fail_branches(ACMP *parser) {
     /* Already connected ? */
-    acmp_node_t *child, *node, *goto_node;
+    acmp_node_t *child, *node, *goto_node, *fail_node;
 
     if (parser->is_failtree_done != 0) return 1;
 
     std::vector<acmp_node_t *> arr;
     std::vector<acmp_node_t *> arr2;
-    std::vector<acmp_node_t *> tmp;
-
-    parser->root_node->text = (char *)"";
 
     parser->root_node->fail = parser->root_node;
 
@@ -312,13 +290,31 @@ static int acmp_connect_fail_branches(ACMP *parser) {
         while (arr.empty() == false) {
             node = arr.back();
             arr.pop_back();
-            node->fail = parser->root_node;
             if (node->parent != parser->root_node) {
-                goto_node = acmp_child_for_code(node->parent->fail, node->letter);
+                /* Walk the fail chain of the parent until a node with a
+                 * child for this letter is found, or the root is reached.
+                 * The trie is processed level by level, so every node on
+                 * the chain already has its final fail link. */
+                fail_node = node->parent->fail;
+                for (;;) {
+                    goto_node = acmp_child_for_code(fail_node, node->letter);
+                    if ((goto_node != NULL) || (fail_node == parser->root_node)) break;
+                    fail_node = fail_node->fail;
+                }
                 node->fail = (goto_node != NULL) ? goto_node : parser->root_node;
             }
+            /* The fail node is shallower, so its o_match is already final. */
+            if (node->fail == parser->root_node) {
+                node->o_match = NULL;
+            } else if (node->fail->is_last) {
+                node->o_match = node->fail;
+            } else {
+                node->o_match = node->fail->o_match;
+            }
 #ifdef DEBUG_ACMP
-            fprintf(stderr, "fail direction: *%s* => *%s*\n", node->text, node->fail->text);
+            fprintf(stderr, "fail direction: %ld (depth %d) => %ld (depth %d)\n",
+                (long)node->letter, node->depth,
+                (long)node->fail->letter, node->fail->depth);
 #endif
             child = node->child;
             while (child != NULL) {
@@ -328,15 +324,14 @@ static int acmp_connect_fail_branches(ACMP *parser) {
         }
         if (arr2.empty() == true) break;
 
-        tmp = arr;
-        arr = arr2;
-        arr2 = tmp;
+        arr.swap(arr2);
     }
 
-    acmp_connect_other_matches(parser, parser->root_node);
+
     if ((parser->root_node->child != nullptr) && !acmp_build_binary_tree(parser, parser->root_node)) {
         return 0;
     }
+
     parser->is_failtree_done = 1;
 
     return 1;
@@ -394,7 +389,7 @@ int acmp_prepare(ACMP *parser) {
 int acmp_add_pattern(ACMP *parser, const char *pattern,
         acmp_callback_t callback, void *data, size_t len)
 {
-    size_t length, i, j;
+    size_t length, i;
     long *ucs_chars;
     acmp_node_t *parent, *child;
 
@@ -418,11 +413,6 @@ if (parser->is_active != 0) return -1;
             child->pattern = (char *)"";
             child->letter = letter;
             child->depth = i;
-            child->text = (char *)calloc(1, i + 2);
-            /* ENH: Check alloc succeded */
-            for (j = 0; j <= i; j++) {
-                child->text[j] = pattern[j];
-            }
         }
         if (i == length - 1) {
             if (child->is_last == 0) {
@@ -475,7 +465,8 @@ int acmp_process_quick(ACMPT *acmpt, const char **match, const char *data, size_
             go_to = acmp_goto(node, letter);
             if (go_to != NULL) {
                 if (go_to->is_last) {
-                    *match = go_to->text;
+                    /* Report the phrase as listed. */
+                    *match = go_to->pattern;
                     return offset;
                 }
             }
@@ -486,7 +477,8 @@ int acmp_process_quick(ACMPT *acmpt, const char **match, const char *data, size_
 
         /* If node has o_match, then we found a pattern */
         if (node->o_match != NULL) {
-            *match = node->text;
+            /* The phrase that ends here is the one o_match points to. */
+            *match = node->o_match->pattern;
             return offset;
         }
         offset++;

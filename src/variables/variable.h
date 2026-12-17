@@ -1,6 +1,7 @@
 /*
  * ModSecurity, http://www.modsecurity.org/
  * Copyright (c) 2015 - 2023 Trustwave Holdings, Inc. (http://www.trustwave.com/)
+ * Copyright (c) 2026 OWASP Foundation (http://www.owasp.org/)
  *
  * You may not use this file except in compliance with
  * the License.  You may obtain a copy of the License at
@@ -20,6 +21,8 @@
 #include <utility>
 #include <vector>
 #include <deque>
+#include <algorithm>
+#include <cctype>
 
 #include "modsecurity/rules_set.h"
 #include "modsecurity/transaction.h"
@@ -175,8 +178,18 @@ class VariableMonkeyResolution {
     static inline bool comp(const std::string &a, const std::string &b) {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
-            [](char aa, char bb) {
+            [](unsigned char aa, unsigned char bb) {
             return toupper(aa) == bb;
+        });
+    }
+
+    // Case-insensitive equality; neither side needs to be upper case.
+    static inline bool compCaseless(const std::string &a,
+        const std::string &b) {
+        return a.size() == b.size()
+             && std::equal(a.begin(), a.end(), b.begin(),
+            [](unsigned char aa, unsigned char bb) {
+            return tolower(aa) == tolower(bb);
         });
     }
 
@@ -213,6 +226,10 @@ class VariableMonkeyResolution {
             anchoredSetVariable = &t->m_variableFilesTmpContent;
         } else if (comp(col, "MULTIPART_FILENAME")) {
             anchoredSetVariable = &t->m_variableMultipartFileName;
+        } else if (comp(col, "MULTIPART_FILENAME_CHARSET")) {
+            anchoredSetVariable = &t->m_variableMultipartFileNameCharset;
+        } else if (comp(col, "MULTIPART_FILENAME_LANGUAGE")) {
+            anchoredSetVariable = &t->m_variableMultipartFileNameLanguage;
         } else if (comp(col, "MULTIPART_NAME")) {
             anchoredSetVariable = &t->m_variableMultipartName;
         } else if (comp(col, "MATCHED_VARS_NAMES")) {
@@ -300,6 +317,8 @@ class VariableMonkeyResolution {
             t->m_variableMultipartCrlfLFLines.evaluate(l);
         } else if (comp(variable, "MULTIPART_DATA_AFTER")) {
             t->m_variableMultipartDataAfter.evaluate(l);
+        } else if (comp(variable, "MULTIPART_DUPLICATE_PART_HEADER")) {
+            t->m_variableMultipartDuplicatePartHeader.evaluate(l);
         } else if (comp(variable, "MULTIPART_FILE_LIMIT_EXCEEDED")) {
             t->m_variableMultipartFileLimitExceeded.evaluate(l);
         } else if (comp(variable, "MULTIPART_STRICT_ERROR")) {
@@ -654,20 +673,44 @@ class VariableRegex : public Variable {
 
 class Variables : public std::vector<Variable *> {
  public:
-    bool contains(Variable *v) {
+    bool contains(const Variable *v) const {
+        // Ignore the key case of a literal name, as the per-value check
+        // below and the whole-target ctl:ruleRemoveTargetById/ByTag
+        // checks in getFinalVars() do. For a persistent collection (IP,
+        // GLOBAL, RESOURCE, SESSION, USER) this is the only check that
+        // can match a literal exclusion: its value keys carry the
+        // compartment. A regex target or exclusion keeps the exact
+        // compare: its full name holds the pattern, and \d and \D are
+        // not the same pattern.
         return std::find_if(begin(), end(),
-            [v](const Variable *m) -> bool { return *v == *m; }) != end();
-    };
-    bool contains(const VariableValue *v) {
-        return std::find_if(begin(), end(),
-            [v](Variable *m) -> bool {
-                VariableRegex *r = dynamic_cast<VariableRegex *>(m);
-                if (r) {
-                    return r->m_r.searchAll(v->getKey()).size() > 0;
+            [v](const Variable *m) {
+                if (dynamic_cast<const VariableRegex *>(v)
+                    || dynamic_cast<const VariableRegex *>(m)) {
+                    return *v == *m;
                 }
-                return v->getKeyWithCollection() == *m->m_fullName.get();
+                return VariableMonkeyResolution::compCaseless(
+                    *v->m_fullName.get(), *m->m_fullName.get());
             }) != end();
-    };
+    }
+    bool contains(const VariableValue *v) const {
+        return std::find_if(begin(), end(),
+            [v](const Variable *m) {
+                const auto *r = dynamic_cast<const VariableRegex *>(m);
+                if (r) {
+                    // m_collectionName is already upper case (see the
+                    // Variable constructor).
+                    if (!VariableMonkeyResolution::comp(v->getCollection(),
+                        r->m_collectionName)) {
+                        return false;
+                    }
+                    return !r->m_r.searchAll(v->getKey()).empty();
+                }
+                // Collection keys match case-insensitively, as in the
+                // collections themselves (MyEqual) and in the regex branch.
+                return VariableMonkeyResolution::compCaseless(
+                    v->getKeyWithCollection(), *m->m_fullName.get());
+            }) != end();
+    }
 };
 
 

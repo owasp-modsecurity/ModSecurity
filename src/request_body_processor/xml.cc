@@ -43,7 +43,8 @@ XMLNodes::XMLNodes(Transaction *transaction)
     currpath(""),
     currval(""),
     currval_is_set(false),
-    m_transaction(transaction)
+    m_transaction(transaction),
+    parsing_ctx_arg(NULL)
     {}
 
 XMLNodes::~XMLNodes() {};
@@ -87,7 +88,8 @@ class MSCSAXHandler {
                 // check the return value
                 // if false, then stop parsing
                 // this means the number of arguments reached the limit
-                if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false) {
+                if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
+		        && xml_data->parsing_ctx_arg != NULL) {
                     xmlStopParser(xml_data->parsing_ctx_arg);
                 }
             }
@@ -165,9 +167,30 @@ XML::~XML() {
         xmlFreeParserCtxt(m_data.parsing_ctx);
         m_data.parsing_ctx = NULL;
     }
+    freeArgsParserCtx();
     if (m_data.doc != NULL) {
         xmlFreeDoc(m_data.doc);
         m_data.doc = NULL;
+    }
+}
+
+
+void XML::freeArgsParserCtx() {
+    if (m_data.parsing_ctx_arg != nullptr) {
+        /* Even in SAX mode libxml2 creates myDoc to keep the internal
+         * general entity declarations of the DTD in, and xmlFreeParserCtxt()
+         * does not free it. libxml2 before 2.13 never frees it itself in a
+         * push parse; later versions do, but not after a well-formedness
+         * error or xmlStopParser(). */
+        if (m_data.parsing_ctx_arg->myDoc != nullptr) {
+            xmlFreeDoc(m_data.parsing_ctx_arg->myDoc);
+            m_data.parsing_ctx_arg->myDoc = nullptr;
+        }
+        xmlFreeParserCtxt(m_data.parsing_ctx_arg);
+        m_data.parsing_ctx_arg = nullptr;
+    }
+    if (m_data.xml_parser_state) {
+        m_data.xml_parser_state->parsing_ctx_arg = nullptr;
     }
 }
 
@@ -269,6 +292,10 @@ bool XML::processChunk(const char *buf, unsigned int size,
             }
             // disable parser errors being printed to stderr
             m_data.parsing_ctx_arg->options |= XML_PARSE_NOWARNING | XML_PARSE_NOERROR;
+            // the SAX callback (onEndElement) stops parsing through this
+            // context when SecArgumentsLimit is hit; it must be set here,
+            // not only in the multi-chunk branch below.
+            m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
         }
 
         return true;
@@ -279,7 +306,9 @@ bool XML::processChunk(const char *buf, unsigned int size,
         m_transaction->m_secXMLParseXmlIntoArgs
         != RulesSetProperties::OnlyArgsConfigXMLParseXmlIntoArgs) {
         xmlParseChunk(m_data.parsing_ctx, buf, size, 0);
-        m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
+        if (m_data.xml_parser_state) {
+            m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
+        }
         if (m_data.parsing_ctx->wellFormed != 1) {
             error->assign("XML: Failed to parse document.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
@@ -329,6 +358,7 @@ bool XML::complete(std::string *error) {
             if (m_data.well_formed != 1) {
                 error->assign("XML: Failed to parse document.");
                 ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
+                freeArgsParserCtx();
                 return false;
             }
         }
@@ -348,12 +378,10 @@ bool XML::complete(std::string *error) {
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");
                 }
-                xmlFreeParserCtxt(m_data.parsing_ctx_arg);
-                m_data.parsing_ctx_arg = NULL;
+                freeArgsParserCtx();
                 return false;
             }
-            xmlFreeParserCtxt(m_data.parsing_ctx_arg);
-            m_data.parsing_ctx_arg = NULL;
+            freeArgsParserCtx();
         }
     }
 

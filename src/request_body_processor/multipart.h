@@ -57,9 +57,7 @@ struct MyEqual {
 class MultipartPartTmpFile {
  public:
      explicit MultipartPartTmpFile(Transaction *transaction)
-        : m_transaction(transaction),
-        m_tmp_file_fd(0),
-        m_delete(false)
+        : m_transaction(transaction)
     { }
 
     ~MultipartPartTmpFile();
@@ -73,16 +71,17 @@ class MultipartPartTmpFile {
     const std::string& getFilename() const {return m_tmp_file_name;}
     void setDelete() {m_delete = true;}
 
-    bool isValid() const {return ((m_tmp_file_fd != 0) && (!m_tmp_file_name.empty()));}
+    bool isValid() const {return ((m_tmp_file_fd >= 0) && (!m_tmp_file_name.empty()));}
 
     void Open();
     void Close();
 
  private:
     Transaction *m_transaction;
-    int m_tmp_file_fd;
+    int m_tmp_file_fd = -1;
     std::string m_tmp_file_name;
-    bool m_delete; // whether to delete when transaction is done
+    bool m_tmp_file_created = false;
+    bool m_delete = false; // whether to delete when transaction is done
 };
 
 
@@ -97,7 +96,13 @@ class MultipartPart {
      m_value_parts(),
      m_tmp_file_size(),
      m_filename(""),
+     m_filenameStar(""),
      m_filenameOffset(0),
+     m_filenameStarOffset(0),
+     m_filename_charset(""),
+     m_filename_charsetOffset(0),
+     m_filename_language(""),
+     m_filename_languageOffset(0),
      m_last_header_name(""),
      m_headers(),
      m_offset(0),
@@ -133,7 +138,17 @@ class MultipartPart {
 
     /* files only, filename as supplied by the browser */
     std::string m_filename;
+    // Note: Every consumer reading the filename must evaluate m_filenameStar first
+    // to respect RFC precedence rules before falling back to m_filename.
+    std::string m_filenameStar; // need to keep track of this for filename* parsing
     size_t m_filenameOffset;
+    size_t m_filenameStarOffset;
+
+    std::string m_filename_charset;
+    size_t m_filename_charsetOffset;
+
+    std::string m_filename_language;
+    size_t m_filename_languageOffset;
 
     std::string m_last_header_name;
     std::unordered_map<std::string, std::pair<size_t, std::string>,
@@ -145,6 +160,41 @@ class MultipartPart {
     unsigned int m_offset;
     unsigned int m_length;
 };
+
+
+
+/* Return codes of Multipart::parse_content_disposition(). The numeric
+ * values are the ones ModSecurity v2 (msc_multipart.c) uses and they are
+ * part of the REQBODY_ERROR_MSG text, so keep them stable; add new codes
+ * at the end. Use contentDispositionErrorMessage() for the description.
+ */
+enum ContentDispositionError {
+    CD_ERR_NOT_FORM_DATA = -1,
+    CD_ERR_SEMICOLON_EXPECTED = -2,
+    CD_ERR_PARAMETER_MISSING = -3,
+    CD_ERR_VALUE_MISSING = -4,
+    CD_ERR_EQUALS_MISSING = -5,
+    CD_ERR_VALUE_EMPTY = -6,
+    CD_ERR_QUOTE_EMPTY_UNTERMINATED = -7,
+    CD_ERR_ESCAPE_INCOMPLETE = -8,
+    /* -9 is unused: v2 reserved it for improper escaping, which v3
+     * tolerates. */
+    CD_ERR_QUOTE_UNTERMINATED = -10,
+    CD_ERR_UNKNOWN_PARAMETER = -11,
+    CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE = -12,
+    CD_ERR_EQUALS_EXPECTED = -13,
+    CD_ERR_DUPLICATE_NAME = -14,
+    /* A duplicate filename or filename* parameter; the debug log says
+     * which one. */
+    CD_ERR_DUPLICATE_FILENAME = -15,
+    CD_ERR_FILENAME_STAR_CHARSET = -16,
+    CD_ERR_FILENAME_STAR_LANGUAGE = -17,
+    CD_ERR_FILENAME_STAR_PCT_ENCODING = -18,
+    CD_ERR_FILENAME_STAR_CHARACTER = -19,
+    CD_ERR_EXCEPTION = -99,
+};
+
+const char *contentDispositionErrorMessage(int rc);
 
 
 class Multipart {
@@ -163,7 +213,12 @@ class Multipart {
     static int is_token_char(unsigned char c);
     int multipart_complete(std::string *err);
 
-    int parse_content_disposition(const char *c_d_value, int offset);
+    /* *filename_param_space is set when "filename" or "filename*" is
+     * followed by whitespace before "=", which crude parsers looking for
+     * "filename=" miss
+     */
+    int parse_content_disposition(const char *c_d_value, int offset,
+        bool *filename_param_space);
     bool process(const std::string& data, std::string *err, int offset);
     int process_boundary(int last_part);
     int process_part_header(std::string *error, int offset);
@@ -236,11 +291,13 @@ class Multipart {
     int m_flag_error;
     int m_flag_data_before;
     int m_flag_data_after;
+    int m_flag_duplicate_part_header;
     int m_flag_header_folding;
     int m_flag_boundary_quoted;
     int m_flag_lf_line;
     int m_flag_crlf_line;
     int m_flag_unmatched_boundary;
+    int m_flag_unmatched_boundary_preamble;
     int m_flag_boundary_whitespace;
     int m_flag_missing_semicolon;
     int m_flag_invalid_quoting;
