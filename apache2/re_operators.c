@@ -3528,7 +3528,12 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2*i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
 
             /* Check the Luhn using the match string */
             is_cc = luhn_verify(match, length);
@@ -3868,7 +3873,12 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2 * i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
 
             /* Check CPF using the match string */
             is_cpf = cpf_verify(match, length);
@@ -4195,7 +4205,12 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2*i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
 
             /* Check SSN using the match string */
             is_ssn = ssn_verify(msr, match, length);
