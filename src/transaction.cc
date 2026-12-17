@@ -413,6 +413,10 @@ int Transaction::processURI(const char *uri, const char *method,
     // "/", the path the server serves it as.
     size_t origin_start = absoluteFormPrefixLength(uri_s);
     std::string origin(uri_s, origin_start);
+    // The inserted "/" is not part of the target as sent, so the anchored
+    // spans below do not cover it: PATH_INFO and REQUEST_FILENAME get
+    // length 0, and the span of REQUEST_URI leaves the "/" out. Matching
+    // uses the values only, so it is not affected.
     if ((origin_start > 0 && origin.empty())
         || (!origin.empty() && origin[0] == '?')) {
         origin.insert(0, "/");

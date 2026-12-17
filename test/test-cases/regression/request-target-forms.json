@@ -664,5 +664,141 @@
       "SecRule REQUEST_URI \"@streq /redirect?u=http://www.example.org/admin\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
       "SecRule TX:matched \"@eq 4\" \"id:100,phase:1,deny,status:403,log\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: absolute-form target with a scheme that holds a plus sign",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "svn+ssh://host/x",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@streq /x\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule PATH_INFO \"@streq /x\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_BASENAME \"@streq x\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI \"@streq /x\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 4\" \"id:100,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: absolute-form target with a scheme that holds a digit",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "h2c://host/x",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@streq /x\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule PATH_INFO \"@streq /x\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_BASENAME \"@streq x\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI \"@streq /x\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 4\" \"id:100,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: absolute-form target with an empty authority",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "http:///admin",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@streq /admin\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule PATH_INFO \"@streq /admin\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_BASENAME \"@streq admin\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI \"@streq /admin\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI_RAW \"@streq http:///admin\" \"id:5,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 5\" \"id:100,phase:1,deny,status:403,log\""
+    ]
   }
 ]
