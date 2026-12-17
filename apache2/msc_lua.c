@@ -409,7 +409,7 @@ static const struct luaL_Reg mylib[] = {
 /**
  *
  */
-int lua_execute(msc_script *script, char *param, modsec_rec *msr, msre_rule *rule, char **error_msg) {
+int lua_execute(msc_script *script, const char *param, apr_size_t param_len, modsec_rec *msr, msre_rule *rule, char **error_msg) {
     assert(script != NULL);
     assert(msr != NULL);
     assert(error_msg != NULL);
@@ -485,9 +485,10 @@ int lua_execute(msc_script *script, char *param, modsec_rec *msr, msre_rule *rul
     /* Execute main() */
     lua_getglobal(L, "main");
 
-    /* Put the parameter on the stack. */
+    /* Put the parameter on the stack, with its length: it may contain
+     * NUL bytes. */
     if (param != NULL) {
-        lua_pushlstring(L, param, strlen(param));
+        lua_pushlstring(L, param, param_len);
     }
 
     if (lua_pcall(L, ((param != NULL) ? 1 : 0), 1, 0)) {

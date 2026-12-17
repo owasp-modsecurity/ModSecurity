@@ -4808,6 +4808,16 @@ static int msre_op_inspectFile_execute(modsec_rec *msr, msre_rule *rule, msre_va
         const char *approver_script = rule->op_param;
         const char *target_file = apr_pstrmemdup(msr->mp, var->value, var->value_len);
 
+        /* The approver gets the value as one program argument, which
+         * ends at the first NUL byte: it would judge only the part before
+         * it. A value that cannot be handed over whole is not approved. */
+        if ((var->value != NULL) && (memchr(var->value, '\0', var->value_len) != NULL)) {
+            *error_msg = apr_psprintf(msr->mp, "Value contains a NUL byte and cannot be passed whole to the "
+                "approver script \"%s\"; treated as rejected.",
+                log_escape(msr->mp, approver_script));
+            return 1; /* Match. */
+        }
+
         if (msr->txcfg->debuglog_level >= 4) {
             msr_log(msr, 4, "Executing %s to inspect %s.", approver_script, target_file);
         }
@@ -4842,7 +4852,7 @@ static int msre_op_inspectFile_execute(modsec_rec *msr, msre_rule *rule, msre_va
         msc_script *script = (msc_script *)rule->op_param_data;
         int rc;
 
-        rc = lua_execute(script, target, msr, rule, error_msg);
+        rc = lua_execute(script, target, var->value_len, msr, rule, error_msg);
         if (rc < 0) {
             /* Error. */
             return -1;
