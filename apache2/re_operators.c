@@ -3519,8 +3519,11 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
             return msre_op_verify_regex_error(msr, rule, rc, "CC#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char *match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
@@ -3548,7 +3551,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for(; i < rc; i++) {
+                for(; i < ncaptures; i++) {
                     msc_string *s = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
@@ -3856,8 +3859,11 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             return msre_op_verify_regex_error(msr, rule, rc, "CPF#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char* match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
@@ -3885,7 +3891,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for (; i < rc; i++) {
+                for (; i < ncaptures; i++) {
                     msc_string* s = (msc_string*)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
@@ -4180,8 +4186,11 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             return msre_op_verify_regex_error(msr, rule, rc, "SSN#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char *match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
@@ -4209,7 +4218,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for(; i < rc; i++) {
+                for(; i < ncaptures; i++) {
                     msc_string *s = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
