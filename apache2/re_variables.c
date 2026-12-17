@@ -549,6 +549,17 @@ static int var_uniqueid_generate(modsec_rec *msr, msre_var *var, msre_rule *rule
 }
 
 
+/**
+ * The path of the request target in origin form (RFC 9112, section 3.2.1).
+ * httpd leaves parsed_uri.path NULL for a target without a path ("?a=b",
+ * "http://host?a=b"), and serves such a request as "/".
+ */
+static const char *request_path(modsec_rec *msr) {
+    const char *path = msr->r->parsed_uri.path;
+
+    return (path != NULL) ? path : "/";
+}
+
 /* REQUEST_URI */
 
 static int var_request_uri_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
@@ -556,11 +567,11 @@ static int var_request_uri_generate(modsec_rec *msr, msre_var *var, msre_rule *r
 {
     assert(msr != NULL);
     assert(msr->r != NULL);
-    char *value = NULL;
+    const char *value = NULL;
 
-    if (msr->r->parsed_uri.query == NULL) value = msr->r->parsed_uri.path;
+    if (msr->r->parsed_uri.query == NULL) value = request_path(msr);
     else {
-        value = apr_pstrcat(mptmp, msr->r->parsed_uri.path, "?", msr->r->parsed_uri.query, NULL);
+        value = apr_pstrcat(mptmp, request_path(msr), "?", msr->r->parsed_uri.query, NULL);
         if (!value) {
             msr_log(msr, 1, "REQUEST_URI: Memory allocation error");
             return -1;
@@ -2731,7 +2742,7 @@ static int var_request_basename_generate(modsec_rec *msr, msre_var *var, msre_ru
 {
     assert(msr != NULL);
     assert(msr->r != NULL);
-    char *value = file_basename(mptmp, msr->r->parsed_uri.path);
+    char *value = file_basename(mptmp, request_path(msr));
     return var_simple_generate(var, vartab, mptmp, value);
 }
 
@@ -3217,7 +3228,7 @@ static int var_request_filename_generate(modsec_rec *msr, msre_var *var, msre_ru
 {
     assert(msr != NULL);
     assert(msr->r != NULL);
-    return var_simple_generate(var, vartab, mptmp, msr->r->parsed_uri.path);
+    return var_simple_generate(var, vartab, mptmp, request_path(msr));
 }
 
 /* REQUEST_LINE */
