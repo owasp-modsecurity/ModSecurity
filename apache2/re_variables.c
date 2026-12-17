@@ -2772,7 +2772,8 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
     }
     full_request[0] = '\0';
     msr->msc_full_request_buffer = full_request;
-    msr->msc_full_request_length = full_request_length;
+    /* The value does not include the terminating NUL. */
+    msr->msc_full_request_length = full_request_length - 1;
 
     apr_snprintf(full_request, request_line_length + 1,
             /* +1 here because sprintf will place \0 in the end of the string.*/
@@ -2790,7 +2791,7 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         memcpy(full_request + (headers_length + request_line_length),
                 msr->msc_reqbody_buffer, msr->msc_reqbody_length);
     }
-    full_request[msr->msc_full_request_length-1] = '\0';
+    full_request[msr->msc_full_request_length] = '\0';
 
     return var_simple_generate_ex(var, vartab, mptmp, full_request,
             msr->msc_full_request_length);
@@ -2813,10 +2814,16 @@ static int var_full_request_length_generate(modsec_rec *msr, msre_var *var, msre
     const apr_array_header_t *arr = NULL;
     char *value = NULL;
     int headers_length = 0;
+    int request_line_length = 0;
 
     arr = apr_table_elts(msr->request_headers);
     headers_length = msc_headers_to_buffer(arr, NULL, 0);
-    msr->msc_full_request_length = headers_length + msr->msc_reqbody_length + /* \0: */1;
+    /* The length of FULL_REQUEST: the request line (with \n\n), the
+     * headers and the body, without a terminating NUL.
+     */
+    request_line_length = strlen(msr->request_line) + /* \n\n: */ 2;
+    msr->msc_full_request_length = request_line_length + headers_length +
+        msr->msc_reqbody_length;
 
     value = apr_psprintf(mptmp, "%d", msr->msc_full_request_length);
     return var_simple_generate(var, vartab, mptmp, value);
