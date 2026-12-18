@@ -99,6 +99,19 @@ IP %{MULTIPART_INVALID_PART}, \
 IH %{MULTIPART_INVALID_HEADER_FOLDING}, \
 FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 
+# A filename parameter written inside a quoted part name, eg.
+#     Content-Disposition: form-data; name="a; filename=shell.php; "
+# is a form field for ModSecurity, which reads the whole quoted value
+# as the part name. Some backends search the header for "filename="
+# and read the part as a file upload, so the file would bypass the
+# checks on FILES and on upload file names. The rule below rejects
+# requests with such a part header. "\x5c?" lets a backslash right
+# before "filename" count too: ModSecurity keeps a backslash that does
+# not escape a quote or a backslash as part of the name.
+#
+SecRule MULTIPART_PART_HEADERS "@rx (?i)^content-disposition\s*:.*\bname\s*=\s*\x22(?:[^\x22\x5c]|\x5c.)*\x5c?\bfilename\*?\s*=" \
+    "id:200014,phase:2,t:none,log,deny,status:400,msg:'Multipart: filename parameter inside a quoted part name'"
+
 # Did we see anything that might be a boundary?
 #
 # The boundary string is given by the boundary parameter of the Content-Type

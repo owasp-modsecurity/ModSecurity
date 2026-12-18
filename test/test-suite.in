@@ -116,6 +116,7 @@ TESTS+=test/test-cases/regression/request-body-parser-json.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-crlf.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-cd-param-syntax.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-cd-param-after-filename.json
+TESTS+=test/test-cases/regression/request-body-parser-multipart-filename-in-name.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-part-header-error.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-truncated.json

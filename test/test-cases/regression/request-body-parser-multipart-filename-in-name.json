@@ -1,0 +1,968 @@
+[
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C0 normal upload passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "93",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 409
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C1 normal field passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "75",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 406
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C2 field name a;b passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "77",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a;b\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 406
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C3 field name a; b passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "78",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; b\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 406
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C4 field name containing xfilename= passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "95",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"xfilename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 406
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C5 upload with a 255-byte filename passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "343",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"f\"; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 409
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C6 field with a 200-byte name passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "274",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 406
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C7 upload with filename and filename* passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "117",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"; filename*=UTF-8''a.txt\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 409
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: C8 upload with an escaped backslash at the end of the name passes",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "95",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a\\\\\"; filename=\"x.txt\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 409
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R0 filename= inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "97",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R1 filename= after a blank inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "96",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R2 filename= without blanks inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "95",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a;filename=shell.php;\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R3 filename= at the end of the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "95",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; filename=shell.php\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R4 filename*= inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "105",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; filename*=UTF-8''shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R5 upper-case FILENAME= inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "97",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; FILENAME=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R7 filename= inside the quoted name before a real filename is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "115",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a; filename=shell.php; \"; filename=\"x.txt\"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R8 filename= after an escaped quote inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "99",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a\\\"; filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R10 filename= after a tab inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "97",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a;\tfilename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R11 filename= inside a long quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "296",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn; filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R12 filename= after a lone backslash and a blank inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "97",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a \\filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "modsecurity.conf-recommended rule 200014 :: R13 filename= right after a lone backslash inside the quoted name is rejected",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "Content-Length": "96",
+        "Content-Type": "multipart/form-data; boundary=XyZb"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "--XyZb\r\nContent-Disposition: form-data; name=\"a\\filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "x"
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "Include ../modsecurity.conf-recommended",
+      "SecRuleEngine On",
+      "SecAuditEngine Off",
+      "SecAuditLog /tmp/audit_test_200014.log",
+      "SecRuleRemoveById 200002 200003 200004",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:9500011,phase:2,deny,status:401\"",
+      "SecRule FILES \"@rx .\" \"id:9500012,phase:2,deny,status:409\"",
+      "SecRule ARGS_POST_NAMES \"@rx .\" \"id:9500013,phase:2,deny,status:406\""
+    ]
+  }
+]
