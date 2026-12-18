@@ -149,6 +149,30 @@ extern "C" {
         MSCSAXHandler* handler = static_cast<MSCSAXHandler*>(userData);
         handler->onCharacters(userData, ch, len);
     }
+
+    /*
+     * The ARGS parser does not resolve entities: libxml2 asks this handler
+     * for every reference to an entity other than the five predefined ones,
+     * in element text and in attribute values. When the DOCTYPE has an
+     * external identifier, libxml2 only warns about an entity it cannot
+     * find and goes on without its text, so the text would silently be
+     * missing from the argument while the application may expand it. Treat
+     * any such reference as a parse error of the document for ARGS. Inside
+     * the DTD (inSubset) libxml2 also calls this handler for each entity
+     * declaration; those are not references in the document.
+     */
+    xmlEntityPtr MSC_getEntity(void *userData, const xmlChar *name) {
+        XMLNodes* xml_data = static_cast<XMLNodes*>(userData);
+        if (xml_data->parsing_ctx_arg != NULL
+            && xml_data->parsing_ctx_arg->inSubset != 0) {
+            return NULL;
+        }
+        xml_data->unresolved_entity = true;
+        if (xml_data->parsing_ctx_arg != NULL) {
+            xmlStopParser(xml_data->parsing_ctx_arg);
+        }
+        return NULL;
+    }
 }
 
 XML::XML(Transaction *transaction)
@@ -218,6 +242,7 @@ bool XML::init() {
         m_data.sax_handler->startElementNs = &MSC_startElement;
         m_data.sax_handler->endElementNs = &MSC_endElement;
         m_data.sax_handler->characters = &MSC_xmlcharacters;
+        m_data.sax_handler->getEntity = &MSC_getEntity;
 
         // set the parser state struct
         m_data.xml_parser_state                  = std::make_unique<XMLNodes>(m_transaction);
@@ -325,6 +350,11 @@ bool XML::processChunk(const char *buf, unsigned int size,
               == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
         ) {
         xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0);
+        if (m_data.xml_parser_state->unresolved_entity) {
+            error->assign("XML: Unresolved entity reference in document for ARGS.");
+            ms_dbg_a(m_transaction, 4, "XML: Unresolved entity reference in document for ARGS.");
+            return false;
+        }
         if (m_data.parsing_ctx_arg->wellFormed != 1) {
             error->assign("XML: Failed to parse document for ARGS.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document for ARGS.");
@@ -371,9 +401,13 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0) {
+            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0
+                || m_data.xml_parser_state->unresolved_entity) {
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
+                }
+                else if (m_data.xml_parser_state->unresolved_entity) {
+                    error->assign("XML: Unresolved entity reference in document for ARGS.");
                 }
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");

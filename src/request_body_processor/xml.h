@@ -55,6 +55,9 @@ class XMLNodes {
         std::string       currpath;
         std::string       currval;
         bool              currval_is_set;
+        // set when the document refers to an entity the ARGS parser
+        // cannot resolve
+        bool              unresolved_entity = false;
         Transaction      *m_transaction;
         // need to store context - this is the same as in xml_data
         // need to stop parsing if the number of arguments reached the limit
