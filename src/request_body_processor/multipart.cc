@@ -260,6 +260,39 @@ int Multipart::boundary_characters_valid(const char *boundary) {
 }
 
 
+/**
+ * Returns true when the string holds an RFC 2047 encoded-word:
+ * "=?" charset "?" ("B" / "b" / "Q" / "q") "?" encoded-text "?=". The
+ * charset is any text without "?" (so it may be empty or carry an RFC 2231
+ * language, e.g. "utf-8*en"); the encoded-text may be empty.
+ */
+static bool contains_rfc2047_encoded_word(const std::string &s) {
+    /* An encoded-word needs a "?=" after its "?B?" / "?Q?": the last one is
+     * enough to know whether one follows.
+     */
+    const size_t last_end = s.rfind("?=");
+    if (last_end == std::string::npos) {
+        return false;
+    }
+
+    for (size_t p = s.find("=?"); p != std::string::npos;
+        p = s.find("=?", p + 1)) {
+        const size_t q = s.find('?', p + 2); /* end of the charset */
+        if (q == std::string::npos) {
+            return false;
+        }
+        if ((q + 2 < s.size())
+            && ((s[q + 1] == 'B') || (s[q + 1] == 'b')
+                || (s[q + 1] == 'Q') || (s[q + 1] == 'q'))
+            && (s[q + 2] == '?') && (last_end >= q + 3)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
 void Multipart::validate_quotes(const char *data, char quote)  {
     int len;
 
@@ -537,6 +570,20 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         /* evaluate part */
         if (name == "name") {
             validate_quotes(value.c_str(), quote);
+
+            /* RFC 2047 does not allow an encoded-word in a quoted string,
+             * but some backends decode one in a field name and read
+             * another name than the rules see. The file name is not
+             * checked: .NET sends a non-ASCII file name that way. An
+             * unquoted value ends at "=" or "?", and the header is
+             * rejected below.
+             */
+            if ((quote != '\0') && contains_rfc2047_encoded_word(value)) {
+                m_flag_invalid_quoting = 1;
+                ms_dbg_a(m_transaction, 4,
+                    "Multipart: Warning: RFC 2047 encoded-word in a " \
+                    "quoted Content-Disposition name: " + value + ".");
+            }
 
             /* a duplicate name rejects the header: check for it before
              * the value is added to MULTIPART_NAME */
