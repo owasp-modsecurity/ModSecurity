@@ -151,6 +151,22 @@ extern "C" {
     }
 }
 
+namespace {
+
+/*
+ * libxml2 implements XML 1.0 only: a document declared as another 1.x
+ * version is parsed by the 1.0 rules with only a warning. XML 1.1 reads
+ * U+0085 and U+2028 as line ends (white space), XML 1.0 does not, so an
+ * XML 1.1 application would read the body differently from the rules.
+ * Only version 1.0 (or no XML declaration) is accepted.
+ */
+bool versionIsSupported(xmlParserCtxtPtr ctxt) {
+    return ctxt->version == nullptr
+        || xmlStrEqual(ctxt->version, reinterpret_cast<const xmlChar *>("1.0"));
+}
+
+}  // namespace
+
 XML::XML(Transaction *transaction)
     : m_transaction(transaction) {
     m_data.doc = NULL;
@@ -348,6 +364,7 @@ bool XML::complete(std::string *error) {
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
+            bool version_ok = versionIsSupported(m_data.parsing_ctx);
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(m_data.parsing_ctx);
@@ -358,6 +375,15 @@ bool XML::complete(std::string *error) {
             if (m_data.well_formed != 1) {
                 error->assign("XML: Failed to parse document.");
                 ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
+                freeArgsParserCtx();
+                return false;
+            }
+            if (!version_ok) {
+                // not a document the rules (or @validateDTD /
+                // @validateSchema) may rely on
+                m_data.well_formed = 0;
+                error->assign("XML: Unsupported XML version (only 1.0 is accepted).");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported XML version (only 1.0 is accepted).");
                 freeArgsParserCtx();
                 return false;
             }
@@ -378,6 +404,12 @@ bool XML::complete(std::string *error) {
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");
                 }
+                freeArgsParserCtx();
+                return false;
+            }
+            if (!versionIsSupported(m_data.parsing_ctx_arg)) {
+                error->assign("XML: Unsupported XML version (only 1.0 is accepted).");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported XML version (only 1.0 is accepted).");
                 freeArgsParserCtx();
                 return false;
             }
