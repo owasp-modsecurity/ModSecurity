@@ -109,12 +109,29 @@ class Regex {
  * of each search, which used to be every byte) and the backtracking
  * control verbs (*COMMIT), (*SKIP), (*PRUNE) and (*THEN) (a search can
  * end early or pass over positions where a later search would match)
- * break that, so such patterns are searched from every byte, as before,
- * at the old cost. A false positive (for example an escaped backslash
- * followed by K) only costs speed. */
+ * break the first assumption, so after a rejected candidate such
+ * patterns resume one byte after the previous start, as before. A
+ * false positive (for example an escaped backslash followed by K) only
+ * costs speed. */
 static inline bool patternNeedsByteStepping(const std::string& pattern) {
     static const char *const needles[] = {
         "\\K", "\\G", "(*COMMIT", "(*SKIP", "(*PRUNE", "(*THEN"
+    };
+    for (const char *needle : needles) {
+        if (pattern.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A search without a match proves that no later start position matches
+ * either, unless the pattern uses \G or a backtracking control verb (see
+ * above). \K only moves the reported start, so a pattern with \K alone
+ * can still stop at the first search without a match. */
+static inline bool patternNeedsSearchAfterNoMatch(const std::string& pattern) {
+    static const char *const needles[] = {
+        "\\G", "(*COMMIT", "(*SKIP", "(*PRUNE", "(*THEN"
     };
     for (const char *needle : needles) {
         if (pattern.find(needle) != std::string::npos) {

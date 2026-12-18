@@ -137,87 +137,141 @@ bool VerifyCC::init(const std::string &param2, std::string *error) {
 
 bool VerifyCC::evaluate(Transaction *t, RuleWithActions *rule,
     const std::string& i, RuleMessage &ruleMessage) {
-    const bool step_by_byte = Utils::patternNeedsByteStepping(m_param);
+    unsigned long match_limit = 0;
+    if (t && t->m_rules->m_pcreMatchLimit.m_set) {
+        match_limit = t->m_rules->m_pcreMatchLimit.m_value;
+    }
 #ifndef WITH_PCRE
     PCRE2_SIZE offset = 0;
     size_t target_length = i.length();
     PCRE2_SPTR pcre2_i = reinterpret_cast<PCRE2_SPTR>(i.c_str());
-    pcre2_match_data *match_data = pcre2_match_data_create_from_pattern(m_pc, nullptr);
+    std::unique_ptr<pcre2_match_data, decltype(&pcre2_match_data_free)>
+        match_data(pcre2_match_data_create_from_pattern(m_pc, nullptr),
+            &pcre2_match_data_free);
+    std::unique_ptr<pcre2_match_context,
+        decltype(&pcre2_match_context_free)>
+        match_context(nullptr, &pcre2_match_context_free);
+    if (match_limit > 0) {
+        match_context.reset(pcre2_match_context_create(nullptr));
+        if (match_context) {
+            pcre2_set_match_limit(match_context.get(), match_limit);
+        }
+    }
 
-    int ret;
+    int ret = 0;
     for (offset = 0; offset < target_length; offset++) {
-
+        /* (*UTF) patterns: a search may not start inside a character
+         * (PCRE reports a bad offset there), so go to the next one. */
+        if (m_utf && offset > 0
+            && (static_cast<unsigned char>(i[offset]) & 0xC0) == 0x80) {
+            continue;
+        }
         if (m_pcje == 0) {
-            ret = pcre2_jit_match(m_pc, pcre2_i, target_length, offset, 0, match_data, nullptr);
+            ret = pcre2_jit_match(m_pc, pcre2_i, target_length, offset, 0,
+                match_data.get(), match_context.get());
         }
-        
+
         if (m_pcje != 0 || ret == PCRE2_ERROR_JIT_STACKLIMIT) {
-            ret = pcre2_match(m_pc, pcre2_i, target_length, offset, PCRE2_NO_JIT, match_data, nullptr);
+            ret = pcre2_match(m_pc, pcre2_i, target_length, offset,
+                PCRE2_NO_JIT, match_data.get(), match_context.get());
         }
 
-        /* If there was no match, then we are done. */
-        if (ret < 0) {
-            break;
-        }
-	PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
-
-#else
-    int offset = 0;
-    int target_length = i.length();
-
-    for (offset = 0; offset < target_length; offset++) {
-        int ovector[33];
-        memset(ovector, 0, sizeof(ovector));
-        int ret = pcre_exec(m_pc, m_pce, i.c_str(), i.size(), offset,
-            0, ovector, 33);
-
-        /* If there was no match, then we are done, unless the pattern
-         * needs byte stepping: this branch used to search from every byte
-         * in any case, so such patterns keep doing that. */
-        if (ret == PCRE_ERROR_NOMATCH) {
-            if (step_by_byte) {
+        /* No match: done, unless the pattern uses \G or a backtracking
+         * control verb (see patternNeedsSearchAfterNoMatch()). */
+        if (ret == PCRE2_ERROR_NOMATCH) {
+            if (m_search_after_nomatch) {
                 continue;
             }
             break;
         }
         if (ret < 0) {
+            /* As in @rx: report the error and return neither a match nor
+             * a mismatch, so the negated form does not fire. */
+            reportRegexSearchError(t, m_param,
+                ret == PCRE2_ERROR_MATCHLIMIT
+                    ? Utils::RegexResult::ErrorMatchLimit
+                    : Utils::RegexResult::ErrorOther, "verifyCC");
+            return m_negation;
+        }
+        const PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(
+            match_data.get());
+#else
+    int offset = 0;
+    int target_length = i.length();
+    pcre_extra local_pce;
+    pcre_extra *pce = m_pce;
+    if (m_pce != nullptr && match_limit > 0) {
+        local_pce = *m_pce;
+        local_pce.match_limit = match_limit;
+        local_pce.flags |= PCRE_EXTRA_MATCH_LIMIT;
+        pce = &local_pce;
+    }
+
+    for (offset = 0; offset < target_length; offset++) {
+        /* (*UTF) patterns: a search may not start inside a character
+         * (PCRE reports a bad offset there), so go to the next one. */
+        if (m_utf && offset > 0
+            && (static_cast<unsigned char>(i[offset]) & 0xC0) == 0x80) {
             continue;
+        }
+        int ovector[33];
+        memset(ovector, 0, sizeof(ovector));
+        int ret = pcre_exec(m_pc, pce, i.c_str(), i.size(), offset,
+            0, ovector, 33);
+
+        /* No match: done, unless the pattern uses \G or a backtracking
+         * control verb (see patternNeedsSearchAfterNoMatch()). */
+        if (ret == PCRE_ERROR_NOMATCH) {
+            if (m_search_after_nomatch) {
+                continue;
+            }
+            break;
+        }
+        if (ret < 0) {
+            /* As in @rx: report the error and return neither a match nor
+             * a mismatch, so the negated form does not fire. */
+            reportRegexSearchError(t, m_param,
+                ret == PCRE_ERROR_MATCHLIMIT
+                    ? Utils::RegexResult::ErrorMatchLimit
+                    : Utils::RegexResult::ErrorOther, "verifyCC");
+            return m_negation;
         }
 #endif
         /* ret is the number of captured groups, or 0 (legacy PCRE only)
          * when the pattern has more groups than ovector holds; group 0 is
-         * set in both cases. */
-        if (ret >= 0) {
-            std::string match = std::string(i, ovector[0], ovector[1] - ovector[0]);
-            int is_cc = luhnVerify(match.c_str(), match.size());
-            if (is_cc) {
-                if (t) {
-                    if (rule && rule->hasCaptureAction()) {
-                        t->m_collections.m_tx_collection->storeOrUpdateFirst(
-                            "0", std::string(match));
-                        ms_dbg_a(t, 7, "Added VerifyCC match TX.0: " + \
-                            std::string(match));
-                    }
-                    ms_dbg_a(t, 9, "CC# match \"" + m_param +
-                        "\" at " + i + ". [offset " +
-                        std::to_string(offset) + "]");
+         * set in both cases. \K in a lookaround (legacy PCRE, PCRE2 before
+         * 10.47) can report a match that starts after its end: take it as
+         * an empty match where it ends, as searchOneMatch() does. */
+        size_t start = ovector[0];
+        const size_t end = ovector[1];
+        if (end > i.size()) {
+            continue;
+        }
+        if (end < start) {
+            start = end;
+        }
+        std::string match = std::string(i, start, end - start);
+        int is_cc = luhnVerify(match.c_str(), match.size());
+        if (is_cc) {
+            if (t) {
+                if (rule && rule->hasCaptureAction()) {
+                    t->m_collections.m_tx_collection->storeOrUpdateFirst(
+                        "0", std::string(match));
+                    ms_dbg_a(t, 7, "Added VerifyCC match TX.0: " + \
+                        std::string(match));
                 }
-#ifndef WITH_PCRE
-                pcre2_match_data_free(match_data);
-#endif
-                return true;
+                ms_dbg_a(t, 9, "CC# match \"" + m_param +
+                    "\" at " + i + ". [offset " +
+                    std::to_string(offset) + "]");
             }
-            /* Not a card number: the next search starts one byte after
-             * the start of this candidate, so it is not found again. */
-            if (!step_by_byte && ovector[0] > offset) {
-                offset = ovector[0];
-            }
+            return true;
+        }
+        /* Not a card number: the next search starts one byte after
+         * the start of this candidate, so it is not found again. */
+        if (!m_step_by_byte && start > static_cast<size_t>(offset)) {
+            offset = start;
         }
     }
-
-#ifndef WITH_PCRE
-    pcre2_match_data_free(match_data);
-#endif
 
     return false;
 }

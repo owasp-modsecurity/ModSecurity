@@ -114,21 +114,38 @@ bool VerifyCPF::evaluate(Transaction *t, RuleWithActions *rule,
         return false;
     }
 
+    if (m_re->hasError()) {
+        reportRegexCompileError(t, *m_re);
+        return m_negation;
+    }
+    unsigned long match_limit = 0;
+    if (t && t->m_rules->m_pcreMatchLimit.m_set) {
+        match_limit = t->m_rules->m_pcreMatchLimit.m_value;
+    }
     /* The whole value is the subject of every search, so anchors and
      * lookbehinds see the real start of the value. After a candidate
      * that fails the check, the next search starts one byte after the
      * start of that candidate: overlapping candidates are still tried,
      * and no candidate is found and checked more than once. */
-    const bool step_by_byte = Utils::patternNeedsByteStepping(m_param);
     std::vector<Utils::SMatchCapture> captures;
     for (size_t offset = 0; offset < input.size(); offset++) {
-        captures.clear();
-        if (m_re->searchOneMatch(input, captures, 0, offset)
-            != Utils::RegexResult::Ok) {
+        /* (*UTF) patterns: a search may not start inside a character
+         * (PCRE reports a bad offset there), so go to the next one. */
+        if (m_utf && offset > 0
+            && (static_cast<unsigned char>(input[offset]) & 0xC0) == 0x80) {
             continue;
         }
+        captures.clear();
+        const Utils::RegexResult result = m_re->searchOneMatch(input,
+            captures, match_limit, offset);
+        if (result != Utils::RegexResult::Ok) {
+            /* As in @rx: report the error and return neither a match
+             * nor a mismatch, so the negated form does not fire. */
+            reportRegexSearchError(t, *m_re, result, "verifyCPF");
+            return m_negation;
+        }
         if (captures.empty()) {
-            if (step_by_byte) {
+            if (m_search_after_nomatch) {
                 continue;
             }
             break;
@@ -147,7 +164,7 @@ bool VerifyCPF::evaluate(Transaction *t, RuleWithActions *rule,
                 return true;
             }
         }
-        if (!step_by_byte && captures[0].m_offset > offset) {
+        if (!m_step_by_byte && captures[0].m_offset > offset) {
             offset = captures[0].m_offset;
         }
     }

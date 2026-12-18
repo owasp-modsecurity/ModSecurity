@@ -270,5 +270,65 @@
       "param": "x(*THEN)[0-9]{11}|[0-9]{11}y",
       "input": "x9 01081751460y",
       "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "verifycc",
+      "param": "\\G\\d{16}",
+      "input": "x4111111111111111",
+      "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "verifycc",
+      "param": "(*NO_START_OPT)(*COMMIT)\\d{16}",
+      "input": "x4111111111111111",
+      "ret": 1
+   },
+   {
+      "type": "op",
+      "name": "verifycc",
+      "param": "\\d\\K\\d{16}",
+      "input": "91234567812345678 94111111111111111",
+      "ret": 1,
+      "capture": 1,
+      "output": "4111111111111111"
+   },
+   {
+      "type": "op",
+      "name": "verifycpf",
+      "param": "(",
+      "input": "01081751460",
+      "ret": 0
+   },
+   {
+      "type": "op",
+      "name": "verifyssn",
+      "param": "(",
+      "input": "574578065",
+      "ret": 0
+   },
+   {
+      "type": "op",
+      "name": "verifysvnr",
+      "param": "(",
+      "input": "1237010180",
+      "ret": 0
+   },
+   {
+      "type": "op",
+      "name": "verifycc",
+      "param": "(*UTF).\\d{16}",
+      "input": "é1234567812345678 x4111111111111111",
+      "ret": 1,
+      "capture": 1,
+      "output": "x4111111111111111"
+   },
+   {
+      "type": "op",
+      "name": "verifycpf",
+      "param": "(*UTF)[^0-9][0-9]{11}",
+      "input": "é12345678900 x01081751460",
+      "ret": 1
    }
 ]
