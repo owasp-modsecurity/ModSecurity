@@ -143,6 +143,7 @@ ACTIONS = \
 	actions/transformations/base64_decode.cc \
 	actions/transformations/base64_encode.cc \
 	actions/transformations/base64_decode_ext.cc \
+	actions/transformations/base64_url_decode_ext.cc \
 	actions/transformations/cmd_line.cc \
 	actions/transformations/compress_whitespace.cc \
 	actions/transformations/css_decode.cc \

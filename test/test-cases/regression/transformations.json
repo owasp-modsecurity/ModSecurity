@@ -341,7 +341,7 @@
     "enabled": 1,
     "version_min": 300000,
     "version_max": 0,
-    "title": "Testing transformations :: base64DecodeExt",
+    "title": "Testing transformations :: base64UrlDecodeExt",
     "client": {
       "ip": "200.249.12.31",
       "port": 2313
@@ -381,13 +381,13 @@
       ]
     },
     "expected": {
-      "debug_log": "T \\(0\\) t:base64DecodeExt: \"\\{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"\\}\"",
+      "debug_log": "T \\(0\\) t:base64UrlDecodeExt: \"\\{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"\\}\"",
       "http_code": 403
     },
     "rules": [
       "SecRuleEngine On",
       "SecRule REQUEST_HEADERS:Authorization \"@rx (?i)^Bearer[\\s\\x0b]+(eyJ[\\-0-9_a-z]+)\\.\" \"id:100,phase:1,capture,deny,t:none,chain\"",
-      "SecRule TX:1 \"@rx (?i)alg[^0-9A-Z_a-z]*:[^0-9A-Z_a-z]*none\" \"t:base64DecodeExt\""
+      "SecRule TX:1 \"@rx (?i)alg[^0-9A-Z_a-z]*:[^0-9A-Z_a-z]*none\" \"t:base64UrlDecodeExt\""
     ]
   }
 ]

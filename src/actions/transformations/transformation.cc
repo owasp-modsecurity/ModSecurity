@@ -25,6 +25,7 @@
 #include "base64_decode_ext.h"
 #include "base64_decode.h"
 #include "base64_encode.h"
+#include "base64_url_decode_ext.h"
 #include "cmd_line.h"
 #include "compress_whitespace.h"
 #include "css_decode.h"
@@ -75,6 +76,7 @@ Transformation* Transformation::instantiate(std::string a) {
     IF_MATCH(base64DecodeExt) { return new Base64DecodeExt(a); }
     IF_MATCH(base64Decode) { return new Base64Decode(a); }
     IF_MATCH(base64Encode) { return new Base64Encode(a); }
+    IF_MATCH(base64UrlDecodeExt) { return new Base64UrlDecodeExt(a); }
     IF_MATCH(cmd_line) { return new CmdLine(a); }
     IF_MATCH(compress_whitespace) { return new CompressWhitespace(a); }
     IF_MATCH(cssDecode) { return new CssDecode(a); }
