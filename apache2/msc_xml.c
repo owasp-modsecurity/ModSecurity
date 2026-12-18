@@ -14,6 +14,45 @@
 
 #include "msc_xml.h"
 
+/**
+ * Appends datalen bytes to the NUL terminated buffer *buf, which holds *len
+ * bytes in *size allocated bytes. The buffer grows geometrically, so building
+ * a path or a value costs memory and time linear in its final length, however
+ * many pieces it arrives in. Returns -1 if the memory could not be allocated.
+ */
+static int msc_xml_buf_append(apr_pool_t *mp, char **buf, size_t *len,
+    size_t *size, const char *data, size_t datalen)
+{
+    size_t needed;
+
+    if (datalen > (size_t)-1 - *len - 1) return -1;
+    needed = *len + datalen + 1; // +1 for the '\0'
+
+    if (*buf == NULL || needed > *size) {
+        size_t newsize = (*size > 0) ? *size : 64;
+        char *newbuf;
+
+        while (newsize < needed) {
+            if (newsize > (size_t)-1 / 2) {
+                newsize = needed;
+                break;
+            }
+            newsize *= 2;
+        }
+        newbuf = apr_palloc(mp, newsize);
+        if (newbuf == NULL) return -1;
+        if (*buf != NULL && *len > 0) memcpy(newbuf, *buf, *len);
+        *buf = newbuf;
+        *size = newsize;
+    }
+
+    if (datalen > 0) memcpy(*buf + *len, data, datalen);
+    *len += datalen;
+    (*buf)[*len] = '\0';
+
+    return 0;
+}
+
 static void msc_xml_on_start_elementns(
     void *ctx,
     const xmlChar *localname,
@@ -31,21 +70,33 @@ static void msc_xml_on_start_elementns(
     modsec_rec * msr = (modsec_rec *)ctx;
     msc_xml_parser_state * xml_parser_state = msr->xml->xml_parser_state;
 
+    // append ".localname" to the path in place (currpathbufflen grows by
+    // taglen + 1), instead of copying the whole path for every element
+    if (msc_xml_buf_append(msr->mp, &xml_parser_state->currpath,
+            &xml_parser_state->currpathbufflen, &xml_parser_state->currpathbuffsize, ".", 1) != 0
+        || msc_xml_buf_append(msr->mp, &xml_parser_state->currpath,
+            &xml_parser_state->currpathbufflen, &xml_parser_state->currpathbuffsize,
+            (const char *)localname, taglen) != 0) {
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML path.");
+        if (msr->xml->parsing_ctx_arg != NULL) {
+            xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+        }
+        return;
+    }
     // pathlen contains the concatenated strings of tags with '.'
     // eg xml.root.level1.leaf
     xml_parser_state->pathlen += (taglen + 1);
-    char *newpath = apr_pstrcat(msr->mp, xml_parser_state->currpath, ".", (char *)localname, NULL);
-    xml_parser_state->currpath = newpath;
-    xml_parser_state->currpathbufflen += taglen + 1; // +1 for the '.' character here too
 
     int *new_stack_item = (int *)apr_array_push(xml_parser_state->has_child_stack);
     *new_stack_item = 0;
     xml_parser_state->depth++;
-    // set the current value to null
+    // empty the current value
     // this is necessary because if there is any text between the tags (new line, etc)
-    // it will be added to the current value
-    xml_parser_state->currval = NULL;
+    // it will be added to the current value; the buffer itself is kept and reused
     xml_parser_state->currvalbufflen = 0;
+    if (xml_parser_state->currval != NULL) {
+        xml_parser_state->currval[0] = '\0';
+    }
 
     // if there is an item before the current one we set that has a child
     if (xml_parser_state->depth > 1) {
@@ -91,9 +142,12 @@ static void msc_xml_on_end_elementns(
 
             msc_arg * arg = (msc_arg *) apr_pcalloc(msr->mp, sizeof(msc_arg));
 
-            arg->name = xml_parser_state->currpath;
+            // the path and value buffers are reused for the next elements,
+            // so the argument gets its own copies
+            arg->name = apr_pstrmemdup(msr->mp, xml_parser_state->currpath, xml_parser_state->currpathbufflen);
             arg->name_len = xml_parser_state->currpathbufflen;
-            arg->value = (xml_parser_state->currval == NULL) ? apr_pstrndup(msr->mp, "", 0) : xml_parser_state->currval;
+            arg->value = (xml_parser_state->currval == NULL) ? apr_pstrndup(msr->mp, "", 0)
+                : apr_pstrmemdup(msr->mp, xml_parser_state->currval, xml_parser_state->currvalbufflen);
             arg->value_len = xml_parser_state->currvalbufflen;
             arg->value_origin_len = arg->value_len;
             arg->origin = "XML";
@@ -111,14 +165,16 @@ static void msc_xml_on_end_elementns(
     // decrease the length of current path length - +1 because of the '\0'
     xml_parser_state->pathlen -= (taglen + 1);
 
-    // -1 is needed because we don't need the last '.'
-    char * newpath = apr_pstrndup(msr->mp, xml_parser_state->currpath, xml_parser_state->pathlen - 1);
-    xml_parser_state->currpath = newpath;
+    // -1 is needed because we don't need the last '.'; the path is cut back
+    // in place
     xml_parser_state->currpathbufflen = xml_parser_state->pathlen - 1;
+    xml_parser_state->currpath[xml_parser_state->currpathbufflen] = '\0';
 
     xml_parser_state->depth--;
-    xml_parser_state->currval = NULL;
     xml_parser_state->currvalbufflen = 0;
+    if (xml_parser_state->currval != NULL) {
+        xml_parser_state->currval[0] = '\0';
+    }
 }
 
 static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
@@ -127,15 +183,13 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
     msc_xml_parser_state * xml_parser_state = msr->xml->xml_parser_state;
 
     // libxml2 SAX parser will call this function multiple times
-    // during the parsing of a single node, if the value has multibyte
-    // characters, so we need to concatenate the values
-    xml_parser_state->currval = apr_pstrcat(msr->mp,
-                                            ((xml_parser_state->currval != NULL) ? xml_parser_state->currval : ""),
-                                            apr_pstrndup(msr->mp, (const char *)ch, len),
-                                            NULL);
-    xml_parser_state->currvalbufflen += len;
-    // check if the memory allocation was successful
-    if (xml_parser_state->currval == NULL) {
+    // during the parsing of a single node (for example once per entity or
+    // character reference and per line end), so we need to concatenate the
+    // values; they are appended in place instead of copying the text
+    // collected so far on every call
+    if (len < 0 || msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
+            &xml_parser_state->currvalbufflen, &xml_parser_state->currvalbuffsize,
+            (const char *)ch, (size_t)len) != 0) {
         msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML value.");
 	if (msr->xml->parsing_ctx_arg != NULL) {
             xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
@@ -188,8 +242,10 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         msr->xml->xml_parser_state->pathlen         = 4; // "xml\0"
         msr->xml->xml_parser_state->currpath        = apr_pstrdup(msr->mp, "xml");
         msr->xml->xml_parser_state->currpathbufflen = 3; // "xml"
+        msr->xml->xml_parser_state->currpathbuffsize = 4; // "xml\0"
         msr->xml->xml_parser_state->currval         = NULL;
         msr->xml->xml_parser_state->currvalbufflen  = 0;
+        msr->xml->xml_parser_state->currvalbuffsize = 0;
         // initialize the stack with item of 10
         // this will store the information about nodes
         // 10 is just an initial value, it can be automatically incremented

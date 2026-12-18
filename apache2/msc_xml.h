@@ -32,6 +32,9 @@ struct msc_xml_parser_state {
     char               * currval;
     size_t               currpathbufflen;
     size_t               currvalbufflen;
+    /* allocated sizes of the currpath and currval buffers */
+    size_t               currpathbuffsize;
+    size_t               currvalbuffsize;
     apr_pool_t         * mp;
 };
 
