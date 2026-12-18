@@ -16,6 +16,7 @@
 #include "src/request_body_processor/xml.h"
 
 #include <list>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -30,6 +31,7 @@ namespace RequestBodyProcessor {
 */
 NodeData::NodeData() {
     has_child = false;
+    text_is_set = false;
 }
 
 NodeData::~NodeData() {};
@@ -52,13 +54,54 @@ XMLNodes::~XMLNodes() {};
 /*
 * SAX handler for parsing XML into args
 */
+/*
+ * Without entity substitution libxml2 hands an ampersand in an attribute
+ * value ("&amp;" or "&#38;" in the body) to the SAX handler as the five
+ * characters "&#38;"; every other predefined entity and character reference
+ * arrives decoded. Turn "&#38;" back into "&".
+ */
+static std::string attributeValue(const char *value, size_t len) {
+    std::string out;
+    out.reserve(len);
+    size_t i = 0;
+    while (i < len) {
+        if (value[i] == '&' && len - i >= 5
+            && std::memcmp(value + i, "&#38;", 5) == 0) {
+            out.push_back('&');
+            i += 5;
+        } else {
+            out.push_back(value[i]);
+            i++;
+        }
+    }
+    return out;
+}
+
+/*
+ * Tells whether the text is only the white space between two tags (line
+ * ends, indentation).
+ */
+static bool isBlank(const std::string &text) {
+    return text.find_first_not_of(" \t\r\n") == std::string::npos;
+}
+
 class MSCSAXHandler {
     public:
-        void onStartElement(void * ctx, const xmlChar *localname) {
+        void onStartElement(void * ctx, const xmlChar *localname,
+            int nb_attributes, int nb_defaulted,
+            const xmlChar **attributes) {
 
             std::string name = reinterpret_cast<const char*>(localname);
 
             XMLNodes* xml_data = static_cast<XMLNodes*>(ctx);
+            // the parent keeps the text it collected so far (mixed
+            // content); it is restored when this child ends, so the
+            // parent's own text stays together
+            if (!xml_data->nodes.empty()) {
+                const std::shared_ptr<NodeData>& parent = xml_data->nodes.back();
+                parent->text = std::move(xml_data->currval);
+                parent->text_is_set = xml_data->currval_is_set;
+            }
             xml_data->nodes.push_back(std::make_shared<NodeData>());
             xml_data->node_depth++;
             // FIXME - later if we want to check the depth of XML tree
@@ -78,13 +121,46 @@ class MSCSAXHandler {
             // it will be added to the current value
             xml_data->currval = "";
             xml_data->currval_is_set = false;
+
+            // every attribute written in the body becomes an argument named
+            // <path>.@<name> (<path>.@<prefix>:<name> with a namespace
+            // prefix); libxml2 passes them as 5-tuples (localname, prefix,
+            // URI, value, value end), the value is not NUL terminated, and
+            // the last nb_defaulted ones are defaults from the DTD, not
+            // from the body
+            for (int i = 0; i < nb_attributes - nb_defaulted; i++) {
+                const char *attrname =
+                    reinterpret_cast<const char *>(attributes[i * 5]);
+                const char *attrprefix =
+                    reinterpret_cast<const char *>(attributes[i * 5 + 1]);
+                const char *value =
+                    reinterpret_cast<const char *>(attributes[i * 5 + 3]);
+                const char *valueend =
+                    reinterpret_cast<const char *>(attributes[i * 5 + 4]);
+                std::string argname = xml_data->currpath + ".@";
+                if (attrprefix != nullptr) {
+                    argname.append(attrprefix);
+                    argname.append(":");
+                }
+                argname.append(attrname);
+                if (xml_data->m_transaction->addArgument("XML", argname,
+                        attributeValue(value, valueend - value), 0) == false) {
+                    if (xml_data->parsing_ctx_arg != NULL) {
+                        xmlStopParser(xml_data->parsing_ctx_arg);
+                    }
+                    break;
+                }
+            }
         }
 
         void onEndElement(void * ctx, const xmlChar *localname) {
             std::string name = reinterpret_cast<const char*>(localname);
             XMLNodes* xml_data = static_cast<XMLNodes*>(ctx);
             const std::shared_ptr<NodeData>& nd = xml_data->nodes[xml_data->nodes.size()-1];
-            if (nd->has_child == false) {
+            // a leaf is added as argument; an element with children is
+            // added too when its own text (mixed content) is more than the
+            // white space between the tags
+            if (nd->has_child == false || !isBlank(xml_data->currval)) {
                 // check the return value
                 // if false, then stop parsing
                 // this means the number of arguments reached the limit
@@ -100,8 +176,17 @@ class MSCSAXHandler {
             }
             xml_data->nodes.pop_back();
             xml_data->node_depth--;
-            xml_data->currval = "";
-            xml_data->currval_is_set = false;
+            // continue with the text the parent collected before this child
+            if (!xml_data->nodes.empty()) {
+                const std::shared_ptr<NodeData>& parent = xml_data->nodes.back();
+                xml_data->currval = std::move(parent->text);
+                xml_data->currval_is_set = parent->text_is_set;
+                parent->text.clear();
+                parent->text_is_set = false;
+            } else {
+                xml_data->currval = "";
+                xml_data->currval_is_set = false;
+            }
         }
 
         void onCharacters(void *ctx, const xmlChar *ch, int len) {
@@ -132,7 +217,8 @@ extern "C" {
         const xmlChar **attributes) {
 
             MSCSAXHandler* handler = static_cast<MSCSAXHandler*>(userData);
-            handler->onStartElement(userData, name);
+            handler->onStartElement(userData, name, nb_attributes,
+                nb_defaulted, attributes);
     }
 
     void MSC_endElement(

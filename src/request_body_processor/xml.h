@@ -43,6 +43,9 @@ class NodeData {
         ~NodeData();
 
         bool has_child;
+        // text the element collected before its current child (mixed content)
+        std::string text;
+        bool text_is_set;
 };
 
 /*
