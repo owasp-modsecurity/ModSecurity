@@ -570,6 +570,170 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "title": "collection key selectors :: empty quoted regex key fails the load",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "parser_error": "Invalid collection key selector"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:'//' \"@contains evil\" \"id:5,phase:1,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "collection key selectors :: quoted regex key without closing slash fails the load (no merge with the next key)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "parser_error": "Invalid collection key selector"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS:'/a'|ARGS:'/b/' \"@contains evil\" \"id:5,phase:1,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "collection key selectors :: single-quoted key at the end of a CRLF line (SecRuleUpdateTargetById)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?id=evil",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains evil\" \"id:8,phase:1,deny,status:403\"",
+      "SecRuleUpdateTargetById 8 !ARGS:'id'\r"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "collection key selectors :: quoted regex key at the end of a CRLF line (SecRuleUpdateTargetById)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?id=evil",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule ARGS \"@contains evil\" \"id:8,phase:1,deny,status:403\"",
+      "SecRuleUpdateTargetById 8 !ARGS:'/^i/'\r"
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
     "title": "collection key selectors :: plain key (unchanged)",
     "client": {
       "ip": "200.249.12.31",
