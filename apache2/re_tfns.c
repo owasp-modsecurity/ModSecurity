@@ -241,7 +241,9 @@ static int msre_fn_compressWhitespace_execute(apr_pool_t *mptmp, unsigned char *
     i = j = count = 0;
     while(i < input_len) {
         if (isspace(input[i])||(input[i] == NBSP)) {
-            if (inwhitespace) changed = 1;
+            /* A run of two or more is collapsed, and a single whitespace
+             * byte other than a space is rewritten: both change the value. */
+            if (inwhitespace || (input[i] != ' ')) changed = 1;
             inwhitespace = 1;
             count++;
         } else {
