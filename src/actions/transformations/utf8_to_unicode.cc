@@ -260,6 +260,9 @@ static inline bool encode(std::string &value) {
     *data ='\0';
 
     ret.resize(data - ret.c_str());
+    /* A dropped byte (a lone lead byte, an embedded NUL) is a change too:
+     * report one whenever the output differs from the input. */
+    changed = (ret != value);
     std::swap(value, ret);
     return changed;
 }
