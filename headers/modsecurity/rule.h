@@ -33,6 +33,7 @@ namespace variables {
 class Variable;
 class Variables;
 }
+class RuleWithActions;
 namespace actions {
 class Action;
 class Severity;
@@ -97,6 +98,10 @@ class Rule {
 
 
     virtual bool isMarker() { return false; }
+
+    virtual RuleWithActions* asRuleWithActions() {
+        return nullptr;
+    }
 
  private:
     const std::string m_fileName;

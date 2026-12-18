@@ -53,6 +53,10 @@ class RuleWithActions : public Rule {
 
     virtual bool evaluate(Transaction *transaction, RuleMessage &ruleMessage) override;
 
+    RuleWithActions* asRuleWithActions() override {
+        return this;
+    }
+
     void executeActionsIndependentOfChainedRuleResult(
         Transaction *trasn,
         bool *containsDisruptive,
