@@ -238,10 +238,12 @@ int RulesSet::merge(Driver *from) {
 
     amount_of_rules = m_rulesSetPhases.append(&from->m_rulesSetPhases,
         &m_parserError);
+    /* Another piece of configuration loaded into this set: what it sets
+     * replaces what earlier pieces set. */
     mergeProperties(
         dynamic_cast<RulesSetProperties *>(from),
         dynamic_cast<RulesSetProperties *>(this),
-        &m_parserError);
+        &m_parserError, true);
 
     return amount_of_rules;
 }
@@ -294,11 +296,33 @@ extern "C" int msc_rules_merge(RulesSet *rules_dst,
 }
 
 
+/*
+ * A piece of configuration can load and still be worth a warning (for
+ * example a SecDefaultAction that replaces one loaded earlier). The warning
+ * text is what the load added to the parser messages; after a successful
+ * load it is handed out through error, with a return value of 0 or more,
+ * and removed again, so that a later error message does not repeat it.
+ * The caller releases it with msc_rules_error_cleanup().
+ */
+static void load_warnings(RulesSet *rules, size_t before, const char **error) {
+    const std::string all = rules->m_parserError.str();
+    if (all.size() <= before) {
+        return;
+    }
+    *error = strdup(all.substr(before).c_str());
+    rules->m_parserError.str(all.substr(0, before));
+    rules->m_parserError.seekp(0, std::ios_base::end);
+}
+
+
 extern "C" int msc_rules_add_remote(RulesSet *rules,
     const char *key, const char *uri, const char **error) {
+    const size_t before = rules->m_parserError.str().size();
     int ret = rules->loadRemote(key, uri);
     if (ret < 0) {
         *error = strdup(rules->getParserError().c_str());
+    } else {
+        load_warnings(rules, before, error);
     }
     return ret;
 }
@@ -306,9 +330,12 @@ extern "C" int msc_rules_add_remote(RulesSet *rules,
 
 extern "C" int msc_rules_add_file(RulesSet *rules, const char *file,
     const char **error) {
+    const size_t before = rules->m_parserError.str().size();
     int ret = rules->loadFromUri(file);
     if (ret < 0) {
         *error = strdup(rules->getParserError().c_str());
+    } else {
+        load_warnings(rules, before, error);
     }
     return ret;
 }
@@ -316,9 +343,12 @@ extern "C" int msc_rules_add_file(RulesSet *rules, const char *file,
 
 extern "C" int msc_rules_add(RulesSet *rules, const char *plain_rules,
     const char **error) {
+    const size_t before = rules->m_parserError.str().size();
     int ret = rules->load(plain_rules);
     if (ret < 0) {
         *error = strdup(rules->getParserError().c_str());
+    } else {
+        load_warnings(rules, before, error);
     }
     return ret;
 }

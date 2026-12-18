@@ -63,6 +63,11 @@
         to = (from == PropertyNotSetBodyLimitAction) ? default : from;       \
     }
 
+#define override_value(to, from, notset)                                     \
+    if (from != notset) {                                                    \
+        to = from;                                                           \
+    }
+
 #define merge_xmlargparse_value(to, from, default)                               \
     if (to == PropertyNotSetConfigXMLParseXmlIntoArgs) {                                 \
         to = (from == PropertyNotSetConfigXMLParseXmlIntoArgs) ? default : from;         \
@@ -90,6 +95,15 @@ public:
 
     void merge(const ConfigValue<T>* from) {
         if (m_set || !from->m_set) {
+            return;
+        }
+        m_set = true;
+        m_value = from->m_value;
+    }
+
+    // a later configuration load replaces a value set by an earlier one
+    void override(const ConfigValue<T>* from) {
+        if (!from->m_set) {
             return;
         }
         m_set = true;
@@ -240,6 +254,15 @@ class ConfigString {
         m_set = true;
         m_value = from->m_value;
         return;
+    }
+
+    // a later configuration load replaces a value set by an earlier one
+    void override(const ConfigString *from) {
+        if (from->m_set == false) {
+            return;
+        }
+        m_set = true;
+        m_value = from->m_value;
     }
 };
 
@@ -496,8 +519,54 @@ class RulesSetProperties {
         }
     }
 
+    /*
+     * fromWins is false for msc_rules_merge(), where the destination (the
+     * inner context) keeps what it set and inherits the rest. It is true
+     * when another piece of configuration is loaded into the same set
+     * (msc_rules_add*()): then a later piece replaces what an earlier one
+     * set, as a later directive does inside one file.
+     */
     static int mergeProperties(RulesSetProperties *from,
-        RulesSetProperties *to, std::ostringstream *err) {
+        RulesSetProperties *to, std::ostringstream *err,
+        bool fromWins = false) {
+
+        if (fromWins) {
+            override_value(to->m_secRuleEngine, from->m_secRuleEngine,
+                PropertyNotSetRuleEngine);
+            override_value(to->m_secRequestBodyAccess,
+                from->m_secRequestBodyAccess, PropertyNotSetConfigBoolean);
+            override_value(to->m_secResponseBodyAccess,
+                from->m_secResponseBodyAccess, PropertyNotSetConfigBoolean);
+            override_value(to->m_secXMLExternalEntity,
+                from->m_secXMLExternalEntity, PropertyNotSetConfigBoolean);
+            override_value(to->m_secXMLParseXmlIntoArgs,
+                from->m_secXMLParseXmlIntoArgs,
+                PropertyNotSetConfigXMLParseXmlIntoArgs);
+            override_value(to->m_uploadKeepFiles, from->m_uploadKeepFiles,
+                PropertyNotSetConfigBoolean);
+            override_value(to->m_tmpSaveUploadedFiles,
+                from->m_tmpSaveUploadedFiles, PropertyNotSetConfigBoolean);
+            override_value(to->m_requestBodyLimitAction,
+                from->m_requestBodyLimitAction, PropertyNotSetBodyLimitAction);
+            override_value(to->m_responseBodyLimitAction,
+                from->m_responseBodyLimitAction, PropertyNotSetBodyLimitAction);
+
+            to->m_argumentsLimit.override(&from->m_argumentsLimit);
+            to->m_requestBodyJsonDepthLimit.override(
+                &from->m_requestBodyJsonDepthLimit);
+            to->m_requestBodyLimit.override(&from->m_requestBodyLimit);
+            to->m_requestBodyNoFilesLimit.override(
+                &from->m_requestBodyNoFilesLimit);
+            to->m_responseBodyLimit.override(&from->m_responseBodyLimit);
+            to->m_pcreMatchLimit.override(&from->m_pcreMatchLimit);
+            to->m_uploadFileLimit.override(&from->m_uploadFileLimit);
+            to->m_uploadFileMode.override(&from->m_uploadFileMode);
+            to->m_uploadDirectory.override(&from->m_uploadDirectory);
+            to->m_uploadTmpDirectory.override(&from->m_uploadTmpDirectory);
+            to->m_secArgumentSeparator.override(&from->m_secArgumentSeparator);
+            to->m_secWebAppId.override(&from->m_secWebAppId);
+            to->m_httpblKey.override(&from->m_httpblKey);
+        }
 
         merge_ruleengine_value(to->m_secRuleEngine, from->m_secRuleEngine,
                                PropertyNotSetRuleEngine);
@@ -574,14 +643,33 @@ class RulesSetProperties {
             to->m_responseBodyTypeToBeInspected.m_set = true;
         }
 
+        /*
+         * A phase has one SecDefaultAction. The destination's own keeps it
+         * when contexts are merged (msc_rules_merge()); a later load
+         * replaces an earlier one, with a warning, instead of the two being
+         * concatenated (block would then run the disruptive actions of
+         * both, and pass would undo deny).
+         */
         for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
             std::vector<std::shared_ptr<actions::Action> > *actions_from = \
                 &from->m_defaultActions[i];
             std::vector<std::shared_ptr<actions::Action> > *actions_to = \
                 &to->m_defaultActions[i];
-            for (size_t j = 0; j < actions_from->size(); j++) {
-                actions_to->push_back(actions_from->at(j));
+            if (actions_from->empty()) {
+                continue;
             }
+            if (!fromWins) {
+                if (actions_to->empty()) {
+                    *actions_to = *actions_from;
+                }
+                continue;
+            }
+            if (!actions_to->empty()) {
+                *err << "Warning: SecDefaultAction for phase " \
+                    << std::to_string(i) << " replaces the one loaded " \
+                    << "earlier." << std::endl;
+            }
+            *actions_to = *actions_from;
         }
 
         if (to->m_auditLog) {
