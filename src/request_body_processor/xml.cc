@@ -151,6 +151,69 @@ extern "C" {
     }
 }
 
+namespace {
+
+/*
+ * Character encodings accepted for an XML request body: Unicode and the
+ * single-byte character sets that read the ASCII bytes as ASCII. libxml2
+ * decodes the body in whatever encoding the document declares; one that
+ * is not ASCII-compatible (7-bit national variants such as KOI-7 or
+ * ISO646-DE, EBCDIC code pages, multi-byte non-Unicode sets) turns
+ * markup-free ASCII text into other letters, so the rules would read
+ * something else than an application that decodes the body as UTF-8 or
+ * by its Content-Type. Names are compared upper case and without
+ * punctuation ("utf-8", "UTF8" and "Utf_8" are the same).
+ */
+const char *const kAllowedEncodings[] = {
+    "UTF8", "UTF16", "UTF16LE", "UTF16BE",
+    "USASCII", "ASCII",
+    "ISOLATIN1", "LATIN1", "LATIN2", "LATIN3", "LATIN4", "LATIN5",
+    "LATIN6", "LATIN7", "LATIN8", "LATIN9", "LATIN10",
+    "ISO88591", "ISO88592", "ISO88593", "ISO88594", "ISO88595",
+    "ISO88596", "ISO88597", "ISO88598", "ISO88599", "ISO885910",
+    "ISO885911", "ISO885913", "ISO885914", "ISO885915", "ISO885916",
+    "WINDOWS1250", "WINDOWS1251", "WINDOWS1252", "WINDOWS1253",
+    "WINDOWS1254", "WINDOWS1255", "WINDOWS1256", "WINDOWS1257",
+    "WINDOWS1258",
+    "CP1250", "CP1251", "CP1252", "CP1253", "CP1254", "CP1255",
+    "CP1256", "CP1257", "CP1258",
+    "KOI8R", "KOI8U",
+};
+
+/*
+ * Tells whether the encoding libxml2 recorded for the document (from its
+ * XML declaration) is allowed. Without an encoding declaration libxml2
+ * reads the document as UTF-8, or as the Unicode encoding (UTF-16, UCS-4)
+ * its byte order mark or first bytes show, as the XML specification asks;
+ * such a document is accepted.
+ */
+bool encodingIsAllowed(xmlParserCtxtPtr ctxt) {
+    if (ctxt->encoding == nullptr) {
+        return true;
+    }
+    std::string name;
+    for (const xmlChar *p = ctxt->encoding; *p != '\0'; p++) {
+        char c = static_cast<char>(*p);
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<char>(c - 'a' + 'A');
+        }
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+            if (name.size() >= 31) {
+                return false;
+            }
+            name.push_back(c);
+        }
+    }
+    for (const char *allowed : kAllowedEncodings) {
+        if (name == allowed) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
 XML::XML(Transaction *transaction)
     : m_transaction(transaction) {
     m_data.doc = NULL;
@@ -348,6 +411,7 @@ bool XML::complete(std::string *error) {
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
+            bool encoding_ok = encodingIsAllowed(m_data.parsing_ctx);
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(m_data.parsing_ctx);
@@ -358,6 +422,15 @@ bool XML::complete(std::string *error) {
             if (m_data.well_formed != 1) {
                 error->assign("XML: Failed to parse document.");
                 ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
+                freeArgsParserCtx();
+                return false;
+            }
+            if (!encoding_ok) {
+                // not a document the rules (or @validateDTD /
+                // @validateSchema) may rely on
+                m_data.well_formed = 0;
+                error->assign("XML: Unsupported character encoding.");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
                 freeArgsParserCtx();
                 return false;
             }
@@ -378,6 +451,12 @@ bool XML::complete(std::string *error) {
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");
                 }
+                freeArgsParserCtx();
+                return false;
+            }
+            if (!encodingIsAllowed(m_data.parsing_ctx_arg)) {
+                error->assign("XML: Unsupported character encoding.");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
                 freeArgsParserCtx();
                 return false;
             }
