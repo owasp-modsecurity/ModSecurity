@@ -326,5 +326,46 @@
       "SecRuleEngine On",
       "SecRule SERVER_NAME \"@streq [2001:db8::1]\" \"id:1,phase:1,deny,status:403\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SERVER_NAME from the Host header :: empty Host value gives an empty SERVER_NAME",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403,
+      "debug_log": "Target value: \"\" \\(Variable: SERVER_NAME\\)"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule SERVER_NAME \"@rx ^$\" \"id:1,phase:1,deny,status:403\""
+    ]
   }
 ]

@@ -499,23 +499,6 @@ int Transaction::processRequestHeaders() {
 }
 
 
-/**
- * @name    addRequestHeader
- * @brief   Adds a request header
- *
- * With this method it is possible to feed ModSecurity with a request header.
- *
- * @note This function expects a NULL terminated string, for both: key and
- *       value.
- *
- * @param key   header name.
- * @param value header value.
- *
- * @returns If the operation was successful or not.
- * @retval true Operation was successful.
- * @retval false Operation failed.
- *
- */
 /*
  * SERVER_NAME from a Host header value: the host as the web server compares
  * it when it chooses the virtual host (S006 decision 3), in lower case and
@@ -537,6 +520,23 @@ static std::string serverNameFromHost(const std::string &value) {
 }
 
 
+/**
+ * @name    addRequestHeader
+ * @brief   Adds a request header
+ *
+ * With this method it is possible to feed ModSecurity with a request header.
+ *
+ * @note This function expects a NULL terminated string, for both: key and
+ *       value.
+ *
+ * @param key   header name.
+ * @param value header value.
+ *
+ * @returns If the operation was successful or not.
+ * @retval true Operation was successful.
+ * @retval false Operation failed.
+ *
+ */
 int Transaction::addRequestHeader(const std::string& key,
     const std::string& value) {
     m_variableRequestHeadersNames.set(key, key, m_variableOffset);
