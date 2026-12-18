@@ -855,33 +855,34 @@ char *file_dirname(apr_pool_t *p, const char *filename) {
  *
  */
 int sql_hex2bytes_inplace(unsigned char *data, int len) {
-    unsigned char *d, *begin = data;
+    unsigned char *d, *begin = data, *end;
 
     if ((data == NULL)||(len == 0)) return 0;
 
-    for( d = data; *data; *d++ = *data++) {
-        if ( *data != '0' ) continue;
-        if ( tolower(*++data) != 'x' ) {
-            data--;
+    /* The input is length-delimited, and a decoded byte may be NUL
+     * (0x00), so neither the scan nor the result length may depend on
+     * a terminating NUL.
+     */
+    end = data + len;
+    for( d = data; data < end; ) {
+        /* Keep "0x" if there is no pair of hex digits after it. */
+        if ( (end - data < 4) || (data[0] != '0') || (tolower(data[1]) != 'x')
+            || !VALID_HEX(data[2]) || !VALID_HEX(data[3]) )
+        {
+            *d++ = *data++;
             continue;
         }
 
-        data++;
+        data += 2;
 
-        // Do we need to keep "0x" if no hexa after?
-        if ( !VALID_HEX(data[0]) || !VALID_HEX(data[1]) ) {
-            data-=2;
-            continue;
-        }
-
-        while ( VALID_HEX(data[0]) && VALID_HEX(data[1]) )  {
+        while ( (end - data >= 2) && VALID_HEX(data[0]) && VALID_HEX(data[1]) )  {
             *d++ = x2c(data);
             data += 2;
         }
     }
 
     *d = '\0';
-    return strlen((char *)begin);
+    return (int)(d - begin);
 }
 
 /**
