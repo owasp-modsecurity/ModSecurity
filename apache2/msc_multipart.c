@@ -289,7 +289,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         }
         else if (strcmp(name, "filename") == 0) {
             // check if the 'filename' (and not the `filename*`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename != NULL && strlen(msr->mpd->mpp->filename) != 0) {
+            if (msr->mpd->mpp->filename != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4, "Multipart: Warning: Duplicate Content-Disposition filename: %s",
                     log_escape_nq(msr->mp, value));
@@ -307,7 +307,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
         } else if (strcmp(name, "filename*") == 0) {
             // check if the 'filename*' (and not the `filename`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename_star != NULL && strlen(msr->mpd->mpp->filename_star) != 0) {
+            if (msr->mpd->mpp->filename_star != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4,
                     "Multipart: Warning: Duplicate Content-Disposition filename*: %s.",  log_escape_nq(msr->mp, value));
