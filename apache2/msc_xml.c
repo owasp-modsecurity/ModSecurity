@@ -150,6 +150,72 @@ xml_unload_external_entity(const char *URI, xmlCharEncoding enc)    {
     return NULL;
 }
 
+/**
+ * Character encodings accepted for an XML request body: Unicode and the
+ * single-byte character sets that read the ASCII bytes as ASCII. libxml2
+ * decodes the body in whatever encoding the document declares; one that
+ * is not ASCII-compatible (7-bit national variants such as KOI-7 or
+ * ISO646-DE, EBCDIC code pages, multi-byte non-Unicode sets) turns
+ * markup-free ASCII text into other letters, so the rules would read
+ * something else than an application that decodes the body as UTF-8 or
+ * by its Content-Type. Names are compared upper case and without
+ * punctuation ("utf-8", "UTF8" and "Utf_8" are the same).
+ */
+static const char *const xml_allowed_encodings[] = {
+    "UTF8", "UTF16", "UTF16LE", "UTF16BE",
+    "USASCII", "ASCII",
+    "ISOLATIN1", "LATIN1", "LATIN2", "LATIN3", "LATIN4", "LATIN5",
+    "LATIN6", "LATIN7", "LATIN8", "LATIN9", "LATIN10",
+    "ISO88591", "ISO88592", "ISO88593", "ISO88594", "ISO88595",
+    "ISO88596", "ISO88597", "ISO88598", "ISO88599", "ISO885910",
+    "ISO885911", "ISO885913", "ISO885914", "ISO885915", "ISO885916",
+    "WINDOWS1250", "WINDOWS1251", "WINDOWS1252", "WINDOWS1253",
+    "WINDOWS1254", "WINDOWS1255", "WINDOWS1256", "WINDOWS1257",
+    "WINDOWS1258",
+    "CP1250", "CP1251", "CP1252", "CP1253", "CP1254", "CP1255",
+    "CP1256", "CP1257", "CP1258",
+    "KOI8R", "KOI8U",
+    NULL
+};
+
+/**
+ * Tells whether the encoding libxml2 recorded for the document (from its
+ * XML declaration) is allowed. Without an encoding declaration libxml2
+ * reads the document as UTF-8, or as the Unicode encoding (UTF-16, UCS-4)
+ * its byte order mark or first bytes show, as the XML specification asks;
+ * such a document is accepted.
+ */
+static int xml_encoding_is_allowed(xmlParserCtxtPtr ctxt) {
+    char name[32];
+    size_t i, j = 0;
+
+    if (ctxt->encoding == NULL) {
+        return 1;
+    }
+
+    for (i = 0; ctxt->encoding[i] != '\0'; i++) {
+        char c = (char)ctxt->encoding[i];
+        if (c >= 'a' && c <= 'z') {
+            c = (char)(c - 'a' + 'A');
+        }
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+            if (j >= sizeof(name) - 1) {
+                return 0;
+            }
+            name[j++] = c;
+        }
+    }
+    name[j] = '\0';
+
+    for (i = 0; xml_allowed_encodings[i] != NULL; i++) {
+        if (strcmp(name, xml_allowed_encodings[i]) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 
 /**
  * Initialise XML parser.
@@ -331,12 +397,15 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
     if (msr->xml->parsing_ctx != NULL || msr->xml->parsing_ctx_arg != NULL) {
         if (msr->xml->parsing_ctx != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
+            int encoding_ok;
+
             /* This is how we signal the end of parsing to libxml. */
             xmlParseChunk(msr->xml->parsing_ctx, NULL, 0, 1);
 
             /* Preserve the results for our reference. */
             msr->xml->well_formed = msr->xml->parsing_ctx->wellFormed;
             msr->xml->doc = msr->xml->parsing_ctx->myDoc;
+            encoding_ok = xml_encoding_is_allowed(msr->xml->parsing_ctx);
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(msr->xml->parsing_ctx);
@@ -347,11 +416,19 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
+
+            if (!encoding_ok) {
+                /* not a document the rules (or @validateDTD / @validateSchema) may rely on */
+                msr->xml->well_formed = 0;
+                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported character encoding.");
+                return -1;
+            }
         }
 
         if (msr->xml->parsing_ctx_arg != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_OFF) {
             int rc = xmlParseChunk(msr->xml->parsing_ctx_arg, NULL, 0, 1);
+            int encoding_ok = xml_encoding_is_allowed(msr->xml->parsing_ctx_arg);
 
             xml_free_args_parser(msr);
 
@@ -362,6 +439,11 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
                 else {
                     *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document for ARGS.");
                 }
+                return -1;
+            }
+
+            if (!encoding_ok) {
+                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported character encoding.");
                 return -1;
             }
         }
