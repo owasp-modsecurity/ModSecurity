@@ -68,6 +68,18 @@
         to = from;                                                           \
     }
 
+#define warn_changed_value(to, from, notset, name)                           \
+    if (to != notset && from != notset && to != from) {                      \
+        *err << "Warning: " << name << " loaded earlier is replaced by a " \
+            << "later value." << std::endl;                                  \
+    }
+
+#define warn_changed_config(to, from, name)                                  \
+    if (to.m_set && from.m_set && to.m_value != from.m_value) {              \
+        *err << "Warning: " << name << " loaded earlier is replaced by a " \
+            << "later value." << std::endl;                                  \
+    }
+
 #define merge_xmlargparse_value(to, from, default)                               \
     if (to == PropertyNotSetConfigXMLParseXmlIntoArgs) {                                 \
         to = (from == PropertyNotSetConfigXMLParseXmlIntoArgs) ? default : from;         \
@@ -531,6 +543,23 @@ class RulesSetProperties {
         bool fromWins = false) {
 
         if (fromWins) {
+            /* Settings that users used to place before the main file, when
+             * the first load won: say when a later piece changes them. */
+            warn_changed_value(to->m_secRuleEngine, from->m_secRuleEngine,
+                PropertyNotSetRuleEngine, "SecRuleEngine");
+            warn_changed_value(to->m_requestBodyLimitAction,
+                from->m_requestBodyLimitAction, PropertyNotSetBodyLimitAction,
+                "SecRequestBodyLimitAction");
+            warn_changed_value(to->m_responseBodyLimitAction,
+                from->m_responseBodyLimitAction, PropertyNotSetBodyLimitAction,
+                "SecResponseBodyLimitAction");
+            warn_changed_config(to->m_requestBodyLimit,
+                from->m_requestBodyLimit, "SecRequestBodyLimit");
+            warn_changed_config(to->m_requestBodyNoFilesLimit,
+                from->m_requestBodyNoFilesLimit, "SecRequestBodyNoFilesLimit");
+            warn_changed_config(to->m_responseBodyLimit,
+                from->m_responseBodyLimit, "SecResponseBodyLimit");
+
             override_value(to->m_secRuleEngine, from->m_secRuleEngine,
                 PropertyNotSetRuleEngine);
             override_value(to->m_secRequestBodyAccess,
@@ -651,7 +680,7 @@ class RulesSetProperties {
          * both, and pass would undo deny).
          */
         for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
-            std::vector<std::shared_ptr<actions::Action> > *actions_from = \
+            const std::vector<std::shared_ptr<actions::Action> > *actions_from = \
                 &from->m_defaultActions[i];
             std::vector<std::shared_ptr<actions::Action> > *actions_to = \
                 &to->m_defaultActions[i];
@@ -665,8 +694,10 @@ class RulesSetProperties {
                 continue;
             }
             if (!actions_to->empty()) {
+                // i is a Phases index; SecRule phase N is index N + 1
                 *err << "Warning: SecDefaultAction for phase " \
-                    << std::to_string(i) << " replaces the one loaded " \
+                    << std::to_string(i > 1 ? i - 1 : i) \
+                    << " replaces the one loaded " \
                     << "earlier." << std::endl;
             }
             *actions_to = *actions_from;

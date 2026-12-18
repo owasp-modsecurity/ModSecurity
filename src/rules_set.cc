@@ -238,6 +238,10 @@ int RulesSet::merge(Driver *from) {
 
     amount_of_rules = m_rulesSetPhases.append(&from->m_rulesSetPhases,
         &m_parserError);
+    if (amount_of_rules < 0) {
+        /* a piece that fails to load must not change the set's settings */
+        return amount_of_rules;
+    }
     /* Another piece of configuration loaded into this set: what it sets
      * replaces what earlier pieces set. */
     mergeProperties(

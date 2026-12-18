@@ -39,6 +39,7 @@ namespace {
 
 int failures = 0;
 
+// cppcheck-suppress constParameterCallback
 void quiet_log(void *data, const void *message) {
 }
 
@@ -71,14 +72,25 @@ modsecurity::RulesSet *load(const std::vector<std::string> &pieces,
 /* Runs phases 1 and 2 for a GET of uri; returns the intervention status,
  * 200 when there is none. */
 int request(modsecurity::ModSecurity *ms, modsecurity::RulesSet *rules,
-    const char *uri) {
+    const char *uri, const std::string &body = "") {
     modsecurity::Transaction *t = msc_new_transaction(ms, rules, nullptr);
     msc_process_connection(t, "200.249.12.31", 123, "200.249.12.11", 80);
-    msc_process_uri(t, uri, "GET", "1.1");
+    msc_process_uri(t, uri, body.empty() ? "GET" : "POST", "1.1");
     msc_add_request_header(t,
         reinterpret_cast<const unsigned char *>("Host"),
         reinterpret_cast<const unsigned char *>("localhost"));
+    if (!body.empty()) {
+        msc_add_request_header(t,
+            reinterpret_cast<const unsigned char *>("Content-Type"),
+            reinterpret_cast<const unsigned char *>(
+                "application/x-www-form-urlencoded"));
+    }
     msc_process_request_headers(t);
+    if (!body.empty()) {
+        msc_append_request_body(t,
+            reinterpret_cast<const unsigned char *>(body.data()),
+            body.size());
+    }
     msc_process_request_body(t);
 
     ModSecurityIntervention it;
@@ -96,7 +108,7 @@ int request(modsecurity::ModSecurity *ms, modsecurity::RulesSet *rules,
 
 void load_case(modsecurity::ModSecurity *ms, const std::string &name,
     const std::vector<std::string> &pieces, const char *uri, int expected,
-    int expect_warnings = 0) {
+    int expect_warnings = 0, const std::string &body = "") {
     std::vector<std::string> warnings;
     std::string error;
     modsecurity::RulesSet *rules = load(pieces, &warnings, &error);
@@ -104,7 +116,7 @@ void load_case(modsecurity::ModSecurity *ms, const std::string &name,
         result(false, name, "load failed: " + error);
         return;
     }
-    int status = request(ms, rules, uri);
+    int status = request(ms, rules, uri, body);
     int count = 0;
     for (const auto &w : warnings) {
         count += w.empty() ? 0 : 1;
@@ -161,18 +173,27 @@ int main() {
     /* Sequential loads into one set. */
     load_case(ms, "a later SecRuleEngine replaces an earlier one",
         {"SecRuleEngine DetectionOnly", "SecRuleEngine On\n" + deny_evil},
-        "/?a=evil", 403);
+        "/?a=evil", 403, 1);
     load_case(ms, "the same directives in one piece (control)",
         {"SecRuleEngine DetectionOnly\nSecRuleEngine On\n" + deny_evil},
         "/?a=evil", 403);
     load_case(ms, "a later SecRuleEngine DetectionOnly replaces On",
         {"SecRuleEngine On\n" + deny_evil, "SecRuleEngine DetectionOnly"},
-        "/?a=evil", 200);
+        "/?a=evil", 200, 1);
     load_case(ms, "a later SecArgumentsLimit replaces an earlier one",
         {"SecRuleEngine On\nSecArgumentsLimit 1000",
          "SecArgumentsLimit 2\n"
          "SecRule &ARGS \"@eq 2\" \"id:2,phase:1,deny,status:403\""},
         "/?a=1&b=2&c=3", 403);
+    load_case(ms, "a later SecRequestBodyLimit replaces an earlier one, "
+        "with a warning",
+        {"SecRuleEngine On\nSecRequestBodyAccess On\n"
+         "SecRequestBodyLimit 1000000\nSecRequestBodyLimitAction Reject",
+         "SecRequestBodyLimit 10"},
+        "/", 403, 1, "a=" + std::string(100, 'x'));
+    load_case(ms, "the same SecRuleEngine again: no warning",
+        {"SecRuleEngine On", "SecRuleEngine On\n" + deny_evil},
+        "/?a=evil", 403, 0);
     load_case(ms, "a later SecDefaultAction replaces an earlier one, "
         "with a warning",
         {"SecRuleEngine On\nSecDefaultAction \"phase:2,log,auditlog,pass\"",
@@ -215,6 +236,42 @@ int main() {
     merge_case(ms, "merge: the inner SecRuleEngine is kept (unchanged)",
         "SecRuleEngine DetectionOnly", "SecRuleEngine On\n" + deny_evil,
         "/?a=evil", 403);
+
+    /* The warning names the phase as SecDefaultAction wrote it. */
+    {
+        std::vector<std::string> warnings;
+        std::string error;
+        modsecurity::RulesSet *rules = load(
+            {"SecDefaultAction \"phase:2,log,pass\"",
+             "SecDefaultAction \"phase:2,log,deny,status:403\""},
+            &warnings, &error);
+        bool ok = rules != nullptr && warnings.size() == 2
+            && warnings[1].find("phase 2 ") != std::string::npos;
+        result(ok, "the warning names phase 2 for phase:2",
+            ok ? "" : (warnings.size() == 2 ? warnings[1] : error));
+        if (rules != nullptr) {
+            msc_rules_cleanup(rules);
+        }
+    }
+
+    /* A piece that fails to load leaves the set's settings alone. */
+    {
+        modsecurity::RulesSet *rules = msc_create_rules_set();
+        const char *err = nullptr;
+        msc_rules_add(rules, ("SecRuleEngine On\n" + deny_evil).c_str(),
+            &err);
+        msc_rules_error_cleanup(err);
+        err = nullptr;
+        int ret = msc_rules_add(rules,
+            ("SecRuleEngine Off\n" + deny_evil).c_str(), &err);
+        msc_rules_error_cleanup(err);
+        int status = request(ms, rules, "/?a=evil");
+        msc_rules_cleanup(rules);
+        result(ret < 0 && status == 403,
+            "a piece that fails to load does not change SecRuleEngine",
+            "ret " + std::to_string(ret) + ", status "
+            + std::to_string(status));
+    }
 
     msc_cleanup(ms);
     return failures > 0 ? 1 : 0;
