@@ -90,6 +90,7 @@ class Driver;
 #include "src/actions/transformations/trim_right.h"
 #include "src/actions/transformations/escape_seq_decode.h"
 #include "src/actions/transformations/base64_decode_ext.h"
+#include "src/actions/transformations/base64_url_decode_ext.h"
 #include "src/actions/transformations/base64_decode.h"
 #include "src/actions/transformations/trim.h"
 #include "src/actions/transformations/cmd_line.h"
@@ -553,6 +554,7 @@ using namespace modsecurity::operators;
   ACTION_TRANSFORMATION_BASE_64_ENCODE         "ACTION_TRANSFORMATION_BASE_64_ENCODE"
   ACTION_TRANSFORMATION_BASE_64_DECODE         "ACTION_TRANSFORMATION_BASE_64_DECODE"
   ACTION_TRANSFORMATION_BASE_64_DECODE_EXT     "ACTION_TRANSFORMATION_BASE_64_DECODE_EXT"
+  ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT "ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT"
   ACTION_TRANSFORMATION_CMD_LINE               "ACTION_TRANSFORMATION_CMD_LINE"
   ACTION_TRANSFORMATION_COMPRESS_WHITESPACE    "ACTION_TRANSFORMATION_COMPRESS_WHITESPACE"
   ACTION_TRANSFORMATION_CSS_DECODE             "ACTION_TRANSFORMATION_CSS_DECODE"
@@ -3010,6 +3012,10 @@ act:
    | ACTION_TRANSFORMATION_BASE_64_DECODE_EXT
       {
         ACTION_CONTAINER($$, new actions::transformations::Base64DecodeExt($1));
+      }
+    | ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT
+      {
+        ACTION_CONTAINER($$, new actions::transformations::Base64UrlDecodeExt($1));
       }
     | ACTION_TRANSFORMATION_CMD_LINE
       {
