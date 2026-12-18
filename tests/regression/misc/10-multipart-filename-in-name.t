@@ -1,15 +1,15 @@
-### modsecurity.conf-recommended rule 200014: filename parameter inside a quoted part name
+### modsecurity.conf-recommended rule 200016: filename parameter inside a quoted part name
 ###
 ### Each test loads modsecurity.conf-recommended from the source tree (the
 ### shipped file, not a copy), switches the engine on, removes the other
 ### request body deny rules and adds reference rules that tell how
 ### ModSecurity read the part: REQBODY_ERROR -> 401, upload (FILES) -> 409,
-### form field (ARGS_POST_NAMES) -> 406. Rule 200014 denies with 400.
+### form field (ARGS_POST_NAMES) -> 406. Rule 200016 denies with 400.
 
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C0 normal upload passes",
+	comment => "modsecurity.conf-recommended rule 200016: C0 normal upload passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -41,7 +41,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C1 normal field passes",
+	comment => "modsecurity.conf-recommended rule 200016: C1 normal field passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -73,7 +73,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C2 field name a;b passes",
+	comment => "modsecurity.conf-recommended rule 200016: C2 field name a;b passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -105,7 +105,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C3 field name a; b passes",
+	comment => "modsecurity.conf-recommended rule 200016: C3 field name a; b passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -137,7 +137,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C4 field name containing xfilename= passes",
+	comment => "modsecurity.conf-recommended rule 200016: C4 field name containing xfilename= passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -169,7 +169,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C5 upload with a 255-byte filename passes",
+	comment => "modsecurity.conf-recommended rule 200016: C5 upload with a 255-byte filename passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -201,7 +201,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C6 field with a 200-byte name passes",
+	comment => "modsecurity.conf-recommended rule 200016: C6 field with a 200-byte name passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -233,7 +233,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C7 upload with filename and filename* passes",
+	comment => "modsecurity.conf-recommended rule 200016: C7 upload with filename and filename* passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -265,7 +265,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: C8 upload with an escaped backslash at the end of the name passes",
+	comment => "modsecurity.conf-recommended rule 200016: C8 upload with an escaped backslash at the end of the name passes",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -297,7 +297,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R0 filename= inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R0 filename= inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -316,7 +316,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -332,7 +332,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R1 filename= after a blank inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R1 filename= after a blank inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -351,7 +351,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -367,7 +367,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R2 filename= without blanks inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R2 filename= without blanks inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -386,7 +386,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -402,7 +402,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R3 filename= at the end of the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R3 filename= at the end of the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -421,7 +421,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -437,7 +437,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R4 filename*= inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R4 filename*= inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -456,7 +456,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -472,7 +472,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R5 upper-case FILENAME= inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R5 upper-case FILENAME= inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -491,7 +491,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -507,7 +507,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R7 filename= inside the quoted name before a real filename is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R7 filename= inside the quoted name before a real filename is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -526,7 +526,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -542,7 +542,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R8 filename= after an escaped quote inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R8 filename= after an escaped quote inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -561,7 +561,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -577,7 +577,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R10 filename= after a tab inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R10 filename= after a tab inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -596,7 +596,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -612,7 +612,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R11 filename= inside a long quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R11 filename= inside a long quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -631,7 +631,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -647,7 +647,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R12 filename= after a lone backslash and a blank inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R12 filename= after a lone backslash and a blank inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -666,7 +666,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -682,7 +682,7 @@
 
 {
 	type => "misc",
-	comment => "modsecurity.conf-recommended rule 200014: R13 filename= right after a lone backslash inside the quoted name is rejected",
+	comment => "modsecurity.conf-recommended rule 200016: R13 filename= right after a lone backslash inside the quoted name is rejected",
 	conf => sub {
 		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
 		my $conf = join('', <C>);
@@ -701,7 +701,7 @@
 		);
 	},
 	match_log => {
-		error => [ qr/\[id "200014"\]/, 1 ],
+		error => [ qr/\[id "200016"\]/, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
