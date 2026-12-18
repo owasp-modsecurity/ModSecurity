@@ -516,6 +516,27 @@ int Transaction::processRequestHeaders() {
  * @retval false Operation failed.
  *
  */
+/*
+ * SERVER_NAME from a Host header value: the host as the web server compares
+ * it when it chooses the virtual host (S006 decision 3), in lower case and
+ * without the port and a trailing dot. An IPv6 literal keeps its brackets.
+ */
+static std::string serverNameFromHost(const std::string &value) {
+    std::string host;
+    if (!value.empty() && value[0] == '[') {
+        const size_t end = value.find(']');
+        host = (end == std::string::npos) ? value : value.substr(0, end + 1);
+    } else {
+        host = value.substr(0, value.find(':'));
+    }
+    host = utils::string::tolower(host);
+    while (!host.empty() && host.back() == '.') {
+        host.pop_back();
+    }
+    return host;
+}
+
+
 int Transaction::addRequestHeader(const std::string& key,
     const std::string& value) {
     m_variableRequestHeadersNames.set(key, key, m_variableOffset);
@@ -616,8 +637,7 @@ int Transaction::addRequestHeader(const std::string& key,
     }
 
     if (keyl == "host") {
-        std::vector<std::string> host = utils::string::split(value, ':');
-        m_variableServerName.set(host[0], m_variableOffset);
+        m_variableServerName.set(serverNameFromHost(value), m_variableOffset);
     }
     m_variableOffset = m_variableOffset + value.size() + 1;
 
