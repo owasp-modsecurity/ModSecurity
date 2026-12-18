@@ -305,11 +305,13 @@ bool XML::processChunk(const char *buf, unsigned int size,
     if (m_data.parsing_ctx != NULL &&
         m_transaction->m_secXMLParseXmlIntoArgs
         != RulesSetProperties::OnlyArgsConfigXMLParseXmlIntoArgs) {
-        xmlParseChunk(m_data.parsing_ctx, buf, size, 0);
+        // libxml2 can stop on an input it cannot decode without clearing
+        // wellFormed, so its return value is checked too
+        int rc = xmlParseChunk(m_data.parsing_ctx, buf, size, 0);
         if (m_data.xml_parser_state) {
             m_data.xml_parser_state->parsing_ctx_arg = m_data.parsing_ctx_arg;
         }
-        if (m_data.parsing_ctx->wellFormed != 1) {
+        if (rc != 0 || m_data.parsing_ctx->wellFormed != 1) {
             error->assign("XML: Failed to parse document.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
             return false;
@@ -324,8 +326,8 @@ bool XML::processChunk(const char *buf, unsigned int size,
             m_transaction->m_secXMLParseXmlIntoArgs
               == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
         ) {
-        xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0);
-        if (m_data.parsing_ctx_arg->wellFormed != 1) {
+        if (xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0) != 0
+            || m_data.parsing_ctx_arg->wellFormed != 1) {
             error->assign("XML: Failed to parse document for ARGS.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document for ARGS.");
             return false;
@@ -343,11 +345,17 @@ bool XML::complete(std::string *error) {
             m_transaction->m_secXMLParseXmlIntoArgs
             != RulesSetProperties::OnlyArgsConfigXMLParseXmlIntoArgs) {
             /* This is how we signal the end of parsing to libxml. */
-            xmlParseChunk(m_data.parsing_ctx, NULL, 0, 1);
+            int rc = xmlParseChunk(m_data.parsing_ctx, NULL, 0, 1);
 
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
+            /* libxml2 can stop on an input it cannot decode without
+             * clearing wellFormed and without building a document: that is
+             * not a successful parse either. */
+            if (rc != 0 || m_data.doc == NULL) {
+                m_data.well_formed = 0;
+            }
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(m_data.parsing_ctx);
