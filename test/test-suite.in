@@ -222,6 +222,7 @@ TESTS+=test/test-cases/secrules-language-tests/operators/contains.json
 TESTS+=test/test-cases/secrules-language-tests/operators/containsWord.json
 TESTS+=test/test-cases/secrules-language-tests/operators/detectSQLi.json
 TESTS+=test/test-cases/secrules-language-tests/operators/detectXSS.json
+TESTS+=test/test-cases/unit/transformation-css-decode.json
 TESTS+=test/test-cases/unit/operator-libinjection-error.json
 TESTS+=test/test-cases/unit/operator-ipmatch-nul.json
 TESTS+=test/test-cases/unit/operator-pm-fail-links.json
