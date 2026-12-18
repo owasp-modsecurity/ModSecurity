@@ -365,8 +365,13 @@ static int l_setvar(lua_State *L) {
     msre_rule *rule = NULL;
     const char *var_value = NULL;
     const char *var_name = NULL;
+    size_t value_len = 0;
+    size_t name_len = 0;
     int nargs = lua_gettop(L);
+    char *col_name = NULL;
     char *chr = NULL;
+    apr_table_t *target_col = NULL;
+    msc_string *var = NULL;
 
     lua_getglobal(L, "__msr");
     msr = (modsec_rec *)lua_topointer(L, -1);
@@ -382,19 +387,64 @@ static int l_setvar(lua_State *L) {
         msr_log(msr, 8, "m.setvar: Failed m.setvar function must have 2 arguments");
         return 0;
     }
-    var_value = luaL_checkstring (L, 2);
-    var_name = luaL_checkstring (L, 1);
+    var_value = luaL_checklstring (L, 2, &value_len);
+    var_name = luaL_checklstring (L, 1, &name_len);
+
+    /* The script's strings are stored as given: with their length (they
+     * may contain NUL bytes), and not read as setvar syntax (no macro
+     * expansion, no "+" or "-" relative change, no "!" unset).
+     */
+    if (memchr(var_name, '\0', name_len) != NULL) {
+        if (msr->txcfg->debuglog_level >= 3) {
+            msr_log(msr, 3, "m.setvar: The variable name contains a NUL byte: %s",
+                log_escape_nq_ex(msr->mp, var_name, name_len));
+        }
+        return 0;
+    }
+    col_name = apr_pstrmemdup(msr->mp, var_name, name_len);
+    var = apr_pcalloc(msr->mp, sizeof(msc_string));
+    var->value = apr_pstrmemdup(msr->mp, var_value, value_len);
+    var->value_len = value_len;
 
     lua_pop(L,2);
 
-    chr = strchr((char *)var_name,0x2e);
+    chr = strchr(col_name,0x2e);
 
     if(chr == NULL) {
         msr_log(msr, 8, "m.setvar: Must specify a collection using dot character - ie m.setvar(tx.myvar,mydata)");
         return 0;
     }
 
-    msre_action_setvar_execute(msr,msr->msc_rule_mptmp,rule,(char *)var_name,(char *)var_value);
+    *chr = '\0';
+    var->name = chr + 1;
+    var->name_len = strlen(var->name);
+
+    if (strcasecmp(col_name, "tx") == 0) {
+        target_col = msr->tx_vars;
+    } else {
+        target_col = (apr_table_t *)apr_table_get(msr->collections, col_name);
+    }
+
+    if (target_col == NULL) {
+        if (msr->txcfg->debuglog_level >= 3) {
+            msr_log(msr, 3, "m.setvar: Could not set variable \"%s.%s\" as the collection does not exist.",
+                log_escape(msr->mp, col_name), log_escape(msr->mp, var->name));
+        }
+        return 0;
+    }
+
+    apr_table_setn(target_col, var->name, (void *)var);
+
+    /* Make note of the change so that the collection is persisted. */
+    apr_table_set(msr->collections_dirty, col_name, "1");
+
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "m.setvar: Set variable \"%s.%s\" to \"%s\".",
+            log_escape(msr->mp, col_name),
+            log_escape_ex(msr->mp, var->name, var->name_len),
+            log_escape_ex(msr->mp, var->value, var->value_len));
+    }
+
     return 0;
 }
 
