@@ -793,9 +793,47 @@ static int msre_fn_parityOdd7bit_execute(apr_pool_t *mptmp, unsigned char *input
 */
 static int msre_fn_base64DecodeExt_execute(apr_pool_t *mptmp, unsigned char *input, long int input_len, char **rval, long int *rval_len)
 {
-    *rval_len = input_len;
-    *rval = apr_palloc(mptmp, *rval_len);
+    /* One byte more than the input, for the terminating NUL. */
+    *rval = apr_palloc(mptmp, input_len + 1);
     *rval_len = decode_base64_ext(*rval, (const unsigned char *)input, input_len);
+
+    return *rval_len ? 1 : 0;
+}
+
+/**
+* \brief Base64 decoding of the URL-safe alphabet (RFC 4648, section 5)
+*
+* Decodes like base64DecodeExt, but reads '-' and '_' as the digits 62
+* and 63. '+' and '/' keep their standard meaning.
+*
+* \param mptmp Pointer to resource pool
+* \param input Pointer to input data
+* \param input_len Input data length
+* \param rval Pointer to decoded buffer
+* \param rval_len Decoded buffer length
+*
+* \retval 0 On failure
+* \retval 1 On Success
+*/
+static int msre_fn_base64UrlDecodeExt_execute(apr_pool_t *mptmp, unsigned char *input, long int input_len, char **rval, long int *rval_len)
+{
+    unsigned char *data;
+    long int i;
+
+    data = apr_palloc(mptmp, input_len + 1);
+    for (i = 0; i < input_len; i++) {
+        if (input[i] == '-') {
+            data[i] = '+';
+        } else if (input[i] == '_') {
+            data[i] = '/';
+        } else {
+            data[i] = input[i];
+        }
+    }
+
+    /* One byte more than the input, for the terminating NUL. */
+    *rval = apr_palloc(mptmp, input_len + 1);
+    *rval_len = decode_base64_ext(*rval, data, input_len);
 
     return *rval_len ? 1 : 0;
 }
@@ -1050,6 +1088,12 @@ void msre_engine_register_default_tfns(msre_engine *engine) {
     msre_engine_tfn_register(engine,
         "base64DecodeExt",
         msre_fn_base64DecodeExt_execute
+    );
+
+    /* base64UrlDecodeExt */
+    msre_engine_tfn_register(engine,
+        "base64UrlDecodeExt",
+        msre_fn_base64UrlDecodeExt_execute
     );
 
 }

@@ -59,16 +59,17 @@
 #define S_ISUID 04000
 #endif /* defined(WIN32 || NETWARE) */
 
-/* Base64 tables used in decodeBase64Ext */
-static const char b64_pad = '=';
-
+/* Base64 table used in decode_base64_ext(): the standard alphabet only
+ * (RFC 4648, section 4). Every other byte, including '=', NUL, '-' and
+ * '_', maps to a negative value and is skipped.
+ */
 static const short b64_reverse_t[256] = {
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
-  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, 62, -2, 63,
+  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, -2, -2, 63,
   52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -2, -2, -2, -2, -2, -2,
   -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, 63,
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, -2,
   -2, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
   41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -2, -2, -2, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -453,31 +454,26 @@ int parse_boolean(const char *input) {
 
 /** \brief Decode Base64 data with special chars
  *
- * \param plain_text Pointer to plain text data
+ * \param plain_text Pointer to plain text data, at least input_len + 1 bytes
  * \param input Pointer to input data
  * \param input_len Input data length
  *
- * \retval 0 On failure
- * \retval string length On Success
+ * \retval decoded length (plain_text is always NUL-terminated)
  */
 int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)   {
     const unsigned char *encoded = input;
-    int i = 0, j = 0, k = 0;
+    int i = 0, j = 0;
     int ch = 0;
 
-    while ((ch = *encoded++) != '\0' && input_len-- > 0) {
-        if (ch == b64_pad) {
-            if (*encoded != '=' && (i % 4) == 1) {
-                return 0;
-            }
+    /* Decode the whole input as one stream of digits. Bytes outside the
+     * alphabet are skipped wherever they occur, so a stray '=' or NUL does
+     * not end decoding. Leftover digits at the end give one byte for two
+     * digits, two bytes for three, and nothing for a single one.
+     */
+    while (input_len-- > 0) {
+        ch = b64_reverse_t[*encoded++];
+        if (ch < 0) {
             continue;
-        }
-
-        ch = b64_reverse_t[ch];
-        if (ch < 0 || ch == -1) {
-            continue;
-        } else if (ch == -2) {
-            return 0;
         }
         switch(i % 4) {
             case 0:
@@ -496,18 +492,6 @@ int decode_base64_ext(char *plain_text, const unsigned char *input, int input_le
                 break;
         }
         i++;
-    }
-
-    k = j;
-    if (ch == b64_pad) {
-        switch(i % 4) {
-            case 1:
-                return 0;
-            case 2:
-                k++;
-            case 3:
-                plain_text[k] = 0;
-        }
     }
 
     plain_text[j] = '\0';
