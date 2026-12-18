@@ -73,9 +73,9 @@
 },
 
 # The same with SecRuleEngine DetectionOnly and SecRequestBodyLimitAction Reject
-# (Reject comes from a <Location>: in one context, DetectionOnly turns Reject
-# into ProcessPartial). Nothing stops reading at the limit here, so the stream
-# must hold the whole body.
+# (Reject from a <Location>). DetectionOnly never interrupts, so Reject behaves
+# as ProcessPartial there: reading stops after the bucket that goes over the
+# limit, as in the case above, and the stream does not hold the whole body.
 {
 	type => "config",
 	comment => "SecStreamInBodyInspection (DetectionOnly with Reject, first bucket larger than SecRequestBodyLimit)",
@@ -93,8 +93,7 @@
 	),
 	match_log => {
 		debug => [ qr/Input filter: Bucket type \S+ contains (?:409[7-9]|4[1-9]\d\d|[5-9]\d{3}|\d{5,}) bytes\./, 1 ],
-		error => [ qr/Pattern match .* at STREAM_INPUT_BODY\. .*id "500312"/, 1 ],
-		-error => [ qr/AddressSanitizer|exit signal/, 1 ],
+		-error => [ qr/AddressSanitizer|exit signal|id "500312"/, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,

@@ -314,21 +314,21 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
 
             /* Check request body limit (should only trigger on chunked requests). */
             if (msr->reqbody_length + buflen > (apr_size_t)msr->txcfg->reqbody_limit) {
-                if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
+                if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                     *error_msg = apr_psprintf(msr->mp, "Request body is larger than the "
                             "configured limit (%ld).", msr->txcfg->reqbody_limit);
                     return HTTP_REQUEST_ENTITY_TOO_LARGE;
-                } else if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
+                } else if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
 
                     *error_msg = apr_psprintf(msr->mp, "Request body is larger than the "
                             "configured limit (%ld).", msr->txcfg->reqbody_limit);
 
-                } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
+                } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
 
                     *error_msg = apr_psprintf(msr->mp, "Request body is larger than the "
                             "configured limit (%ld).", msr->txcfg->reqbody_limit);
 
-                } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)){
+                } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT)){
 
                     *error_msg = apr_psprintf(msr->mp, "Request body is larger than the "
                             "configured limit (%ld).", msr->txcfg->reqbody_limit);
@@ -356,20 +356,20 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
             if (buflen != 0) {
                 int rcbs = modsecurity_request_body_store(msr, buf, buflen, error_msg);
 
-                if (msr->reqbody_length > (apr_size_t)msr->txcfg->reqbody_limit && msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
+                if (msr->reqbody_length > (apr_size_t)msr->txcfg->reqbody_limit && msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
                     finished_reading = 1;
                 }
 
                 if (rcbs < 0) {
                     if (rcbs == -5) {
-                        if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
+                        if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                             *error_msg = apr_psprintf(msr->mp, "Request body no files data length is larger than the "
                                     "configured limit (%ld).", msr->txcfg->reqbody_no_files_limit);
                             return HTTP_REQUEST_ENTITY_TOO_LARGE;
-                        } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
+                        } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
                             *error_msg = apr_psprintf(msr->mp, "Request body no files data length is larger than the "
                                     "configured limit (%ld).", msr->txcfg->reqbody_no_files_limit);
-                        } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
+                        } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)) {
                             *error_msg = apr_psprintf(msr->mp, "Request body no files data length is larger than the "
                                     "configured limit (%ld).", msr->txcfg->reqbody_no_files_limit);
                         } else {
@@ -379,7 +379,7 @@ apr_status_t read_request_body(modsec_rec *msr, char **error_msg) {
                         }
                     }
 
-                    if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT))
+                    if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT))
                         return HTTP_INTERNAL_SERVER_ERROR;
                 }
 
@@ -507,7 +507,7 @@ int output_filter_check(modsec_rec *msr, request_rec *r, int log_messages) {
      * process partial response bodies.
      */
 
-    if (msr->txcfg->of_limit_action == RESPONSE_BODY_LIMIT_ACTION_PARTIAL) {
+    if (msc_resbody_limit_action(msr) == RESPONSE_BODY_LIMIT_ACTION_PARTIAL) {
         return 1;
     }
 
@@ -967,7 +967,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
                  * about it.
                  */
                 msr->outbound_error = 1;
-                if (msr->txcfg->of_limit_action == RESPONSE_BODY_LIMIT_ACTION_REJECT) {
+                if (msc_resbody_limit_action(msr) == RESPONSE_BODY_LIMIT_ACTION_REJECT) {
                     /* Reject response. */
                     msr_log(msr, 1, "Output filter: Response body too large (over limit of %ld, "
                             "total not specified).", msr->txcfg->of_limit);
