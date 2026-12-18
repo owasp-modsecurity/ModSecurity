@@ -554,12 +554,14 @@ void RuleWithActions::performLogging(Transaction *trans,
              * says that further matches are not logged. The rule's other
              * actions still run for every match. The messages of the rule
              * being evaluated are the last ones in the list, so counting
-             * from the end stops after at most the limit plus one.
+             * from the end stops after at most the limit plus one. A chained
+             * rule logs with the message of its chain starter, so messages
+             * are counted by the starter: a chain shares one limit.
              */
             size_t logged = 0;
             for (auto it = trans->m_rulesMessages.crbegin();
                 it != trans->m_rulesMessages.crend()
-                && &it->m_rule == this
+                && &it->m_rule == &ruleMessage.m_rule
                 && logged <= kMultiMatchMessageLimit; ++it) {
                 logged++;
             }
@@ -579,6 +581,7 @@ void RuleWithActions::performLogging(Transaction *trans,
                     + " messages per rule).";
                 last.m_data.clear();
                 last.m_match.clear();
+                last.m_reference.clear();
 
                 /* warn */
                 trans->m_rulesMessages.push_back(last);
