@@ -144,6 +144,37 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
 
 }
 
+/**
+ * The ARGS parser does not resolve entities: libxml2 asks this handler for
+ * every reference to an entity other than the five predefined ones, in
+ * element text and in attribute values. When the DOCTYPE has an external
+ * identifier, libxml2 only warns about an entity it cannot find and goes on
+ * without its text, so the text would silently be missing from the argument
+ * while the application may expand it. Treat any such reference as a parse
+ * error of the document for ARGS. Inside the DTD (inSubset) libxml2 also
+ * calls this handler for each entity declaration; those are not references
+ * in the document and are left alone here.
+ */
+static xmlEntityPtr msc_xml_on_get_entity(void *ctx, const xmlChar *name) {
+
+    modsec_rec * msr = (modsec_rec *)ctx;
+    xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)msr->xml->parsing_ctx_arg;
+
+    if (ctxt != NULL && ctxt->inSubset != 0) {
+        return NULL;
+    }
+
+    if (msr->xml->xml_error == NULL) {
+        msr->xml->xml_error = apr_psprintf(msr->mp,
+            "XML: Unresolved entity reference in document for ARGS.");
+    }
+    if (msr->xml->parsing_ctx_arg != NULL) {
+        xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+    }
+
+    return NULL;
+}
+
 
 static xmlParserInputBufferPtr
 xml_unload_external_entity(const char *URI, xmlCharEncoding enc)    {
@@ -181,6 +212,7 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         msr->xml->sax_handler->startElementNs = msc_xml_on_start_elementns;
         msr->xml->sax_handler->endElementNs = msc_xml_on_end_elementns;
         msr->xml->sax_handler->characters = msc_xml_on_characters;
+        msr->xml->sax_handler->getEntity = msc_xml_on_get_entity;
 
         // set the parser state struct
         msr->xml->xml_parser_state                  = apr_pcalloc(msr->mp, sizeof(msc_xml_parser_state));
@@ -355,7 +387,7 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
 
             xml_free_args_parser(msr);
 
-            if (rc != 0) {
+            if (rc != 0 || msr->xml->xml_error != NULL) {
                 if (msr->xml->xml_error) {
                     *error_msg = msr->xml->xml_error;
                 }
