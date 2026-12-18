@@ -14,6 +14,134 @@
 
 #include "msc_xml.h"
 
+/**
+ * Appends datalen bytes to the NUL terminated buffer *buf, which holds *len
+ * bytes in *size allocated bytes. The buffer grows geometrically, so building
+ * a path or a value costs memory and time linear in its final length, however
+ * many pieces it arrives in. Returns -1 if the memory could not be allocated.
+ */
+static int msc_xml_buf_append(apr_pool_t *mp, char **buf, size_t *len,
+    size_t *size, const char *data, size_t datalen)
+{
+    size_t needed;
+
+    if (datalen > (size_t)-1 - *len - 1) return -1;
+    needed = *len + datalen + 1; // +1 for the '\0'
+
+    if (*buf == NULL || needed > *size) {
+        size_t newsize = (*size > 0) ? *size : 64;
+        char *newbuf;
+
+        while (newsize < needed) {
+            if (newsize > (size_t)-1 / 2) {
+                newsize = needed;
+                break;
+            }
+            newsize *= 2;
+        }
+        newbuf = apr_palloc(mp, newsize);
+        if (newbuf == NULL) return -1;
+        if (*buf != NULL && *len > 0) memcpy(newbuf, *buf, *len);
+        *buf = newbuf;
+        *size = newsize;
+    }
+
+    if (datalen > 0) memcpy(*buf + *len, data, datalen);
+    *len += datalen;
+    (*buf)[*len] = '\0';
+
+    return 0;
+}
+
+/**
+ * Tells whether the text is empty or only the white space between two
+ * tags (line ends, indentation).
+ */
+static int msc_xml_is_blank(const char *text, size_t len) {
+    size_t i;
+
+    if (text == NULL) return 1;
+    for (i = 0; i < len; i++) {
+        if (text[i] != ' ' && text[i] != '\t' && text[i] != '\n' && text[i] != '\r') return 0;
+    }
+
+    return 1;
+}
+
+/**
+ * Adds one XML argument (element text or attribute value), observing
+ * SecArgumentsLimit. Returns -1 if the limit was reached; the parser is
+ * then stopped.
+ */
+static int msc_xml_add_argument(modsec_rec *msr, char *name, size_t name_len,
+    char *value, size_t value_len)
+{
+    if (value == NULL) {
+        value = apr_pstrndup(msr->mp, "", 0);
+        value_len = 0;
+    }
+
+    if (apr_table_elts(msr->arguments)->nelts >= msr->txcfg->arguments_limit) {
+        if (msr->txcfg->debuglog_level >= 4) {
+            msr_log(msr, 4, "Skipping request argument, over limit (XML): name \"%s\", value \"%s\"",
+                    log_escape_ex(msr->mp, name, name_len),
+                    log_escape_ex(msr->mp, value, value_len));
+        }
+        msr->msc_reqbody_error = 1;
+        msr->xml->xml_error = apr_psprintf(msr->mp, "More than %ld ARGS (GET + XML)", msr->txcfg->arguments_limit);
+        if (msr->xml->parsing_ctx_arg != NULL) {
+            xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+        }
+        return -1;
+    }
+
+    msc_arg * arg = (msc_arg *) apr_pcalloc(msr->mp, sizeof(msc_arg));
+
+    arg->name = name;
+    arg->name_len = name_len;
+    arg->value = value;
+    arg->value_len = value_len;
+    arg->value_origin_len = arg->value_len;
+    arg->origin = "XML";
+
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "Adding XML argument '%s' with value '%s'",
+            arg->name, arg->value);
+    }
+
+    apr_table_addn(msr->arguments,
+        log_escape_nq_ex(msr->mp, arg->name, arg->name_len), (void *) arg);
+
+    return 1;
+}
+
+/**
+ * Copies an attribute value. Without entity substitution libxml2 hands an
+ * ampersand ("&amp;" or "&#38;" in the body) to the SAX handler as the
+ * five characters "&#38;"; every other predefined entity and character
+ * reference arrives decoded. Turn "&#38;" back into "&".
+ */
+static char *msc_xml_attribute_value(apr_pool_t *mp, const char *value,
+    size_t len, size_t *outlen)
+{
+    char *out = apr_palloc(mp, len + 1);
+    size_t i = 0, j = 0;
+
+    while (i < len) {
+        if (value[i] == '&' && len - i >= 5 && memcmp(value + i, "&#38;", 5) == 0) {
+            out[j++] = '&';
+            i += 5;
+        }
+        else {
+            out[j++] = value[i++];
+        }
+    }
+    out[j] = '\0';
+    *outlen = j;
+
+    return out;
+}
+
 static void msc_xml_on_start_elementns(
     void *ctx,
     const xmlChar *localname,
@@ -38,19 +166,41 @@ static void msc_xml_on_start_elementns(
     xml_parser_state->currpath = newpath;
     xml_parser_state->currpathbufflen += taglen + 1; // +1 for the '.' character here too
 
+    // the text of every open element is kept in the currval buffer, one
+    // after the other; the parent's text stays there while this child is
+    // open, and the child's text starts where the parent's ends
     int *new_stack_item = (int *)apr_array_push(xml_parser_state->has_child_stack);
     *new_stack_item = 0;
+    msc_xml_text *new_text_item = (msc_xml_text *)apr_array_push(xml_parser_state->text_stack);
+    new_text_item->start = xml_parser_state->currvalbufflen;
     xml_parser_state->depth++;
-    // set the current value to null
-    // this is necessary because if there is any text between the tags (new line, etc)
-    // it will be added to the current value
-    xml_parser_state->currval = NULL;
-    xml_parser_state->currvalbufflen = 0;
 
     // if there is an item before the current one we set that has a child
     if (xml_parser_state->depth > 1) {
         int *parent_stack_item = &((int *)xml_parser_state->has_child_stack->elts)[xml_parser_state->has_child_stack->nelts - 2];
         *parent_stack_item = 1;
+    }
+
+    // every attribute written in the body becomes an argument named
+    // <path>.@<name> (<path>.@<prefix>:<name> with a namespace prefix);
+    // libxml2 passes them as 5-tuples (localname, prefix, URI, value,
+    // value end), the value is not NUL terminated, and the last
+    // nb_defaulted ones are defaults from the DTD, not from the body
+    int i;
+    for (i = 0; i < nb_attributes - nb_defaulted; i++) {
+        const char *attrname = (const char *)attributes[i * 5];
+        const char *attrprefix = (const char *)attributes[i * 5 + 1];
+        const char *value = (const char *)attributes[i * 5 + 3];
+        size_t valuelen = (size_t)((const char *)attributes[i * 5 + 4] - value);
+        size_t argvaluelen = 0;
+        char *argvalue = msc_xml_attribute_value(msr->mp, value, valuelen, &argvaluelen);
+        char *argname = (attrprefix != NULL)
+            ? apr_pstrcat(msr->mp, xml_parser_state->currpath, ".@", attrprefix, ":", attrname, NULL)
+            : apr_pstrcat(msr->mp, xml_parser_state->currpath, ".@", attrname, NULL);
+
+        if (msc_xml_add_argument(msr, argname, strlen(argname), argvalue, argvaluelen) < 0) {
+            break;
+        }
     }
 
 }
@@ -66,47 +216,23 @@ static void msc_xml_on_end_elementns(
     modsec_rec * msr = (modsec_rec *)ctx;
     msc_xml_parser_state * xml_parser_state = msr->xml->xml_parser_state;
 
-    // if the node is a leaf we add it as argument
+    // if the node is a leaf we add it as argument; an element with children
+    // is added too when its own text (mixed content) is more than the white
+    // space between the tags
     // get the top item from the stack which tells this info
     int * top_stack_item = apr_array_pop(xml_parser_state->has_child_stack);
-    if (*top_stack_item == 0) {
+    msc_xml_text * top_text_item = apr_array_pop(xml_parser_state->text_stack);
+    size_t textstart = top_text_item->start;
+    const char *text = (xml_parser_state->currval != NULL) ? xml_parser_state->currval + textstart : NULL;
+    size_t textlen = xml_parser_state->currvalbufflen - textstart;
 
-        if (apr_table_elts(msr->arguments)->nelts >= msr->txcfg->arguments_limit) {
-            if (msr->txcfg->debuglog_level >= 4) {
-                msr_log(msr, 4, "Skipping request argument, over limit (XML): name \"%s\", value \"%s\"",
-                        log_escape_ex(msr->mp, xml_parser_state->currpath, xml_parser_state->currpathbufflen),
-                        log_escape_ex(msr->mp,
-                                      (xml_parser_state->currval == NULL ? apr_pstrndup(msr->mp, "", 0) : xml_parser_state->currval),
-                                      xml_parser_state->currvalbufflen
-                                     )
-                        );
-            }
-            msr->msc_reqbody_error = 1;
-            msr->xml->xml_error = apr_psprintf(msr->mp, "More than %ld ARGS (GET + XML)", msr->txcfg->arguments_limit);
-            if (msr->xml->parsing_ctx_arg != NULL) {
-                xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
-            }
-        }
-        else {
-
-            msc_arg * arg = (msc_arg *) apr_pcalloc(msr->mp, sizeof(msc_arg));
-
-            arg->name = xml_parser_state->currpath;
-            arg->name_len = xml_parser_state->currpathbufflen;
-            arg->value = (xml_parser_state->currval == NULL) ? apr_pstrndup(msr->mp, "", 0) : xml_parser_state->currval;
-            arg->value_len = xml_parser_state->currvalbufflen;
-            arg->value_origin_len = arg->value_len;
-            arg->origin = "XML";
-
-            if (msr->txcfg->debuglog_level >= 9) {
-                msr_log(msr, 9, "Adding XML argument '%s' with value '%s'",
-                    arg->name, arg->value);
-            }
-
-            apr_table_addn(msr->arguments,
-                log_escape_nq_ex(msr->mp, arg->name, arg->name_len), (void *) arg);
-        } // end else
-    } // end top_stack_item == 0
+    if (*top_stack_item == 0 || !msc_xml_is_blank(text, textlen)) {
+        // the value buffer is reused for the next elements, so the
+        // argument gets its own copy
+        msc_xml_add_argument(msr, xml_parser_state->currpath, xml_parser_state->currpathbufflen,
+            (text == NULL) ? NULL : apr_pstrmemdup(msr->mp, text, textlen),
+            textlen);
+    }
 
     // decrease the length of current path length - +1 because of the '\0'
     xml_parser_state->pathlen -= (taglen + 1);
@@ -117,8 +243,11 @@ static void msc_xml_on_end_elementns(
     xml_parser_state->currpathbufflen = xml_parser_state->pathlen - 1;
 
     xml_parser_state->depth--;
-    xml_parser_state->currval = NULL;
-    xml_parser_state->currvalbufflen = 0;
+    // drop this element's text; the parent continues after its own text
+    xml_parser_state->currvalbufflen = textstart;
+    if (xml_parser_state->currval != NULL) {
+        xml_parser_state->currval[textstart] = '\0';
+    }
 }
 
 static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
@@ -127,15 +256,13 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
     msc_xml_parser_state * xml_parser_state = msr->xml->xml_parser_state;
 
     // libxml2 SAX parser will call this function multiple times
-    // during the parsing of a single node, if the value has multibyte
-    // characters, so we need to concatenate the values
-    xml_parser_state->currval = apr_pstrcat(msr->mp,
-                                            ((xml_parser_state->currval != NULL) ? xml_parser_state->currval : ""),
-                                            apr_pstrndup(msr->mp, (const char *)ch, len),
-                                            NULL);
-    xml_parser_state->currvalbufflen += len;
-    // check if the memory allocation was successful
-    if (xml_parser_state->currval == NULL) {
+    // during the parsing of a single node (for example once per entity or
+    // character reference and per line end), so we need to concatenate the
+    // values; they are appended in place instead of copying the text
+    // collected so far on every call
+    if (len < 0 || msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
+            &xml_parser_state->currvalbufflen, &xml_parser_state->currvalbuffsize,
+            (const char *)ch, (size_t)len) != 0) {
         msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML value.");
 	if (msr->xml->parsing_ctx_arg != NULL) {
             xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
@@ -190,10 +317,12 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         msr->xml->xml_parser_state->currpathbufflen = 3; // "xml"
         msr->xml->xml_parser_state->currval         = NULL;
         msr->xml->xml_parser_state->currvalbufflen  = 0;
+        msr->xml->xml_parser_state->currvalbuffsize = 0;
         // initialize the stack with item of 10
         // this will store the information about nodes
         // 10 is just an initial value, it can be automatically incremented
         msr->xml->xml_parser_state->has_child_stack = apr_array_make(msr->mp, 10, sizeof(int));
+        msr->xml->xml_parser_state->text_stack      = apr_array_make(msr->mp, 10, sizeof(msc_xml_text));
 	msr->xml->parsing_ctx_arg                   = NULL;
     }
 

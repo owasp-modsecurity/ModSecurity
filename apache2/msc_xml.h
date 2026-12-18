@@ -24,14 +24,25 @@ typedef struct xml_data xml_data;
 
 /* Structures */
 
+/* where the text of an open element starts in the currval buffer */
+struct msc_xml_text {
+    size_t               start;
+};
+
+typedef struct msc_xml_text msc_xml_text;
+
 struct msc_xml_parser_state {
     apr_array_header_t * has_child_stack;
+    /* one msc_xml_text per open element, parallel to has_child_stack */
+    apr_array_header_t * text_stack;
     unsigned int         depth;
     unsigned int         pathlen;
     char               * currpath;
     char               * currval;
     size_t               currpathbufflen;
     size_t               currvalbufflen;
+    /* allocated size of the currval buffer */
+    size_t               currvalbuffsize;
     apr_pool_t         * mp;
 };
 
