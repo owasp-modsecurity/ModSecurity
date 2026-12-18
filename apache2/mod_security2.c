@@ -1485,10 +1485,22 @@ static void hook_insert_filter(request_rec *r) {
         ap_add_input_filter("MODSECURITY_IN", msr, r, r->connection);
     }
 
-    /* The output filters only need to be added only once per transaction
-     * (i.e. subrequests and redirects are excluded).
+    /* The output filter only needs to be added once per transaction,
+     * so subrequests are excluded. An internal redirect (per-directory
+     * RewriteRule, local ErrorDocument, mod_actions, CGI local redirect)
+     * produces the response in the new request, whose output filter
+     * chain starts afresh: the filter added to the original request
+     * never sees it. Add the filter there, unless the transaction's
+     * output filter has already started or the request was intercepted
+     * (phases 3 and 4 do not run then, and our own error page is not
+     * inspected).
      */
-    if ((r->main != NULL)||(r->prev != NULL)) {
+    if (r->main != NULL) {
+        return;
+    }
+    if ((r->prev != NULL)
+        &&((msr->of_status != OF_STATUS_NOT_STARTED)||(msr->was_intercepted)))
+    {
         return;
     }
 
