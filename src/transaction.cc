@@ -575,13 +575,16 @@ int Transaction::addRequestHeader(const std::string& key,
                 localOffset++;
             }
 
-            // if the key is empty (eg: "Cookie:   =bar;") skip it
-            if (ckey.empty() == true) {
+            // A piece with neither a name nor '=' (eg: "Cookie: a=1; ; b=2")
+            // carries nothing: skip it. A cookie with an empty name
+            // (eg: "Cookie:   =bar;") is kept under the empty name, as an
+            // argument without a name is, so that its value reaches the
+            // rules.
+            if (ckey.empty() == true && pos == std::string::npos) {
                 localOffset = localOffset + c.length() + 1;
                 continue;
             }
             else {
-                // handle cookie only if the key is not empty
                 // set cookie name
                 m_variableRequestCookiesNames.set(ckey,
                         ckey, localOffset);

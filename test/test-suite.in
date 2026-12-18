@@ -178,6 +178,7 @@ TESTS+=test/test-cases/regression/variable-REQUEST_BASENAME.json
 TESTS+=test/test-cases/regression/variable-REQUEST_BODY.json
 TESTS+=test/test-cases/regression/variable-REQUEST_BODY_LENGTH.json
 TESTS+=test/test-cases/regression/variable-REQUEST_COOKIES.json
+TESTS+=test/test-cases/regression/variable-REQUEST_COOKIES-empty-name.json
 TESTS+=test/test-cases/regression/variable-REQUEST_COOKIES_NAMES.json
 TESTS+=test/test-cases/regression/variable-REQUEST_FILENAME.json
 TESTS+=test/test-cases/regression/variable-REQUEST_HEADERS.json
