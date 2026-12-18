@@ -271,8 +271,10 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
         msr_log(msr, 4, "XML: Continue parsing.");
         if (msr->xml->parsing_ctx != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
-            xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0);
-            if (msr->xml->parsing_ctx->wellFormed != 1) {
+            /* libxml2 can stop on an input it cannot decode without
+             * clearing wellFormed, so its return value is checked too. */
+            if (xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0) != 0
+                || msr->xml->parsing_ctx->wellFormed != 1) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
@@ -332,11 +334,17 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
         if (msr->xml->parsing_ctx != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
             /* This is how we signal the end of parsing to libxml. */
-            xmlParseChunk(msr->xml->parsing_ctx, NULL, 0, 1);
+            int rc = xmlParseChunk(msr->xml->parsing_ctx, NULL, 0, 1);
 
             /* Preserve the results for our reference. */
             msr->xml->well_formed = msr->xml->parsing_ctx->wellFormed;
             msr->xml->doc = msr->xml->parsing_ctx->myDoc;
+            /* libxml2 can stop on an input it cannot decode without
+             * clearing wellFormed and without building a document: that is
+             * not a successful parse either. */
+            if (rc != 0 || msr->xml->doc == NULL) {
+                msr->xml->well_formed = 0;
+            }
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(msr->xml->parsing_ctx);
