@@ -292,3 +292,45 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?param=a%20%20%20%20%20b/.."
 	),
 },
+
+### base64Decode: a byte outside the alphabet does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64Decode (byte outside the alphabet)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:130,phase:2,deny,status:403,t:none,t:base64Decode"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64Decode: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=PHNj.cmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},
+
+### base64Decode: a NUL byte does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64Decode (NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:131,phase:2,deny,status:403,t:none,t:base64Decode"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64Decode: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=%00PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},

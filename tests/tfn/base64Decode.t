@@ -40,12 +40,91 @@
 	ret => 1,
 },
 
-### Invalid
-# What should happen here?  Probably just fail and leave alone.
+### A padded group, NUL and another padded group: one stream of digits
 {
 	type => "tfn",
 	name => "base64Decode",
 	input => "VGVzdENhc2U=\0VGVzdENhc2U=",
-	output => "TestCase",
+	output => "TestCase\x15\x19\x5c\xdd\x10\xd8\x5c\xd9",
+	ret => 1,
+},
+
+### Bytes outside the alphabet are skipped
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVz.dA==",
+	output => "Test",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVz dA==",
+	output => "Test",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVz=dA==",
+	output => "Test",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => ".VGVzdA==",
+	output => "Test",
+	ret => 1,
+},
+
+### Missing or short padding
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVzdA",
+	output => "Test",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVzdA=",
+	output => "Test",
+	ret => 1,
+},
+
+### NUL does not end decoding
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVz\0dA==",
+	output => "Test",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "\0VGVzdA==",
+	output => "Test",
+	ret => 1,
+},
+
+### "-" and "_" are not digits of the standard alphabet and are skipped
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "Pj4-Pz8_",
+	output => ">>\x0f\xcf",
+	ret => 1,
+},
+
+### A lone trailing digit gives no byte
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "VGVz=Q",
+	output => "Tes",
 	ret => 1,
 },
