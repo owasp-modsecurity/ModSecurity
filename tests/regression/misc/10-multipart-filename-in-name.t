@@ -714,3 +714,134 @@
 		"--XyZb\r\nContent-Disposition: form-data; name=\"a\\filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n",
 	),
 },
+
+{
+	type => "misc",
+	comment => "modsecurity.conf-recommended rule 200016: C9 .NET upload of an 85-character Japanese file name (1204-byte header) passes",
+	conf => sub {
+		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
+		my $conf = join('', <C>);
+		close C;
+		$conf =~ s#^SecAuditLog .*$#SecAuditLog $ENV{AUDIT_LOG}#m;
+		$conf =~ s#^SecTmpDir .*$#SecTmpDir $ENV{TEMP_DIR}#m;
+		$conf =~ s#^SecDataDir .*$#SecDataDir $ENV{DATA_DIR}#m;
+		$conf =~ s#^SecUnicodeMapFile unicode\.mapping#SecUnicodeMapFile $ENV{DIST_ROOT}/unicode.mapping#m;
+		return $conf . qq(
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecRuleRemoveById 200002 200003 200004
+			SecRule REQBODY_ERROR "!\@eq 0" "id:9500011,phase:2,deny,status:401"
+			SecRule FILES "\@rx ." "id:9500012,phase:2,deny,status:409"
+			SecRule ARGS_POST_NAMES "\@rx ." "id:9500013,phase:2,deny,status:406"
+		);
+	},
+	match_response => {
+		status => qr/^409$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=XyZb),
+		],
+		"--XyZb\r\nContent-Disposition: form-data; name=\"file\"; filename=\"=?utf-8?B?44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GC44GE44GG44GI44GK44GL44GN44GP44GR44GT44GV44GX44GZ44Gb44GdLnR4dA==?=\"; filename*=utf-8''%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%95%E3%81%97%E3%81%99%E3%81%9B%E3%81%9D.txt\r\n\r\npayload-123\r\n--XyZb--\r\n",
+	),
+},
+
+{
+	type => "misc",
+	comment => "modsecurity.conf-recommended rule 200016: C10 field with a 400-byte quoted name passes",
+	conf => sub {
+		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
+		my $conf = join('', <C>);
+		close C;
+		$conf =~ s#^SecAuditLog .*$#SecAuditLog $ENV{AUDIT_LOG}#m;
+		$conf =~ s#^SecTmpDir .*$#SecTmpDir $ENV{TEMP_DIR}#m;
+		$conf =~ s#^SecDataDir .*$#SecDataDir $ENV{DATA_DIR}#m;
+		$conf =~ s#^SecUnicodeMapFile unicode\.mapping#SecUnicodeMapFile $ENV{DIST_ROOT}/unicode.mapping#m;
+		return $conf . qq(
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecRuleRemoveById 200002 200003 200004
+			SecRule REQBODY_ERROR "!\@eq 0" "id:9500011,phase:2,deny,status:401"
+			SecRule FILES "\@rx ." "id:9500012,phase:2,deny,status:409"
+			SecRule ARGS_POST_NAMES "\@rx ." "id:9500013,phase:2,deny,status:406"
+		);
+	},
+	match_response => {
+		status => qr/^406$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=XyZb),
+		],
+		"--XyZb\r\nContent-Disposition: form-data; name=\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"\r\n\r\npayload-123\r\n--XyZb--\r\n",
+	),
+},
+
+{
+	type => "misc",
+	comment => "modsecurity.conf-recommended rule 200016: R14 filename= inside a quoted name in a Content-Type part header is rejected",
+	conf => sub {
+		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
+		my $conf = join('', <C>);
+		close C;
+		$conf =~ s#^SecAuditLog .*$#SecAuditLog $ENV{AUDIT_LOG}#m;
+		$conf =~ s#^SecTmpDir .*$#SecTmpDir $ENV{TEMP_DIR}#m;
+		$conf =~ s#^SecDataDir .*$#SecDataDir $ENV{DATA_DIR}#m;
+		$conf =~ s#^SecUnicodeMapFile unicode\.mapping#SecUnicodeMapFile $ENV{DIST_ROOT}/unicode.mapping#m;
+		return $conf . qq(
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecRuleRemoveById 200002 200003 200004
+			SecRule REQBODY_ERROR "!\@eq 0" "id:9500011,phase:2,deny,status:401"
+			SecRule FILES "\@rx ." "id:9500012,phase:2,deny,status:409"
+			SecRule ARGS_POST_NAMES "\@rx ." "id:9500013,phase:2,deny,status:406"
+		);
+	},
+	match_log => {
+		error => [ qr/\[id "200016"\]/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=XyZb),
+		],
+		"--XyZb\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\nContent-Type: text/plain; name=\"a; filename=shell.php; \"\r\n\r\npayload-123\r\n--XyZb--\r\n",
+	),
+},
+
+{
+	type => "misc",
+	comment => "modsecurity.conf-recommended rule 200016: C11 field with a 600-byte quoted name passes",
+	conf => sub {
+		open(C, "<$ENV{DIST_ROOT}/modsecurity.conf-recommended") or die "$!\n";
+		my $conf = join('', <C>);
+		close C;
+		$conf =~ s#^SecAuditLog .*$#SecAuditLog $ENV{AUDIT_LOG}#m;
+		$conf =~ s#^SecTmpDir .*$#SecTmpDir $ENV{TEMP_DIR}#m;
+		$conf =~ s#^SecDataDir .*$#SecDataDir $ENV{DATA_DIR}#m;
+		$conf =~ s#^SecUnicodeMapFile unicode\.mapping#SecUnicodeMapFile $ENV{DIST_ROOT}/unicode.mapping#m;
+		return $conf . qq(
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecRuleRemoveById 200002 200003 200004
+			SecRule REQBODY_ERROR "!\@eq 0" "id:9500011,phase:2,deny,status:401"
+			SecRule FILES "\@rx ." "id:9500012,phase:2,deny,status:409"
+			SecRule ARGS_POST_NAMES "\@rx ." "id:9500013,phase:2,deny,status:406"
+		);
+	},
+	match_response => {
+		status => qr/^406$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=XyZb),
+		],
+		"--XyZb\r\nContent-Disposition: form-data; name=\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"\r\n\r\npayload-123\r\n--XyZb--\r\n",
+	),
+},

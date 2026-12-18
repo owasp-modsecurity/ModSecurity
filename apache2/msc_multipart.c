@@ -273,10 +273,11 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             while((*p != '\0') && (is_token_char(*p))) p++;
             value = apr_pstrmemdup(msr->mp, start, (p - start));
 
-            /* An unquoted value is an RFC 9110 token. "{", "}" and "*" are
-             * token characters to RFC 2045 (and so to is_token_char()) but
-             * not to RFC 9110 (or, for "*", special to RFC 2231): backends
-             * drop or cut such a value. "'" is handled by validate_quotes().
+            /* "{" and "}" are token characters to RFC 2045 (and so to
+             * is_token_char()) but not to RFC 9110. "*" is an RFC 9110 token
+             * character, but RFC 2231 gives it a meaning in a parameter, and
+             * the backends we measured drop or cut such a value. "'" is
+             * handled by validate_quotes().
              */
             if (strpbrk(value, "{}*") != NULL) {
                 if (msr->txcfg->debuglog_level >= 4) {
@@ -352,6 +353,18 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             int name_or_filename = (strcmp(name, "name") == 0)
                 || (strcmp(name, "filename") == 0);
 
+            /* Whitespace after an unquoted name value: parsers that read
+             * the value up to the next ";" keep the whitespace in the name
+             * (name=id ; ... becomes "id ").
+             */
+            if ((quote == '\0') && (strcmp(name, "name") == 0)
+                && ((*p == '\t') || (*p == ' ')))
+            {
+                msr_log(msr, 4, "Multipart: Warning: whitespace after the unquoted "
+                    "Content-Disposition name value");
+                msr->mpd->flag_invalid_quoting = 1;
+            }
+
             while((*p == '\t') || (*p == ' ')) p++;
             /* the next character must be a zero or a semi-colon */
             if (*p == '\0') {
@@ -386,10 +399,11 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
             /* Another parameter after the filename value: only "; " right
              * after the value lets every backend see the end of the value
-             * (some read "a";name=… or "a" ;… as part of it).
+             * (some read "a";name=… or "a" ;… as part of it, and some want a
+             * space, not a tab, after the ";").
              */
             if ((strcmp(name, "filename") == 0) && (*(p + 1) != '\0')
-                && !((p == after_value) && ((*(p + 1) == ' ') || (*(p + 1) == '\t'))))
+                && !((p == after_value) && (*(p + 1) == ' ')))
             {
                 if (msr->txcfg->debuglog_level >= 4) {
                     msr_log(msr, 4, "Multipart: Warning: filename value not followed by \"; \"");
