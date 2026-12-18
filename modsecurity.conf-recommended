@@ -107,9 +107,14 @@ FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 # checks on FILES and on upload file names. The rule below rejects
 # requests with such a part header. "\x5c?" lets a backslash right
 # before "filename" count too: ModSecurity keeps a backslash that does
-# not escape a quote or a backslash as part of the name.
+# not escape a quote or a backslash as part of the name. The pattern is
+# not anchored to the Content-Disposition header name: the search starts
+# at each "name", so a long file name costs little, and a quoted name
+# holding "filename=" is rejected in any part header. A quoted part name
+# of several hundred bytes can still exceed the PCRE match limit; rule
+# 200005 then denies the request.
 #
-SecRule MULTIPART_PART_HEADERS "@rx (?i)^content-disposition\s*:.*\bname\s*=\s*\x22(?:[^\x22\x5c]|\x5c.)*\x5c?\bfilename\*?\s*=" \
+SecRule MULTIPART_PART_HEADERS "@rx (?i)\bname\s*=\s*\x22(?:[^\x22\x5c]|\x5c.)*?\x5c?\bfilename\*?\s*=" \
     "id:200016,phase:2,t:none,log,deny,status:400,msg:'Multipart: filename parameter inside a quoted part name'"
 
 # Did we see anything that might be a boundary?

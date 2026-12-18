@@ -333,8 +333,12 @@ const char *contentDispositionErrorMessage(int rc) {
 
 
 /* RFC 9110 tchar without '*' and '\'': the characters an unquoted name or
- * filename value may hold. Backends that read only these (or that end the
- * value at '{', '}' or '*') see another value or no value at all.
+ * filename value may hold. Both are RFC 9110 token characters: '*' is left
+ * out because RFC 2231 gives it a meaning in a parameter and the backends we
+ * measured drop or cut a value that holds it, '\'' because it is a quote
+ * character to some backends (validate_quotes() flags it too). Backends that
+ * read only these (or that end the value at '{', '}' or '*') see another
+ * value or no value at all.
  */
 static bool is_unquoted_value_char(unsigned char c) {
     if (('0' <= c && c <= '9') || ('A' <= c && c <= 'Z')
@@ -629,6 +633,18 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         }
 
         if (*p != '\0') {
+            /* Whitespace after an unquoted name value: parsers that read
+             * the value up to the next ';' keep the whitespace in the name
+             * (name=id ; ... becomes "id ").
+             */
+            if ((name == "name") && (quote == '\0')
+                && ((*p == '\t') || (*p == ' '))) {
+                ms_dbg_a(m_transaction, 9,
+                    "Multipart: Invalid quoting detected: " \
+                    "whitespace after the unquoted name value");
+                m_flag_invalid_quoting = 1;
+            }
+
             /* A name or filename value that ends the header with whitespace
              * or a ';' (and whitespace): some backends expect the value to
              * end the header or to be followed by "; ", and read the part
@@ -652,9 +668,10 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                         + " value");
                     m_flag_invalid_quoting = 1;
                 } else if ((name == "filename") && !((*p == ';')
-                    && ((*(p + 1) == ' ') || (*(p + 1) == '\t')))) {
+                    && (*(p + 1) == ' '))) {
                     /* Another parameter follows the filename value: only
-                     * "; " lets every backend see the end of the value.
+                     * "; " lets every backend see the end of the value
+                     * (a tab after the ';' is not enough for some).
                      */
                     ms_dbg_a(m_transaction, 9,
                         "Multipart: Invalid quoting detected: " \
