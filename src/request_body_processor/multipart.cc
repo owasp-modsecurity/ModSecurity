@@ -540,7 +540,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
 
             /* a duplicate name rejects the header: check for it before
              * the value is added to MULTIPART_NAME */
-            if (!m_mpp->m_name.empty()) {
+            if (m_mpp->m_hasName) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
@@ -551,6 +551,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             m_transaction->m_variableMultipartName.set(value, value,
                 offset + ((p - c_d_value) - value.size()));
 
+            m_mpp->m_hasName = true;
             m_mpp->m_name.assign(value);
             m_mpp->m_nameOffset = offset + ((p - c_d_value) - value.size());
             ms_dbg_a(m_transaction, 9,
@@ -558,7 +559,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         } else if (name == "filename") {
             // here we set up the 'm_filename'
             // only if it's not set up already (and not the m_filenameStar)
-            if (!m_mpp->m_filename.empty()) {
+            if (m_mpp->m_hasFilename) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
@@ -567,6 +568,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             }
             else {
                 validate_quotes(value.c_str(), quote);
+                m_mpp->m_hasFilename = true;
                 m_mpp->m_filename.assign(value);
                 m_mpp->m_filenameOffset = offset + ((p - c_d_value) - value.size());
 
@@ -576,7 +578,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         } else if (name == "filename*") {
             // here we set up the 'm_filenameStar'
             // only if it's not set up already (and not the m_filename)
-            if (!m_mpp->m_filenameStar.empty()) {
+            if (m_mpp->m_hasFilenameStar) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
@@ -590,6 +592,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             if (invalid_count > 0) {
                 m_flag_invalid_part = 1;
             }
+            m_mpp->m_hasFilenameStar = true;
             m_mpp->m_filenameStar.assign(decoded_value);
             m_mpp->m_filenameStarOffset = offset + ((p - c_d_value) - value.size());
             ms_dbg_a(m_transaction, 9,

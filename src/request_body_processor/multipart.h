@@ -91,6 +91,7 @@ class MultipartPart {
      : m_type(MULTIPART_FORMDATA),
      m_name(""),
      m_nameOffset(0),
+     m_hasName(false),
      m_value(""),
      m_valueOffset(0),
      m_value_parts(),
@@ -99,6 +100,8 @@ class MultipartPart {
      m_filenameStar(""),
      m_filenameOffset(0),
      m_filenameStarOffset(0),
+     m_hasFilename(false),
+     m_hasFilenameStar(false),
      m_filename_charset(""),
      m_filename_charsetOffset(0),
      m_filename_language(""),
@@ -122,6 +125,8 @@ class MultipartPart {
     /* the name */
     std::string m_name;
     size_t m_nameOffset;
+    // name present in Content-Disposition, even if empty
+    bool m_hasName;
 
     /* variables only, variable value */
     std::string m_value;
@@ -143,6 +148,9 @@ class MultipartPart {
     std::string m_filenameStar; // need to keep track of this for filename* parsing
     size_t m_filenameOffset;
     size_t m_filenameStarOffset;
+    // filename / filename* present in Content-Disposition, even if empty
+    bool m_hasFilename;
+    bool m_hasFilenameStar;
 
     std::string m_filename_charset;
     size_t m_filename_charsetOffset;
