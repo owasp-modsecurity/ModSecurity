@@ -725,8 +725,8 @@ int msr_global_mutex_unlock(modsec_rec* msr, apr_global_mutex_t* lock, const cha
 msc_engine DSOLOCAL *modsecurity_create(apr_pool_t *mp, int processing_mode);
 
 /* The body limit actions a transaction runs with. In DetectionOnly the
- * engine never interrupts, so a configured Reject behaves as ProcessPartial
- * there; the configured value is kept, so that it holds again once the
+ * engine never interrupts on SecRequestBodyLimit / SecResponseBodyLimit, so a
+ * configured Reject behaves as ProcessPartial there; the configured value is kept, so that it holds again once the
  * engine is On (SecRuleEngine On in a child context, ctl:ruleEngine=On).
  */
 static APR_INLINE int msc_reqbody_limit_action(const modsec_rec *msr) {

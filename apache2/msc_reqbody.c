@@ -450,11 +450,11 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 
 /* The next size of the STREAM_INPUT_BODY buffer when it is full (see
  * modsecurity_request_body_to_stream()): doubled while the data fits in the
- * limit, but not past the limit; grown by half once the data is over it. An
- * over-limit body that is read to its end (SecRuleEngine DetectionOnly from a
- * parent context with SecRequestBodyLimitAction Reject in a child context;
- * in one context Reject becomes ProcessPartial) then peaks at about 1.5 times
- * its size at most, instead of 2. Returns 0 when the size would overflow; the caller raises the
+ * limit, but not past the limit; grown by half once the data is over it, so
+ * that the buffer stays at about 1.5 times the data at most, instead of 2.
+ * (Reading stops after the bucket that goes over the limit: ProcessPartial,
+ * and DetectionOnly, which treats Reject as ProcessPartial; see
+ * msc_reqbody_limit_action().) Returns 0 when the size would overflow; the caller raises the
  * result to what is needed.
  */
 static apr_size_t stream_input_next_size(apr_size_t allocated, apr_size_t needed,
