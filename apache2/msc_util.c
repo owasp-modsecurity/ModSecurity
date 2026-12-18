@@ -865,9 +865,11 @@ int sql_hex2bytes_inplace(unsigned char *data, int len) {
      */
     end = data + len;
     for( d = data; data < end; ) {
-        /* Keep "0x" if there is no pair of hex digits after it. */
-        if ( (end - data < 4) || (data[0] != '0') || (tolower(data[1]) != 'x')
-            || !VALID_HEX(data[2]) || !VALID_HEX(data[3]) )
+        unsigned char *digits_end;
+
+        /* Keep "0x" if there is no hex digit after it. */
+        if ( (end - data < 3) || (data[0] != '0') || (tolower(data[1]) != 'x')
+            || !VALID_HEX(data[2]) )
         {
             *d++ = *data++;
             continue;
@@ -875,7 +877,17 @@ int sql_hex2bytes_inplace(unsigned char *data, int len) {
 
         data += 2;
 
-        while ( (end - data >= 2) && VALID_HEX(data[0]) && VALID_HEX(data[1]) )  {
+        for( digits_end = data; (digits_end < end) && VALID_HEX(*digits_end); digits_end++ );
+
+        /* An odd number of digits has an implied leading 0 (0x93c is
+         * 0x093c, 0x9 is 0x09), so the first digit is a byte of its own.
+         */
+        if ( (digits_end - data) % 2 ) {
+            *d++ = xsingle2c(data);
+            data++;
+        }
+
+        while ( data < digits_end )  {
             *d++ = x2c(data);
             data += 2;
         }
