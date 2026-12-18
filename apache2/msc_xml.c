@@ -150,6 +150,18 @@ xml_unload_external_entity(const char *URI, xmlCharEncoding enc)    {
     return NULL;
 }
 
+/**
+ * libxml2 implements XML 1.0 only: a document declared as another 1.x
+ * version is parsed by the 1.0 rules with only a warning. XML 1.1 reads
+ * U+0085 and U+2028 as line ends (white space), XML 1.0 does not, so an
+ * XML 1.1 application would read the body differently from the rules.
+ * Only version 1.0 (or no XML declaration) is accepted.
+ */
+static int xml_version_is_supported(xmlParserCtxtPtr ctxt) {
+    return (ctxt->version == NULL
+        || xmlStrEqual(ctxt->version, (const xmlChar *)"1.0"));
+}
+
 
 /**
  * Initialise XML parser.
@@ -331,12 +343,15 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
     if (msr->xml->parsing_ctx != NULL || msr->xml->parsing_ctx_arg != NULL) {
         if (msr->xml->parsing_ctx != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
+            int version_ok;
+
             /* This is how we signal the end of parsing to libxml. */
             xmlParseChunk(msr->xml->parsing_ctx, NULL, 0, 1);
 
             /* Preserve the results for our reference. */
             msr->xml->well_formed = msr->xml->parsing_ctx->wellFormed;
             msr->xml->doc = msr->xml->parsing_ctx->myDoc;
+            version_ok = xml_version_is_supported(msr->xml->parsing_ctx);
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(msr->xml->parsing_ctx);
@@ -347,11 +362,19 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
+
+            if (!version_ok) {
+                /* not a document the rules (or @validateDTD / @validateSchema) may rely on */
+                msr->xml->well_formed = 0;
+                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported XML version (only 1.0 is accepted).");
+                return -1;
+            }
         }
 
         if (msr->xml->parsing_ctx_arg != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_OFF) {
             int rc = xmlParseChunk(msr->xml->parsing_ctx_arg, NULL, 0, 1);
+            int version_ok = xml_version_is_supported(msr->xml->parsing_ctx_arg);
 
             xml_free_args_parser(msr);
 
@@ -362,6 +385,11 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
                 else {
                     *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document for ARGS.");
                 }
+                return -1;
+            }
+
+            if (!version_ok) {
+                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported XML version (only 1.0 is accepted).");
                 return -1;
             }
         }
