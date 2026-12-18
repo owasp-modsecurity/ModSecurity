@@ -360,6 +360,25 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
 }
 
 /**
+ * Records the complete value of a folded part header in the part header
+ * line, once the header has ended.
+ */
+static void multipart_finish_folded_header(modsec_rec *msr) {
+    multipart_part *mpp = msr->mpd->mpp;
+
+    if (mpp->folded_value == NULL) return;
+
+    if ((mpp->last_header_line != NULL) && (mpp->last_header_name != NULL)) {
+        mpp->last_header_line = apr_psprintf(msr->mp, "%s: %s",
+            mpp->last_header_name, mpp->folded_value);
+    }
+
+    mpp->folded_value = NULL;
+    mpp->folded_value_len = 0;
+    mpp->folded_value_size = 0;
+}
+
+/**
  *
  */
 static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
@@ -400,6 +419,8 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
     { /* Empty line. */
         char *header_value = NULL;
         int filename_param_space = 0;
+
+        multipart_finish_folded_header(msr);
 
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Disposition");
         if (header_value == NULL) {
@@ -450,7 +471,10 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
         /* Header line. */
 
         if (isspace(msr->mpd->buf[0])) {
-            char *header_value, *new_value, *data;
+            multipart_part *mpp = msr->mpd->mpp;
+            const char *header_value = NULL;
+            char *data;
+            apr_size_t data_len, new_len;
 
             /* header folding, add data to the header we are building */
             msr->mpd->flag_header_folding = 1;
@@ -481,34 +505,68 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
                 data++;
             }
 
-            new_value = apr_pstrdup(msr->mp, data);
-            remove_lf_crlf_inplace(new_value);
+            /* the continuation without its line ending */
+            data_len = strlen(data);
+            if ((data_len > 0) && (data[data_len - 1] == '\n')) {
+                data_len--;
+                if ((data_len > 0) && (data[data_len - 1] == '\r')) {
+                    data_len--;
+                }
+            }
 
-            /* update the header value in the table */
-            header_value = (char *)apr_table_get(msr->mpd->mpp->headers, msr->mpd->mpp->last_header_name);
-            new_value = apr_pstrcat(msr->mp, header_value, " ", new_value, NULL);
-            apr_table_set(msr->mpd->mpp->headers, msr->mpd->mpp->last_header_name, new_value);
+            /* The value is built in one buffer per header that grows by
+             * doubling, instead of a new copy of the whole value for every
+             * continuation line. The part header line is recorded once the
+             * header ends (multipart_finish_folded_header()).
+             */
+            if (mpp->folded_value == NULL) {
+                header_value = apr_table_get(mpp->headers, mpp->last_header_name);
+                mpp->folded_value_len = (header_value != NULL) ? strlen(header_value) : 0;
+                mpp->folded_value_size = 0;
+            }
 
             if (msr->txcfg->debuglog_level >= 9) {
                 msr_log(msr, 9, "Multipart: Continued folder header \"%s\" with \"%s\"",
-                    log_escape(msr->mp, msr->mpd->mpp->last_header_name),
+                    log_escape(msr->mp, mpp->last_header_name),
                     log_escape(msr->mp, data));
             }
 
-            if (strlen(new_value) > MULTIPART_BUF_SIZE) {
+            new_len = mpp->folded_value_len + 1 + data_len;
+            if (new_len > MULTIPART_BUF_SIZE) {
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Part header too long.");
                 return -1;
             }
-            if ((msr->mpd->mpp->last_header_line != NULL) && (msr->mpd->mpp->last_header_name != NULL)
-                && (new_value != NULL)) {
-                msr->mpd->mpp->last_header_line = apr_psprintf(msr->mp,
-                    "%s: %s", msr->mpd->mpp->last_header_name, new_value);
+
+            if (new_len + 1 > mpp->folded_value_size) {
+                apr_size_t new_size = mpp->folded_value_size * 2;
+                char *new_buf;
+
+                if (new_size < new_len + 1) new_size = new_len + 1;
+                if (new_size > MULTIPART_BUF_SIZE + 1) new_size = MULTIPART_BUF_SIZE + 1;
+                new_buf = apr_palloc(msr->mp, new_size);
+                if (mpp->folded_value != NULL) {
+                    memcpy(new_buf, mpp->folded_value, mpp->folded_value_len);
+                } else if (mpp->folded_value_len > 0) {
+                    memcpy(new_buf, header_value, mpp->folded_value_len);
+                }
+                mpp->folded_value = new_buf;
+                mpp->folded_value_size = new_size;
+
+                /* the table holds the buffer, which is then updated in place */
+                apr_table_setn(mpp->headers, mpp->last_header_name, mpp->folded_value);
             }
+
+            mpp->folded_value[mpp->folded_value_len] = ' ';
+            memcpy(mpp->folded_value + mpp->folded_value_len + 1, data, data_len);
+            mpp->folded_value_len = new_len;
+            mpp->folded_value[new_len] = '\0';
 
         } else {
             char *header_name, *header_value, *data;
 
             /* new header */
+
+            multipart_finish_folded_header(msr);
 
             /* Record the most recently-seen part header line in the collection */
             if (msr->mpd->mpp->last_header_line != NULL) {
