@@ -656,7 +656,7 @@
         "Host": "localhost",
         "User-Agent": "curl/7.38.0",
         "Accept": "*/*",
-        "Content-Length": "167",
+        "Content-Length": "169",
         "Content-Type": "multipart/form-data; boundary=AaB03x",
         "Expect": "100-continue"
       },
@@ -664,7 +664,7 @@
       "method": "POST",
       "body": [
         "--AaB03x\r\n",
-        "Content-Disposition: form-data; name=\"file\"; filename*=UTF8''safe.jpg; filename*=UTF8''safe.php\r\n",
+        "Content-Disposition: form-data; name=\"file\"; filename*=UTF-8''safe.jpg; filename*=UTF-8''safe.php\r\n",
         "Content-Type: application/octet-stream\r\n",
         "\r\n",
         "test\r\n",
@@ -680,7 +680,7 @@
       ]
     },
     "expected": {
-      "debug_log": "Multipart: Invalid Content-Disposition header \\(\\-15\\): duplicate filename or filename\\* parameter: form-data; name=\"file\"; filename\\*=UTF8''safe.jpg; filename\\*=UTF8''safe.php",
+      "debug_log": "Multipart: Invalid Content-Disposition header \\(\\-15\\): duplicate filename or filename\\* parameter: form-data; name=\"file\"; filename\\*=UTF-8''safe.jpg; filename\\*=UTF-8''safe.php",
       "error_log": "data \"RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1",
       "http_code": 400
     },
@@ -709,7 +709,7 @@
         "Host": "localhost",
         "User-Agent": "curl/7.38.0",
         "Accept": "*/*",
-        "Content-Length": "183",
+        "Content-Length": "184",
         "Content-Type": "multipart/form-data; boundary=AaB03x",
         "Expect": "100-continue"
       },
@@ -717,7 +717,7 @@
       "method": "POST",
       "body": [
         "--AaB03x\r\n",
-        "Content-Disposition: form-data; name=\"file\"; filename*=UTF8''safe.jpg; filename=\"safe.jpg\"; filename=\"safe.php\"\r\n",
+        "Content-Disposition: form-data; name=\"file\"; filename*=UTF-8''safe.jpg; filename=\"safe.jpg\"; filename=\"safe.php\"\r\n",
         "Content-Type: application/octet-stream\r\n",
         "\r\n",
         "test\r\n",
@@ -733,7 +733,7 @@
       ]
     },
     "expected": {
-      "debug_log": "Multipart: Invalid Content-Disposition header \\(\\-15\\): duplicate filename or filename\\* parameter: form-data; name=\"file\"; filename\\*=UTF8''safe.jpg; filename=\"safe.jpg\"; filename=\"safe.php\"",
+      "debug_log": "Multipart: Invalid Content-Disposition header \\(\\-15\\): duplicate filename or filename\\* parameter: form-data; name=\"file\"; filename\\*=UTF-8''safe.jpg; filename=\"safe.jpg\"; filename=\"safe.php\"",
       "error_log": "data \"RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1",
       "http_code": 400
     },
