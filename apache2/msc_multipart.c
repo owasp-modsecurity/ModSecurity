@@ -23,6 +23,38 @@
 static const char* mime_charset_special = "!#$%&+-^_`{}~";
 static const char* attr_char_special = "!#$&+-.^_`~";
 
+/**
+ * Checks the charset label of filename* and its percent-decoded value
+ * (len bytes, NUL bytes included). The label must be utf-8, iso-8859-1
+ * or us-ascii, matched case-insensitively. Under iso-8859-1 the bytes
+ * 0x80-0x9F are not accepted (the WHATWG Encoding Standard reads that
+ * label as windows-1252, so backends disagree on them), under us-ascii
+ * no byte 0x80 or above is. The value is not converted.
+ * Returns 0 if the label and the value are accepted, 1 if the label is
+ * not, and 2 if a byte of the value is not.
+ */
+static int filename_star_charset_check(const char *charset,
+    const unsigned char *value, int len)
+{
+    int i;
+    unsigned char lo = 0, hi = 0;
+
+    if (strcasecmp(charset, "utf-8") == 0) {
+        return 0;
+    } else if (strcasecmp(charset, "iso-8859-1") == 0) {
+        lo = 0x80; hi = 0x9f;
+    } else if (strcasecmp(charset, "us-ascii") == 0) {
+        lo = 0x80; hi = 0xff;
+    } else {
+        return 1;
+    }
+
+    for (i = 0; i < len; i++) {
+        if ((value[i] >= lo) && (value[i] <= hi)) return 2;
+    }
+    return 0;
+}
+
 void validate_quotes(modsec_rec *msr, char *data, char quote)  {
     assert(msr != NULL);
     int i, len;
@@ -317,6 +349,15 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             int changed = 0;
             char *decoded_value = apr_pstrdup(msr->mp, value);
             int decoded_len = urldecode_nonstrict_inplace_ex_plus((unsigned char *)decoded_value, strlen(decoded_value), 0, &invalid_count, &changed);
+            int charset_check = filename_star_charset_check(msr->mpd->mpp->filename_charset,
+                (const unsigned char *)decoded_value, decoded_len);
+            if (charset_check != 0) {
+                msr->mpd->flag_invalid_part = 1;
+                msr_log(msr, 4, (charset_check == 1)
+                    ? "Multipart: Warning: filename* charset not allowed: %s."
+                    : "Multipart: Warning: filename* byte not allowed under charset %s.",
+                    log_escape_nq(msr->mp, msr->mpd->mpp->filename_charset));
+            }
             if (invalid_count > 0) {
                 msr->mpd->flag_invalid_part = 1;
             }

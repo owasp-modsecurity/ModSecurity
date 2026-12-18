@@ -564,7 +564,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename\*=UTF8''safe.php/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF-8''safe.jpg; filename\*=UTF-8''safe.php/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -576,14 +576,14 @@
 			"Host" => q(localhost),
 			"User-Agent" => q(curl/7.38.0),
 			"Accept" => q(*/*),
-			"Content-Length" => q(167),
+			"Content-Length" => q(169),
 			"Content-Type" => q(multipart/form-data; boundary=AaB03x),
 			"Expect" => q(100-continue),
 		],
 	    normalize_raw_request_data(
 			q(
 				--AaB03x
-				Content-Disposition: form-data; name="file"; filename*=UTF8''safe.jpg; filename*=UTF8''safe.php
+				Content-Disposition: form-data; name="file"; filename*=UTF-8''safe.jpg; filename*=UTF-8''safe.php
 				Content-Type: application/octet-stream
 
 				test
@@ -611,7 +611,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(\-15\): form-data; name="file"; filename\*=UTF-8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
 		error => [ qr/data "RE 1, BQ 0, BW 0, DB 0, DA 0, DH 1, HF 0, LF 0, SM 0, IQ 0, IP 1/s, 1 ],
 	},
 	match_response => {
@@ -623,14 +623,14 @@
 			"Host" => q(localhost),
 			"User-Agent" => q(curl/7.38.0),
 			"Accept" => q(*/*),
-			"Content-Length" => q(183),
+			"Content-Length" => q(184),
 			"Content-Type" => q(multipart/form-data; boundary=AaB03x),
 			"Expect" => q(100-continue),
 		],
 	    normalize_raw_request_data(
 		q(
 			--AaB03x
-			Content-Disposition: form-data; name="file"; filename*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"
+			Content-Disposition: form-data; name="file"; filename*=UTF-8''safe.jpg; filename="safe.jpg"; filename="safe.php"
 			Content-Type: application/octet-stream
 
 			test
