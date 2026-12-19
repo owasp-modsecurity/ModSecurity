@@ -53,7 +53,7 @@
 		normalize_raw_request_data(
 			q(
 				--0000
-				Content-Disposition: form-data; name="file"; filename*=UTF8''safe.jpg; filename*=UTF8''safe.php
+				Content-Disposition: form-data; name="file"; filename*=UTF-8''safe.jpg; filename*=UTF-8''safe.php
 				Content-Type: text/plain
 
 				hello
