@@ -63,6 +63,25 @@
         <Property Id="IIS">
             <RegistrySearch Id="IISInstalledVersion" Root="HKLM" Key="SOFTWARE\Microsoft\InetStp" Type="raw" Name="MajorVersion" />
         </Property>
+        <!-- Detect Visual C++ 2019 Redistributable (VC142) -->
+        <?if $(var.Win64) = "yes" ?>
+        <Property Id="VC142X64INSTALLED">
+            <RegistrySearch Id="FindVC142X64" Root="HKLM"
+                Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+                Name="Installed" Type="raw" Win64="yes" />
+        </Property>
+        <Property Id="VC142X86INSTALLED">
+            <RegistrySearch Id="FindVC142X86" Root="HKLM"
+                Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86"
+                Name="Installed" Type="raw" Win64="no" />
+        </Property>
+        <?else?>
+        <Property Id="VC142X86INSTALLED">
+            <RegistrySearch Id="FindVC142X86" Root="HKLM"
+                Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86"
+                Name="Installed" Type="raw" Win64="no" />
+        </Property>
+        <?endif?>
         <!-- Detect if ModSecurity IIS module and its dependent DLL files exist -->
         <Property Id="FILEEXISTS" Secure="yes">
             <DirectorySearch Id="CheckFileDir1" Path="C:\Windows\System32\inetsrv" Depth="0">
@@ -84,10 +103,10 @@
                 <FileSearch Id="CheckFile6" Name="libxml2.dll" />
             </DirectorySearch>
             <DirectorySearch Id="CheckFileDir7" Path="C:\Windows\System32\inetsrv" Depth="0">
-                <FileSearch Id="CheckFile7" Name="lua5.1.dll" />
+                <FileSearch Id="CheckFile7" Name="lua54.dll" />
             </DirectorySearch>
             <DirectorySearch Id="CheckFileDir8" Path="C:\Windows\System32\inetsrv" Depth="0">
-                <FileSearch Id="CheckFile8" Name="pcre.dll" />
+                <FileSearch Id="CheckFile8" Name="pcre2-8.dll" />
             </DirectorySearch>
             <DirectorySearch Id="CheckFileDir9" Path="C:\Windows\System32\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile9" Name="zlib1.dll" />
@@ -95,31 +114,31 @@
             <DirectorySearch Id="CheckFileDir10" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile10" Name="ModSecurityIIS.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir11" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir11" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile11" Name="libapr-1.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir12" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir12" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile12" Name="libapriconv-1.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir13" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir13" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile13" Name="libaprutil-1.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir14" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir14" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile14" Name="libcurl.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir15" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir15" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile15" Name="libxml2.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir16" Path="C:\Windows\System32\inetsrv" Depth="0">
-                <FileSearch Id="CheckFile16" Name="lua5.1.dll" />
+            <DirectorySearch Id="CheckFileDir16" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
+                <FileSearch Id="CheckFile16" Name="lua54.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir17" Path="C:\Windows\System32\inetsrv" Depth="0">
-                <FileSearch Id="CheckFile17" Name="pcre.dll" />
+            <DirectorySearch Id="CheckFileDir17" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
+                <FileSearch Id="CheckFile17" Name="pcre2-8.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir18" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir18" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile18" Name="zlib1.dll" />
             </DirectorySearch>
-            <DirectorySearch Id="CheckFileDir19" Path="C:\Windows\System32\inetsrv" Depth="0">
+            <DirectorySearch Id="CheckFileDir19" Path="C:\Windows\SysWOW64\inetsrv" Depth="0">
                 <FileSearch Id="CheckFile19" Name="fuzzy.dll" />
             </DirectorySearch>
         </Property>
@@ -130,7 +149,24 @@
         <!-- Define MSI properties, enable real administrator detection for MSI, and disable repair and modify options in "Programs and Features" -->
         <Property Id="MSIUSEREALADMINDETECTION" Value="1" />
         <!-- Define installation conditions -->
-        <Condition Message="This setup requires IIS 7.0, 8.0 or 10.0. If that's the case, please ensure that the installer is running as administrator or try running it from the 'Apps and features' or 'Add/Remove Programs' menu"><![CDATA[(IIS="#7") OR (IIS="#8") OR (IIS="#10")]]></Condition>
+        <Condition Message="This setup requires IIS 7.0 or later. If that's the case, please ensure that the installer is running as administrator or try running it from the 'Apps and features' or 'Add/Remove Programs' menu"><![CDATA[(IIS="#7") OR (IIS="#8") OR (IIS="#10") OR (IIS="#11")]]></Condition>
+        <!-- Check for required Visual C++ 2019 Redistributables, unless the package bundles the
+             runtime (VCRedist feature, built with -dVCRedistMsmDir): launch conditions run before
+             anything is installed, so they would refuse a package that carries the runtime. -->
+        <?ifndef VCRedistMsmDir ?>
+        <?if $(var.Win64) = "yes" ?>
+        <Condition Message="This application requires Microsoft Visual C++ 2019 Redistributable (x64). Please download and install from: https://aka.ms/vs/17/release/vc_redist.x64.exe">
+            <![CDATA[Installed OR VC142X64INSTALLED]]>
+        </Condition>
+        <!-- The x86 runtime is only needed when the 32-bit feature is installed. Feature
+             action states (&ModSec32) are not available to launch conditions, which run
+             before CostFinalize, so that check is the RequireVC142X86 action below. -->
+        <?else?>
+        <Condition Message="This application requires Microsoft Visual C++ 2019 Redistributable (x86). Please download and install from: https://aka.ms/vs/17/release/vc_redist.x86.exe">
+            <![CDATA[Installed OR VC142X86INSTALLED]]>
+        </Condition>
+        <?endif?>
+        <?endif?>
         <!-- Version 2.7.5 had an uninstall issue that leaves some files behind. Asking the user to manually hash this out. -->
         <!-- During a major upgrade the files belong to the installed version, which is removed first. -->
         <Condition Message="A older version of ModSecurityIIS was found in your computer. Please complete uninstall by removing the following file: [FILEEXISTS]. You may have to remove ModSecurity module from IIS, use the IIS Manager to do so."><![CDATA[(NOT FILEEXISTS) OR (Installed) OR (WIX_UPGRADE_DETECTED)]]></Condition>
@@ -274,25 +310,17 @@
             <?endif?>
             <ComponentRef Id="StartMenuShortcuts" />
         </Feature>
+        <?ifdef VCRedistMsmDir ?>
+        <!-- Visual C++ 2015-2022 runtime, needed by modules built with current MSVC.
+             Pass -dVCRedistMsmDir=<VC\Redist\MSVC\x.y.z\MergeModules> to candle. Without it,
+             the runtime must already be installed (see the launch conditions above). -->
         <Feature Id="VCRedist" Title="Visual C++ Runtime" AllowAdvertise="no" Display="hidden" Level="1">
-            <?if $(var.Win64) = "yes" ?>
-            <MergeRef Id="VCRedist110_64" />
-            <MergeRef Id="VCRedist120_64" />
-            <MergeRef Id="VCRedist110_32" />
-            <MergeRef Id="VCRedist120_32" />
-            <?else?>
-            <MergeRef Id="VCRedist110_32" />
-            <MergeRef Id="VCRedist120_32" />
-            <?endif?>
-            <?ifdef VCRedistMsmDir ?>
-            <!-- Visual C++ 2015-2022 runtime, needed by modules built with current MSVC.
-                 Pass -dVCRedistMsmDir=<VC\Redist\MSVC\x.y.z\MergeModules> to candle. -->
             <?if $(var.Win64) = "yes" ?>
             <MergeRef Id="VCRedist143_64" />
             <?endif?>
             <MergeRef Id="VCRedist143_32" />
-            <?endif?>
         </Feature>
+        <?endif?>
         <?if $(var.Win64) = "yes" ?>
         <Feature Id="ModSec64" Title="ModSecurity IIS (64 bits)" Level="1" InstallDefault="local" Display="expand" AllowAdvertise="no" Description="This option will install ModSecurityIIS 64bits with all the necessary dependencies.">
             <ComponentRef Id="ModSec64" />
@@ -491,7 +519,11 @@
             <Custom Action="InstallConf" After="RollbackInstallConf"><![CDATA[NOT Installed AND IIS_SETUP AND NOT WIX_UPGRADE_DETECTED]]></Custom>
             <Custom Action="RestoreConf" After="InstallConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed AND IIS_SETUP]]></Custom>
             <Custom Action="StartIIS" After="RestoreConf"><![CDATA[WIX_UPGRADE_DETECTED AND NOT Installed]]></Custom>
+            <Custom Action="CreateModSecurityDirs" After="InstallFiles"><![CDATA[NOT Installed AND IIS_SETUP]]></Custom>
             <?if $(var.Win64) = "yes" ?>
+            <?ifndef VCRedistMsmDir ?>
+            <Custom Action="RequireVC142X86" After="CostFinalize"><![CDATA[NOT Installed AND (&ModSec32 = 3) AND NOT VC142X86INSTALLED]]></Custom>
+            <?endif?>
             <Custom Action="UninstallConf" Before="RemoveFiles"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <Custom Action="UninstallModule32" Before="UninstallConf"><![CDATA[Installed AND IIS_SETUP]]></Custom>
             <Custom Action="UninstallModule64" Before="UninstallModule32"><![CDATA[Installed AND IIS_SETUP]]></Custom>
@@ -526,6 +558,13 @@
         <?else?>
         <CustomAction Id="InstallModule32" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]inetsrv\appcmd.exe&quot; install module /name:&quot;ModSecurity IIS (32bits)&quot; /image:&quot;%SystemRoot%\System32\inetsrv\ModSecurityIIS.dll&quot;" />
         <?endif?>
+        <?if $(var.Win64) = "yes" ?>
+        <?ifndef VCRedistMsmDir ?>
+        <CustomAction Id="RequireVC142X86" Error="This application requires Microsoft Visual C++ 2019 Redistributable (x86) for 32-bit support. Please download and install from: https://aka.ms/vs/17/release/vc_redist.x86.exe" />
+        <?endif?>
+        <?endif?>
+        <!-- Create required directories for ModSecurity with proper permissions for IIS -->
+        <CustomAction Id="CreateModSecurityDirs" Execute="deferred" Impersonate="no" Return="check" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -Command &quot;New-Item -ItemType Directory -Path 'c:\inetpub\temp', 'c:\inetpub\logs' -Force | Out-Null; icacls 'c:\inetpub\temp' /grant 'IIS_IUSRS:(OI)(CI)M' /T /Q | Out-Null; icacls 'c:\inetpub\logs' /grant 'IIS_IUSRS:(OI)(CI)M' /T /Q | Out-Null&quot;" />
         <?if $(var.Win64) = "yes" ?>
         <CustomAction Id="UninstallModule32" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (32bits)&quot;" />
         <CustomAction Id="UninstallModule64" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]inetsrv\appcmd.exe&quot; uninstall module /module.name:&quot;ModSecurity IIS (64bits)&quot;" />
@@ -575,15 +614,6 @@
         <CustomAction Id="RemoveDefaultFolder" Execute="deferred" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c rmdir &quot;[$(var.PlatformProgramFilesFolder)]ModSecurity IIS&quot;" />
         <CustomAction Id="RollbackInstallConf" Execute="rollback" Impersonate="no" Return="ignore" Directory="TARGETDIR" ExeCommand="&quot;$(var.AppCmdDir)inetsrv\appcmd.exe&quot; clear config -section:&quot;system.webServer/ModSecurity&quot;" />
         <DirectoryRef Id="TARGETDIR">
-            <?if $(var.Win64) = "yes" ?>
-            <Merge Id="VCRedist120_64" SourceFile="wix\Microsoft_VC120_CRT_x64.msm" DiskId="1" Language="0" />
-            <Merge Id="VCRedist110_64" SourceFile="wix\Microsoft_VC110_CRT_x64.msm" DiskId="1" Language="0" />
-            <Merge Id="VCRedist120_32" SourceFile="wix\Microsoft_VC120_CRT_x86.msm" DiskId="1" Language="0" />
-            <Merge Id="VCRedist110_32" SourceFile="wix\Microsoft_VC110_CRT_x86.msm" DiskId="1" Language="0" />
-            <?else?>
-            <Merge Id="VCRedist120_32" SourceFile="wix\Microsoft_VC120_CRT_x86.msm" DiskId="1" Language="0" />
-            <Merge Id="VCRedist110_32" SourceFile="wix\Microsoft_VC110_CRT_x86.msm" DiskId="1" Language="0" />
-            <?endif?>
             <?ifdef VCRedistMsmDir ?>
             <?if $(var.Win64) = "yes" ?>
             <Merge Id="VCRedist143_64" SourceFile="$(var.VCRedistMsmDir)\Microsoft_VC143_CRT_x64.msm" DiskId="1" Language="0" />

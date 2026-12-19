@@ -150,6 +150,7 @@ jobs:
             -DWITH_SSDEEP=ON `
             -DWITH_LUA=ON `
             -DWITH_YAJL=ON `
+            -DWITH_PCRE_JIT=ON `
             -A $cmakeArch `
             -S iis -B iis\build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
