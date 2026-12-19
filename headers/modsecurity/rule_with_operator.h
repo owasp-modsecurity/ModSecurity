@@ -49,6 +49,10 @@ class RuleWithOperator : public RuleWithActions {
 
     bool evaluate(Transaction *transaction, RuleMessage &ruleMessage) override;
 
+    RuleWithOperator* asRuleWithOperator() override {
+        return this;
+    }
+
     void getVariablesExceptions(Transaction &t,
         variables::Variables *exclusion, variables::Variables *addition);
     inline void getFinalVars(variables::Variables *vars,

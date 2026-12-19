@@ -46,7 +46,7 @@ int RulesSetPhases::append(RulesSetPhases *from, std::ostringstream *err) {
     for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
         v.reserve(m_rulesAtPhase[i].size());
         for (const auto &r : m_rulesAtPhase[i].m_rules) {
-            const auto *rule_ckc = dynamic_cast<const RuleWithOperator *>(r.get());
+            const auto *rule_ckc = r->asRuleWithOperator();
             if (!rule_ckc) {
                 continue;
             }

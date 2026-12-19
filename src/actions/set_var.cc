@@ -101,7 +101,8 @@ bool SetVar::evaluate(RuleWithActions *rule, Transaction *t) {
 
         try {
             std::vector<const VariableValue *> l;
-            RuleWithOperator *rr = dynamic_cast<RuleWithOperator *>(rule);
+            RuleWithOperator *rr = (rule != nullptr)
+                ? rule->asRuleWithOperator() : nullptr;
             m_variable->evaluate(t, rr, &l);
             if (l.size() == 0) {
                 value = 0;
