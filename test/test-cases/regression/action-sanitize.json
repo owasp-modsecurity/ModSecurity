@@ -2564,5 +2564,169 @@
       "SecRule ARGS:password \"@rx (hunter)(2xyz)\" \"id:6428,phase:2,pass,nolog,capture\"",
       "SecRule ARGS:q \"@rx (abc)\" \"id:6429,phase:2,pass,log,capture,msg:'stale',logdata:'g1 %{TX.1} g2 %{TX.2}'\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a marked name in an XML body does not mask XML:/* in rule messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "45"
+      },
+      "uri": "/?password=hunter2xyz",
+      "method": "POST",
+      "body": [
+        "<a><q>1 UNION SELECT 1</q><n>password</n></a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "Value: `1 UNION SELECT 1password' [\\s\\S]*\\[data \"Matched Data: UNION SELECT found within XML:/\\*: 1 UNION SELECT 1password\"\\]",
+      "audit_log": "--C--\\n\\*\\*sanitized\\*\\*[\\s\\S]*\\[data \"Matched Data: UNION SELECT found within XML:/\\*: 1 UNION SELECT 1password\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_51.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:6430,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:6431,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule XML:/* \"@rx (UNION SELECT)\" \"id:6432,phase:2,pass,log,capture,msg:'SQLi',logdata:'Matched Data: %{TX.0} found within %{MATCHED_VAR_NAME}: %{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a marked argument parsed from an XML body is masked in XML:/* rule messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "61"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a><q>1 UNION SELECT 1</q><password>hunter2xyz</password></a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[data \"Matched Data: UNION SELECT found within XML:/\\*: 1 UNION SELECT 1\\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[data \"Matched Data: UNION SELECT found within XML:/\\*: 1 UNION SELECT 1\\*\\*sanitized\\*\\*\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_52.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecParseXmlIntoArgs On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:6433,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:6434,phase:1,pass,nolog,sanitizeArg:xml.a.password\"",
+      "SecRule XML:/* \"@rx (UNION SELECT)\" \"id:6435,phase:2,pass,log,capture,msg:'SQLi',logdata:'Matched Data: %{TX.0} found within %{MATCHED_VAR_NAME}: %{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a short marked argument parsed from an XML body masks XML:/* whole in rule messages",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "44"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a><q>1 UNION SELECT 1</q><pin>zq9</pin></a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*zq9)[\\s\\S]*\\[data \"Matched Data: \\*\\*sanitized\\*\\* found within XML:/\\*: \\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*zq9)[\\s\\S]*\\[data \"Matched Data: \\*\\*sanitized\\*\\* found within XML:/\\*: \\*\\*sanitized\\*\\*\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_54.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecParseXmlIntoArgs On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:6438,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:6439,phase:1,pass,nolog,sanitizeArg:xml.a.pin\"",
+      "SecRule XML:/* \"@rx (UNION SELECT)\" \"id:6440,phase:2,pass,log,capture,msg:'SQLi',logdata:'Matched Data: %{TX.0} found within %{MATCHED_VAR_NAME}: %{MATCHED_VAR}'\""
+    ]
   }
 ]

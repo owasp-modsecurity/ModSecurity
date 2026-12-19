@@ -2056,10 +2056,9 @@ bool isContainer(const std::string &collection) {
 }
 
 
-/** Containers that hold the request body. */
+/** Containers that show the request body as it is logged in part C. */
 bool holdsBody(const std::string &collection) {
-    return collection == "REQUEST_BODY" || collection == "FULL_REQUEST"
-        || collection == "XML";
+    return collection == "REQUEST_BODY" || collection == "FULL_REQUEST";
 }
 
 }  // namespace
@@ -2119,6 +2118,22 @@ const Transaction::SanitizeCache &Transaction::sanitizeCache() const {
     for (auto &m : all) {
         if (m.m_bytes.size() >= kMinFreeTextSecret) {
             c.m_secrets.push_back(std::move(m));
+        }
+    }
+    c.m_shortBodySecret = false;
+    for (const auto &[name, mark] : m_sanitizeArgs) {
+        if (m_variableArgs.count(name) <= m_variableArgsGet.count(name)) {
+            continue;
+        }
+        if (!mark.m_bytes.empty() && mark.m_bytes.size() < kMinFreeTextSecret) {
+            c.m_shortBodySecret = true;
+        }
+        const auto [first, last] = m_variableArgs.equal_range(name);
+        for (auto it = first; it != last; ++it) {
+            const size_t size = it->second->getValue().size();
+            if (size > 0 && size < kMinFreeTextSecret) {
+                c.m_shortBodySecret = true;
+            }
         }
     }
     return c;
@@ -2208,6 +2223,17 @@ std::string Transaction::sanitizeContainer(const std::string &collection,
     const std::string &text) const {
     const SanitizeCache &c = sanitizeCache();
     if (holdsBody(collection) && c.m_bodyMasked) {
+        return kSanitizeMask;
+    }
+    /* XML:/* shows the text of the nodes, not the body: a marked name in
+     * the body must not hide it, so only the marked values are masked
+     * (below). Masked whole when that search cannot find them all: the
+     * body was not parsed to its end (a marked argument may be in the part
+     * not parsed), or a marked argument from the body (SecParseXmlIntoArgs)
+     * is too short to be searched for. */
+    if (collection == "XML" && !m_sanitizeArgs.empty()
+        && (m_variableReqbodyError.m_value == "1" || m_argumentsSkipped
+            || c.m_shortBodySecret)) {
         return kSanitizeMask;
     }
     /* The value as it is: mask the marked arguments where they are. */
