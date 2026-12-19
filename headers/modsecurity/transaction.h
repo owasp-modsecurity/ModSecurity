@@ -743,6 +743,9 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
         std::string m_sanitizedBody;
         /** Each marked value in each form a message can show it in. */
         std::vector<SanitizeMark> m_secrets;
+        /** Whether a marked argument from the body has a value or marked
+         * bytes too short to be searched for. */
+        bool m_shortBodySecret = false;
     };
     mutable SanitizeCache m_sanitizeCache;
     /** Whether SecArgumentsLimit dropped an argument. */
