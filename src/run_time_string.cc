@@ -61,7 +61,10 @@ namespace {
 /**
  * The variable a macro expansion shows the value of, as COLLECTION:key:
  * MATCHED_VAR and MATCHED_VARS show the matched variable, and TX:0 to TX:9
- * (capture) a part of it.
+ * (capture) a part of the variable the operator took it from, which may be
+ * another one than the last matched (the parent of a chain, an earlier
+ * rule). A capture no operator wrote (setvar) counts as the matched
+ * variable.
  */
 std::string spanSource(const Transaction &t, const VariableValue &v) {
     const std::string &collection = v.getCollection();
@@ -74,7 +77,8 @@ std::string spanSource(const Transaction &t, const VariableValue &v) {
     }
     if (utils::string::tolower(collection) == "tx" && key.size() == 1
         && key[0] >= '0' && key[0] <= '9') {
-        return t.m_variableMatchedVarName.m_value;
+        const std::string &source = t.m_sanitizeCaptureSources[key[0] - '0'];
+        return source.empty() ? t.m_variableMatchedVarName.m_value : source;
     }
     return v.getKeyWithCollection();
 }

@@ -43,7 +43,7 @@ bool DetectXSS::evaluate(Transaction *t, RuleWithActions *rule,
         case LIBINJECTION_RESULT_TRUE:
             ms_dbg_a(t, 5, std::string("detected XSS using libinjection."));
             if (rule != nullptr && rule->hasCaptureAction()) {
-                t->m_collections.m_tx_collection->storeOrUpdateFirst("0", input);
+                storeCapture(t, 0, input);
                 ms_dbg_a(t, 7, std::string("Added DetectXSS match TX.0: ") + input);
             }
             break;
@@ -57,7 +57,7 @@ bool DetectXSS::evaluate(Transaction *t, RuleWithActions *rule,
                 + loggable_input);
 #endif
             if (rule != nullptr && rule->hasCaptureAction()) {
-                t->m_collections.m_tx_collection->storeOrUpdateFirst("0", input);
+                storeCapture(t, 0, input);
                 ms_dbg_a(t, 7, std::string("Added DetectXSS error input TX.0: ") + input);
             }
             break;

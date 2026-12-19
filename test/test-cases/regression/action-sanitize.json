@@ -2358,5 +2358,211 @@
       "SecRuleEngine On",
       "SecRule ARGS \"@rx .\" \"id:6418,phase:1,pass,sanitizeMatchedBytes:é/\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a capture of a marked chain parent is masked when the child matched another variable",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=hunter2xyz&q=abc",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[msg \"chain\"\\] \\[data \"\\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[msg \"chain\"\\] \\[data \"\\*\\*sanitized\\*\\*\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_47.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6419,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:password \"@rx (.+)\" \"id:6420,phase:2,pass,log,capture,chain,msg:'chain',logdata:'%{TX.0}'\"",
+      "SecRule ARGS:q \"@rx abc\" \"\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a capture of a marked variable is masked in a later rule on another variable",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=hunter2xyz&q=abc",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[msg \"later\"\\] \\[data \"cap \\*\\*sanitized\\*\\*\"\\]",
+      "audit_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[msg \"later\"\\] \\[data \"cap \\*\\*sanitized\\*\\*\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_48.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6421,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:password \"@rx (.+)\" \"id:6422,phase:2,pass,nolog,capture\"",
+      "SecRule ARGS:q \"@rx abc\" \"id:6423,phase:2,pass,log,msg:'later',logdata:'cap %{TX.0}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a capture of another variable stays in clear in a rule on a marked variable",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=hunter2xyz&q=abcdefgh",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*hunter2xyz)[\\s\\S]*\\[msg \"reverse\"\\] \\[data \"cap abcdefgh\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_49.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6424,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:q \"@rx (.+)\" \"id:6425,phase:2,pass,nolog,capture\"",
+      "SecRule ARGS:password \"@rx hunter\" \"id:6426,phase:2,pass,log,msg:'reverse',logdata:'cap %{TX.0}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "sanitize: a capture group left over from a marked variable stays masked after a capture with fewer groups",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=hunter2xyz&q=abc",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "^(?![\\s\\S]*\\[data \"[^\"]*2xyz)[\\s\\S]*\\[msg \"stale\"\\] \\[data \"g1 abc g2 \\*\\*sanitized\\*\\*\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_50.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6427,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule ARGS:password \"@rx (hunter)(2xyz)\" \"id:6428,phase:2,pass,nolog,capture\"",
+      "SecRule ARGS:q \"@rx (abc)\" \"id:6429,phase:2,pass,log,capture,msg:'stale',logdata:'g1 %{TX.1} g2 %{TX.2}'\""
+    ]
   }
 ]

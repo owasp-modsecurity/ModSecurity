@@ -153,6 +153,19 @@ class Operator {
         ruleMessage.m_reference.append(entry);
     }
 
+    /**
+     * Stores a capture as TX:<group>, noting the groups 0-9 written so that
+     * the sanitize* actions know which variable each capture came from.
+     */
+    static void storeCapture(Transaction *t, size_t group,
+        const std::string &value) {
+        t->m_collections.m_tx_collection->storeOrUpdateFirst(
+            std::to_string(group), value);
+        if (group < 10) {
+            t->m_capturesWritten |= 1u << group;
+        }
+    }
+
     static void logOffset(RuleMessage &ruleMessage, int offset, int len) {
         appendReference(ruleMessage, "o"
             + std::to_string(offset) + ","
