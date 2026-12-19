@@ -339,17 +339,27 @@ bool Transaction::addArgument(const std::string& orig, const std::string& key,
 
 
 /*
- * Length of "scheme://authority" at the start of an absolute-form request
- * target (RFC 9112, section 3.2.2), or 0 for any other form. The scheme is
- * ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) (RFC 3986, section 3.1); the
- * authority ends at the first "/" or "?".
+ * Length of the part of the request target that precedes its origin form
+ * (RFC 9112, section 3.2.1), or 0 if the target is not in absolute form.
+ * The scheme is ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) (RFC 3986,
+ * section 3.1). The prefix is:
+ * - "scheme://authority", the authority ending at the first "/" or "?"
+ *   (RFC 3986, section 3.2; a fragment is already removed); *authority is
+ *   set to true;
+ * - "scheme:" when the scheme is followed by a single "/", by "?" or by
+ *   nothing ("http:/admin", "http:?a=b", "http:"). Any valid scheme is
+ *   removed: httpd serves such a target with "http" or "https" as the
+ *   path that follows, and rejects other schemes.
+ * Any other target ("/x", "*", "host:443", "http:admin") gives 0.
  */
-static size_t absoluteFormPrefixLength(const std::string &target) {
-    size_t sep = target.find("://");
-    if (sep == std::string::npos || sep == 0) {
+static size_t absoluteFormPrefixLength(const std::string &target,
+    bool *authority) {
+    *authority = false;
+    size_t colon = target.find(':');
+    if (colon == std::string::npos || colon == 0) {
         return 0;
     }
-    for (size_t i = 0; i < sep; i++) {
+    for (size_t i = 0; i < colon; i++) {
         char c = target[i];
         bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
         bool other = (c >= '0' && c <= '9') || c == '+' || c == '-'
@@ -358,11 +368,19 @@ static size_t absoluteFormPrefixLength(const std::string &target) {
             return 0;
         }
     }
-    size_t end = target.find_first_of("/?", sep + 3);
-    if (end == std::string::npos) {
-        return target.size();
+    size_t rest = colon + 1;
+    if (target.compare(rest, 2, "//") == 0) {
+        *authority = true;
+        size_t end = target.find_first_of("/?", rest + 2);
+        if (end == std::string::npos) {
+            return target.size();
+        }
+        return end;
     }
-    return end;
+    if (rest == target.size() || target[rest] == '/' || target[rest] == '?') {
+        return rest;
+    }
+    return 0;
 }
 
 
@@ -408,21 +426,24 @@ int Transaction::processURI(const char *uri, const char *method,
     }
 
     // Rules see the request target in origin form (RFC 9112, section 3.2.1):
-    // an absolute-form target loses "scheme://authority". When that leaves
-    // no path ("http://host", "http://host?a=b"), the path is "/", because
-    // an empty path in absolute form is equivalent to "/" (RFC 9110,
-    // section 4.2.3). Any other target is kept as the client sent it: a
-    // target that is only a query ("?a=b") is not a valid origin form, and
-    // gets an empty PATH_INFO, REQUEST_FILENAME and REQUEST_BASENAME, not a
-    // "/" the client did not send.
-    size_t origin_start = absoluteFormPrefixLength(uri_s);
+    // an absolute-form target loses "scheme://authority", and a target with
+    // a scheme and no authority ("http:/admin") loses "scheme:". When an
+    // absolute-form target with an authority has no path ("http://host",
+    // "http://host?a=b"), the path is "/", because an empty path in absolute
+    // form is equivalent to "/" (RFC 9110, section 4.2.3), or "*" for
+    // OPTIONS, as httpd does. A target without an authority and without a
+    // path ("?a=b", "http:?a=b", "http:") is not a valid origin form: it gets
+    // an empty PATH_INFO, REQUEST_FILENAME and REQUEST_BASENAME, not a "/"
+    // the client did not send. Any other target is kept as sent.
+    bool authority;
+    size_t origin_start = absoluteFormPrefixLength(uri_s, &authority);
     std::string origin(uri_s, origin_start);
-    // The inserted "/" is not part of the target as sent, so the anchored
-    // spans below do not cover it: PATH_INFO and REQUEST_FILENAME get
-    // length 0, and the span of REQUEST_URI leaves the "/" out. Matching
+    // The inserted "/" or "*" is not part of the target as sent, so the
+    // anchored spans below do not cover it: PATH_INFO and REQUEST_FILENAME
+    // get length 0, and the span of REQUEST_URI leaves it out. Matching
     // uses the values only, so it is not affected.
-    if (origin_start > 0 && (origin.empty() || origin[0] == '?')) {
-        origin.insert(0, "/");
+    if (authority && (origin.empty() || origin[0] == '?')) {
+        origin.insert(0, strcmp(method, "OPTIONS") == 0 ? "*" : "/");
     }
 
     size_t pos_raw_query = uri_s.find("?");

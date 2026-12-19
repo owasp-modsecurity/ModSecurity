@@ -9,19 +9,20 @@ SecRuleEngine DetectionOnly
 
 # -- Request line handling ---------------------------------------------------
 
-# Reject a request whose request target is only a query ("GET ?a=b"),
-# also after a scheme without an authority ("GET http:?a=b"). Such a
-# target is not a valid origin form (RFC 9112, section 3.2.1): the path is
-# missing, though a server may serve it as "/". ModSecurity keeps the
-# target as the client sent it, without a path: REQUEST_FILENAME,
-# REQUEST_BASENAME and PATH_INFO are empty for "?a=b", and a rule that
-# expects a path starting with "/" does not match.
+# Reject a request whose request target has no path: a target that is
+# only a query or a fragment ("GET ?a=b"), or a scheme without an
+# authority followed by a query, a fragment or nothing ("GET http:?a=b",
+# "GET http:"). Such a target is not a valid origin form (RFC 9112,
+# section 3.2.1): the path is missing, though a server may serve it as
+# "/". ModSecurity keeps it without a path: REQUEST_FILENAME,
+# REQUEST_BASENAME and PATH_INFO are empty, and a rule that expects a path
+# starting with "/" does not match.
 #
-# Behind a ModSecurity-nginx connector that passes an absolute-form target
-# without a path ("http://host?a=b") on as "?a=b", this rule rejects that
-# request too; a connector update gives the library "/?a=b" instead.
+# Behind ModSecurity-nginx, use this rule with connector 1.0.6 or later,
+# or remove it: older connectors pass an absolute-form target without a
+# path ("http://host?a=b") on as "?a=b", and this rule rejects it.
 #
-SecRule REQUEST_LINE "@rx ^\S+ (?:[A-Za-z][A-Za-z0-9+.\-]*:)?\?" \
+SecRule REQUEST_LINE "@rx ^\S+ (?:[A-Za-z][A-Za-z0-9+.\-]*:)?(?:[?#\s]|$)" \
     "id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'"
 
 
