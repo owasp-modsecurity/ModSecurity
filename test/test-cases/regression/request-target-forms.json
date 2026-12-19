@@ -185,7 +185,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Request target forms :: query-only target",
+    "title": "Request target forms :: query-only target is kept as sent",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -220,13 +220,144 @@
     },
     "rules": [
       "SecRuleEngine On",
+      "SecRule &REQUEST_FILENAME \"@eq 1\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_FILENAME \"@rx ^$\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule PATH_INFO \"@rx ^$\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule &REQUEST_BASENAME \"@eq 1\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_BASENAME \"@rx ^$\" \"id:5,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI \"@streq ?x=a://b/index.php\" \"id:6,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI_RAW \"@streq ?x=a://b/index.php\" \"id:7,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule QUERY_STRING \"@streq x=a://b/index.php\" \"id:8,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule ARGS:x \"@streq a://b/index.php\" \"id:9,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 9\" \"id:100,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: query-only target meets a negated allow-list",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "?a=b",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"!@beginsWith /public/\" \"id:1,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: query-only OPTIONS target is kept as sent",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "?a=b",
+      "method": "OPTIONS",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@rx ^$\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule REQUEST_URI \"@streq ?a=b\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 2\" \"id:100,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: absolute-form OPTIONS target without a path",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "http://www.example.org?a=b",
+      "method": "OPTIONS",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
       "SecRule REQUEST_FILENAME \"@streq /\" \"id:1,phase:1,pass,nolog,setvar:tx.matched=+1\"",
       "SecRule PATH_INFO \"@streq /\" \"id:2,phase:1,pass,nolog,setvar:tx.matched=+1\"",
-      "SecRule REQUEST_URI \"@streq /?x=a://b/index.php\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
-      "SecRule REQUEST_URI_RAW \"@streq ?x=a://b/index.php\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
-      "SecRule QUERY_STRING \"@streq x=a://b/index.php\" \"id:5,phase:1,pass,nolog,setvar:tx.matched=+1\"",
-      "SecRule ARGS:x \"@streq a://b/index.php\" \"id:6,phase:1,pass,nolog,setvar:tx.matched=+1\"",
-      "SecRule TX:matched \"@eq 6\" \"id:100,phase:1,deny,status:403,log\""
+      "SecRule REQUEST_URI \"@streq /?a=b\" \"id:3,phase:1,pass,nolog,setvar:tx.matched=+1\"",
+      "SecRule TX:matched \"@eq 3\" \"id:100,phase:1,deny,status:403,log\""
     ]
   },
   {
@@ -799,6 +930,211 @@
       "SecRule REQUEST_URI \"@streq /admin\" \"id:4,phase:1,pass,nolog,setvar:tx.matched=+1\"",
       "SecRule REQUEST_URI_RAW \"@streq http:///admin\" \"id:5,phase:1,pass,nolog,setvar:tx.matched=+1\"",
       "SecRule TX:matched \"@eq 5\" \"id:100,phase:1,deny,status:403,log\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: modsecurity.conf-recommended rule 200017 rejects a query-only target",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "?a=b",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_LINE \"@rx ^\\S+ (?:[A-Za-z][A-Za-z0-9+.\\-]*:)?\\?\" \"id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: modsecurity.conf-recommended rule 200017 passes an origin-form target",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?a=b",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_LINE \"@rx ^\\S+ (?:[A-Za-z][A-Za-z0-9+.\\-]*:)?\\?\" \"id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: modsecurity.conf-recommended rule 200017 passes an absolute-form target without a path",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "http://www.example.org?a=b",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_LINE \"@rx ^\\S+ (?:[A-Za-z][A-Za-z0-9+.\\-]*:)?\\?\" \"id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: modsecurity.conf-recommended rule 200017 passes OPTIONS *",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "*",
+      "method": "OPTIONS",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_LINE \"@rx ^\\S+ (?:[A-Za-z][A-Za-z0-9+.\\-]*:)?\\?\" \"id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Request target forms :: modsecurity.conf-recommended rule 200017 rejects a scheme without an authority",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.11",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "www.example.org",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "http:?a=b",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 400
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_LINE \"@rx ^\\S+ (?:[A-Za-z][A-Za-z0-9+.\\-]*:)?\\?\" \"id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'\""
     ]
   }
 ]

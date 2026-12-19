@@ -408,17 +408,20 @@ int Transaction::processURI(const char *uri, const char *method,
     }
 
     // Rules see the request target in origin form (RFC 9112, section 3.2.1):
-    // an absolute-form target loses "scheme://authority", and when that
-    // leaves no path, or the target is only a query ("?a=b"), the path is
-    // "/", the path the server serves it as.
+    // an absolute-form target loses "scheme://authority". When that leaves
+    // no path ("http://host", "http://host?a=b"), the path is "/", because
+    // an empty path in absolute form is equivalent to "/" (RFC 9110,
+    // section 4.2.3). Any other target is kept as the client sent it: a
+    // target that is only a query ("?a=b") is not a valid origin form, and
+    // gets an empty PATH_INFO, REQUEST_FILENAME and REQUEST_BASENAME, not a
+    // "/" the client did not send.
     size_t origin_start = absoluteFormPrefixLength(uri_s);
     std::string origin(uri_s, origin_start);
     // The inserted "/" is not part of the target as sent, so the anchored
     // spans below do not cover it: PATH_INFO and REQUEST_FILENAME get
     // length 0, and the span of REQUEST_URI leaves the "/" out. Matching
     // uses the values only, so it is not affected.
-    if ((origin_start > 0 && origin.empty())
-        || (!origin.empty() && origin[0] == '?')) {
+    if (origin_start > 0 && (origin.empty() || origin[0] == '?')) {
         origin.insert(0, "/");
     }
 
