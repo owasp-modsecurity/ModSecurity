@@ -335,6 +335,8 @@ const char *contentDispositionErrorMessage(int rc) {
 int Multipart::parse_content_disposition(const char *c_d_value, int offset,
     bool *filename_param_space) {
     const char *p = NULL;
+    /* filename* appeared, whatever its value (S001 decision 3) */
+    bool filename_star_seen = false;
 
     /* accept only what we understand */
     if (strncmp(c_d_value, "form-data", 9) != 0) {
@@ -583,6 +585,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
                     "filename*: " + value + ".");
                 return CD_ERR_DUPLICATE_FILENAME;
             }
+            filename_star_seen = true;
 
             int invalid_count;
             std::string decoded_value = value;
@@ -633,27 +636,28 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         /* loop will stop when (*p == '\0') */
     }
 
+    /* RFC 7578 (4.2) does not allow filename* in multipart/form-data, and
+     * backends which only know filename= (PHP, python-multipart, ...)
+     * treat a part that carries filename* alone as an ordinary form
+     * field. Such a part is parsed as a form field here too (see
+     * process_part_header()), and flagged so that MULTIPART_STRICT_ERROR
+     * can catch it. A filename* counts whatever its value, so an empty
+     * one (filename*=utf-8'') is flagged too.
+     */
+    if (filename_star_seen && m_mpp->m_filename.empty()) {
+        m_flag_invalid_part = 1;
+        /* Log the part name, not the decoded filename* value: that
+         * one can hold CR/LF (%0d%0a). The name comes from the header
+         * line, which ends at LF; a bare CR can still be in it.
+         */
+        ms_dbg_a(m_transaction, 4,
+            "Multipart: Warning: filename* without a non-empty " \
+            "filename in Content-Disposition, part \"" \
+            + m_mpp->m_name + "\".");
+    }
+
     // filename* takes precedence over filename, so we set the variable accordingly
     if (!m_mpp->m_filenameStar.empty()) {
-        /* RFC 7578 (4.2) does not allow filename* in multipart/form-data, and
-         * backends which only know filename= (PHP, python-multipart, ...)
-         * treat a part that carries filename* alone as an ordinary form
-         * field. Such a part is parsed as a form field here too (see
-         * process_part_header()), and flagged so that MULTIPART_STRICT_ERROR
-         * can catch it.
-         */
-        if (m_mpp->m_filename.empty()) {
-            m_flag_invalid_part = 1;
-            /* Log the part name, not the decoded filename* value: that
-             * one can hold CR/LF (%0d%0a). The name comes from the header
-             * line, which ends at LF; a bare CR can still be in it.
-             */
-            ms_dbg_a(m_transaction, 4,
-                "Multipart: Warning: filename* without a non-empty " \
-                "filename in Content-Disposition, part \"" \
-                + m_mpp->m_name + "\".");
-        }
-
         m_transaction->m_variableMultipartFileName.set(m_mpp->m_name, m_mpp->m_filenameStar, \
             m_mpp->m_filenameStarOffset);
 

@@ -505,5 +505,107 @@
       "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation'\"",
       "SecRule ARGS \"@contains 1=1\" \"id:1,phase:2,t:none,log,deny,status:403\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart Content-Disposition an empty filename* without filename sets MULTIPART_STRICT_ERROR",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "144",
+        "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundaryXbOuNd"
+      },
+      "uri": "/",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "------WebKitFormBoundaryXbOuNd\r\n",
+        "Content-Disposition: form-data; name=\"q\"; filename*=utf-8''\r\n",
+        "\r\n",
+        "1' or 1=1-- -\r\n",
+        "------WebKitFormBoundaryXbOuNd--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "debug_log": "Multipart: Warning: filename\\* without a non-empty filename in Content-Disposition, part \"q\"\\.",
+      "http_code": 400
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.'\"",
+      "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation'\"",
+      "SecRule ARGS \"@contains 1=1\" \"id:1,phase:2,t:none,log,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "multipart Content-Disposition an empty filename* next to an empty filename sets MULTIPART_STRICT_ERROR",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "157",
+        "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundaryXbOuNd"
+      },
+      "uri": "/",
+      "method": "POST",
+      "http_version": 1.1,
+      "body": [
+        "------WebKitFormBoundaryXbOuNd\r\n",
+        "Content-Disposition: form-data; name=\"q\"; filename=\"\"; filename*=utf-8''\r\n",
+        "\r\n",
+        "1' or 1=1-- -\r\n",
+        "------WebKitFormBoundaryXbOuNd--\r\n"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "debug_log": "Multipart: Warning: filename\\* without a non-empty filename in Content-Disposition, part \"q\"\\.",
+      "http_code": 400
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.'\"",
+      "SecRule MULTIPART_STRICT_ERROR \"!@eq 0\" \"id:200003,phase:2,t:none,log,deny,status:400,msg:'Multipart request body failed strict validation'\"",
+      "SecRule ARGS \"@contains 1=1\" \"id:1,phase:2,t:none,log,deny,status:403\""
+    ]
   }
 ]
