@@ -7,6 +7,20 @@
 SecRuleEngine DetectionOnly
 
 
+# -- Request line handling ---------------------------------------------------
+
+# Reject a request whose request target is only a query ("GET ?a=b"),
+# also after a scheme without an authority ("GET http:?a=b"). Such a
+# target is not a valid origin form (RFC 9112, section 3.2.1): the path is
+# missing, though a server may serve it as "/". ModSecurity keeps it
+# without a path: REQUEST_URI holds only the query, REQUEST_FILENAME and
+# REQUEST_BASENAME are empty, and a rule that expects a path starting
+# with "/" does not match.
+#
+SecRule REQUEST_LINE "@rx ^\S+ (?:[A-Za-z][A-Za-z0-9+.\-]*:)?\?" \
+    "id:200017,phase:1,t:none,log,deny,status:400,msg:'Request target without a path'"
+
+
 # -- Request body handling ---------------------------------------------------
 
 # Allow ModSecurity to access request bodies. If you don't, ModSecurity

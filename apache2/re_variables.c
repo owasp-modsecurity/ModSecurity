@@ -551,14 +551,23 @@ static int var_uniqueid_generate(modsec_rec *msr, msre_var *var, msre_rule *rule
 
 /**
  * The path of the request target in origin form (RFC 9112, section 3.2.1).
- * httpd leaves parsed_uri.path NULL for a target without a path ("?a=b",
- * "http://host?a=b"), and serves such a request as "/", or as "*" for
- * OPTIONS (see ap_parse_uri()).
+ * httpd leaves parsed_uri.path NULL for a target without a path.
+ *
+ * An absolute-form target with an authority ("http://host",
+ * "http://host?a=b") has a hostname. Its empty path is equivalent to "/"
+ * (RFC 9110, section 4.2.3), so the path is "/", or "*" for OPTIONS, as
+ * ap_parse_uri() sets r->uri. A CONNECT target ("host:443") has a
+ * hostname too, and gets the same.
+ *
+ * A target without a hostname and without a path ("?a=b", or "http:?a=b"
+ * with a scheme and no authority) is not a valid origin form. Its path is
+ * kept as the client sent it: empty, not the "/" httpd serves it as.
  */
 static const char *request_path(modsec_rec *msr) {
     const char *path = msr->r->parsed_uri.path;
 
     if (path != NULL) return path;
+    if (msr->r->parsed_uri.hostname == NULL) return "";
     if (msr->r->method_number == M_OPTIONS) return "*";
     return "/";
 }
