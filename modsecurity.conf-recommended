@@ -19,7 +19,9 @@ SecRuleEngine DetectionOnly
 # connector that passes such a request on (nginx does) lets the backend read
 # it in its own way, and some backends read the part after the '#' as path
 # or query, so rules would not see what the backend gets. An encoded '#'
-# (%23) is not affected.
+# (%23) is not affected. OWASP CRS rule 920610 (paranoia level 1) checks the
+# same; since this rule denies the request first, CRS users see 200009 in
+# their logs instead of 920610.
 #
 SecRule REQUEST_URI_RAW "@contains #" \
     "id:'200009',phase:1,t:none,log,deny,status:400,msg:'Raw # in the request target.'"
