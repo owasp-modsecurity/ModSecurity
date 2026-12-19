@@ -250,7 +250,15 @@ foreach(TEST_FILE ${TEST_FILES})
         set(TEST_RUNNER "unit_tests")
     endif()
 
-    add_test(NAME ${TEST_NAME} COMMAND ${TEST_RUNNER} ${TEST_FILE} WORKING_DIRECTORY ${BASE_DIR}/test)
+    if(TEST_RUNNER STREQUAL "regression_tests")
+      # one process per case, see run-regression-test.cmake
+      add_test(NAME ${TEST_NAME}
+        COMMAND ${CMAKE_COMMAND} -DRUNNER=$<TARGET_FILE:regression_tests> -DTEST_FILE=${TEST_FILE}
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/run-regression-test.cmake
+        WORKING_DIRECTORY ${BASE_DIR}/test)
+    else()
+      add_test(NAME ${TEST_NAME} COMMAND ${TEST_RUNNER} ${TEST_FILE} WORKING_DIRECTORY ${BASE_DIR}/test)
+    endif()
   endif()
 endforeach()
 
