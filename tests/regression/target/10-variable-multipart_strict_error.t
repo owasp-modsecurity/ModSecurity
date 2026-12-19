@@ -561,7 +561,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(-21: duplicate filename\* parameter\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename\*=UTF8''safe.php/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(-21: duplicate filename\* parameter\): form-data; name="file"; filename\*=UTF-8''safe.jpg; filename\*=UTF-8''safe.php/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -579,7 +579,7 @@
 	    normalize_raw_request_data(
 			q(
 				--AaB03x
-				Content-Disposition: form-data; name="file"; filename*=UTF8''safe.jpg; filename*=UTF8''safe.php
+				Content-Disposition: form-data; name="file"; filename*=UTF-8''safe.jpg; filename*=UTF-8''safe.php
 				Content-Type: application/octet-stream
 
 				test
@@ -607,7 +607,7 @@
 		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
 	),
 	match_log => {
-		debug => [ qr/Multipart: Invalid Content-Disposition header \(-20: duplicate filename parameter\): form-data; name="file"; filename\*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
+		debug => [ qr/Multipart: Invalid Content-Disposition header \(-20: duplicate filename parameter\): form-data; name="file"; filename\*=UTF-8''safe.jpg; filename="safe.jpg"; filename="safe.php"/s, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -625,7 +625,7 @@
 	    normalize_raw_request_data(
 		q(
 			--AaB03x
-			Content-Disposition: form-data; name="file"; filename*=UTF8''safe.jpg; filename="safe.jpg"; filename="safe.php"
+			Content-Disposition: form-data; name="file"; filename*=UTF-8''safe.jpg; filename="safe.jpg"; filename="safe.php"
 			Content-Type: application/octet-stream
 
 			test
