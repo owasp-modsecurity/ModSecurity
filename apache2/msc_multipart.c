@@ -81,6 +81,80 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 }
 #endif
 
+/*
+ * Error codes of multipart_parse_content_disposition(). The numeric values
+ * are part of the REQBODY_ERROR_MSG text, so keep them stable; add new codes
+ * at the end. Use multipart_cd_error_message() for the description.
+ */
+enum ContentDispositionError {
+    CD_ERR_NOT_FORM_DATA = -1,
+    CD_ERR_SEMICOLON_EXPECTED = -2,
+    CD_ERR_PARAMETER_MISSING = -3,
+    CD_ERR_VALUE_MISSING = -4,
+    CD_ERR_EQUALS_MISSING = -5,
+    CD_ERR_VALUE_EMPTY = -6,
+    CD_ERR_QUOTE_EMPTY_UNTERMINATED = -7,
+    CD_ERR_ESCAPE_INCOMPLETE = -8,
+    /* -9 is reserved: improper escaping, tolerated because of IE */
+    CD_ERR_QUOTE_UNTERMINATED = -10,
+    CD_ERR_UNKNOWN_PARAMETER = -11,
+    CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE = -12,
+    CD_ERR_EQUALS_EXPECTED = -13,
+    CD_ERR_DUPLICATE_NAME = -14,
+    /* -15 was shared by both duplicate filename cases, see -20 and -21 */
+    CD_ERR_FILENAME_STAR_CHARSET = -16,
+    CD_ERR_FILENAME_STAR_LANGUAGE = -17,
+    CD_ERR_FILENAME_STAR_PCT_ENCODING = -18,
+    CD_ERR_FILENAME_STAR_CHARACTER = -19,
+    CD_ERR_DUPLICATE_FILENAME = -20,
+    CD_ERR_DUPLICATE_FILENAME_STAR = -21,
+};
+
+static const char *multipart_cd_error_message(int rc) {
+    switch (rc) {
+        case CD_ERR_NOT_FORM_DATA:
+            return "disposition type is not form-data";
+        case CD_ERR_SEMICOLON_EXPECTED:
+            return "expected ';' after form-data";
+        case CD_ERR_PARAMETER_MISSING:
+            return "missing parameter after ';'";
+        case CD_ERR_VALUE_MISSING:
+            return "parameter has no value";
+        case CD_ERR_EQUALS_MISSING:
+            return "missing '=' after parameter name";
+        case CD_ERR_VALUE_EMPTY:
+            return "parameter value is empty";
+        case CD_ERR_QUOTE_EMPTY_UNTERMINATED:
+            return "end of header after opening quote";
+        case CD_ERR_ESCAPE_INCOMPLETE:
+            return "backslash at end of quoted value";
+        case CD_ERR_UNKNOWN_PARAMETER:
+            return "unknown parameter";
+        case CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE:
+            return "expected ';' after parameter value";
+        case CD_ERR_EQUALS_EXPECTED:
+            return "expected '=' after parameter name";
+        case CD_ERR_DUPLICATE_NAME:
+            return "duplicate name parameter";
+        case CD_ERR_QUOTE_UNTERMINATED:
+            return "closing quote not found";
+        case CD_ERR_FILENAME_STAR_CHARSET:
+            return "filename*: charset missing";
+        case CD_ERR_FILENAME_STAR_LANGUAGE:
+            return "filename*: closing quote of language not found";
+        case CD_ERR_FILENAME_STAR_PCT_ENCODING:
+            return "filename*: invalid percent encoding";
+        case CD_ERR_FILENAME_STAR_CHARACTER:
+            return "filename*: invalid character";
+        case CD_ERR_DUPLICATE_FILENAME:
+            return "duplicate filename parameter";
+        case CD_ERR_DUPLICATE_FILENAME_STAR:
+            return "duplicate filename* parameter";
+        default:
+            return "unknown error";
+    }
+}
+
 /**
  * Parses the Content-Disposition header value. *filename_param_space is set
  * to 1 when "filename" or "filename*" is followed by whitespace before "=",
@@ -96,7 +170,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
 
     /* accept only what we understand */
     if (strncmp(c_d_value, "form-data", 9) != 0) {
-        return -1;
+        return CD_ERR_NOT_FORM_DATA;
     }
 
     /* see if there are any other parts to parse */
@@ -105,7 +179,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
     while((*p == '\t') || (*p == ' ')) p++;
     if (*p == '\0') return 1; /* this is OK */
 
-    if (*p != ';') return -2;
+    if (*p != ';') return CD_ERR_SEMICOLON_EXPECTED;
     p++;
 
     /* parse the appended parts */
@@ -115,19 +189,19 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
 
         /* go over the whitespace */
         while((*p == '\t') || (*p == ' ')) p++;
-        if (*p == '\0') return -3;
+        if (*p == '\0') return CD_ERR_PARAMETER_MISSING;
 
         start = p;
         while((*p != '\0') && (*p != '=') && (*p != '\t') && (*p != ' ')) p++;
-        if (*p == '\0') return -4;
+        if (*p == '\0') return CD_ERR_VALUE_MISSING;
 
         name = apr_pstrmemdup(msr->mp, start, (p - start));
 
         int space_before_eq = (*p != '=');
         while((*p == '\t') || (*p == ' ')) p++;
-        if (*p == '\0') return -5;
+        if (*p == '\0') return CD_ERR_EQUALS_MISSING;
 
-        if (*p != '=') return -13;
+        if (*p != '=') return CD_ERR_EQUALS_EXPECTED;
         if (space_before_eq
             && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
         {
@@ -136,7 +210,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         p++;
 
         while((*p == '\t') || (*p == ' ')) p++;
-        if (*p == '\0') return -6;
+        if (*p == '\0') return CD_ERR_VALUE_EMPTY;
 
         /* Accept both quotes as some backends will accept them, but
          * technically "'" is invalid and so flag_invalid_quoting is
@@ -164,7 +238,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 if (*p == '"') {
                     msr->mpd->flag_invalid_quoting = 1;
                 }
-                return -16; // Must be at least one legit char before ' for start of language
+                return CD_ERR_FILENAME_STAR_CHARSET; // Must be at least one legit char before ' for start of language
             }
             msr->mpd->mpp->filename_charset = apr_pstrmemdup(msr->mp, start_of_charset, (p - start_of_charset));
             if (msr->txcfg->debuglog_level >= 9) {
@@ -178,7 +252,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
             if (*p != '\'') {
                 msr->mpd->flag_invalid_quoting = 1;
-                return -17; // Single quote for end-of-language not found
+                return CD_ERR_FILENAME_STAR_LANGUAGE; // Single quote for end-of-language not found
             }
             msr->mpd->mpp->filename_language = apr_pstrmemdup(msr->mp, start_of_language, (p - start_of_language));
             if (msr->txcfg->debuglog_level >= 9) {
@@ -192,7 +266,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             while ((*p != '\0') && (*p != ';')) {
                 if (*p == '%') {
                     if ((*(p+1) == '\0') || (*(p+2) == '\0') || (!isxdigit(*(p+1))) || (!isxdigit(*(p+2)))) {
-                        return -18;
+                        return CD_ERR_FILENAME_STAR_PCT_ENCODING;
                     }
                     p += 3;
                 } else if (isalnum(*p) || strchr(attr_char_special, *p)) {
@@ -202,7 +276,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                     if ((*p == '"') || (*p == '\'')) {
                         msr->mpd->flag_invalid_quoting = 1;
                     }
-                    return -19;
+                    return CD_ERR_FILENAME_STAR_CHARACTER;
                 }
             }
             value = apr_pmemdup(msr->mp, start_of_filename, p - start_of_filename);
@@ -217,7 +291,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             p++;
             if (*p == '\0') {
                 msr->mpd->flag_invalid_quoting = 1;
-                return -7; /* nothing after the opening quote */
+                return CD_ERR_QUOTE_EMPTY_UNTERMINATED; /* nothing after the opening quote */
             }
 
             start = p;
@@ -229,7 +303,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                     if (*(p + 1) == '\0') {
                         /* improper escaping */
                         msr->mpd->flag_invalid_quoting = 1;
-                        return -8;
+                        return CD_ERR_ESCAPE_INCOMPLETE;
                     }
                     /* only quote and \ can be escaped */
                     if ((*(p + 1) == quote) || (*(p + 1) == '\\')) {
@@ -255,7 +329,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
             if (*p == '\0') {
                 msr->mpd->flag_invalid_quoting = 1;
-                return -10; /* closing quote not found */
+                return CD_ERR_QUOTE_UNTERMINATED; /* closing quote not found */
             }
 
             p++; /* go over the quote at the end */
@@ -278,7 +352,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4, "Multipart: Warning: Duplicate Content-Disposition name: %s",
                     log_escape_nq(msr->mp, value));
-                return -14;
+                return CD_ERR_DUPLICATE_NAME;
             }
             msr->mpd->mpp->name = value;
 
@@ -293,7 +367,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4, "Multipart: Warning: Duplicate Content-Disposition filename: %s",
                     log_escape_nq(msr->mp, value));
-                return -15;
+                return CD_ERR_DUPLICATE_FILENAME;
             }
             else {
                 validate_quotes(msr, value, quote);
@@ -311,7 +385,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4,
                     "Multipart: Warning: Duplicate Content-Disposition filename*: %s.",  log_escape_nq(msr->mp, value));
-                return -15;
+                return CD_ERR_DUPLICATE_FILENAME_STAR;
             }
             int invalid_count = 0;
             int changed = 0;
@@ -326,7 +400,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                     log_escape_nq(msr->mp, decoded_value));
             }
         }
-        else return -11;
+        else return CD_ERR_UNKNOWN_PARAMETER;
 
         if (*p != '\0') {
             while((*p == '\t') || (*p == ' ')) p++;
@@ -348,7 +422,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                     msr->mpd->flag_invalid_quoting = 1;
                 }
                 // p++;
-                return -12;
+                return CD_ERR_SEMICOLON_EXPECTED_AFTER_VALUE;
             }
             p++; /* move over the semi-colon */
         }
@@ -409,8 +483,8 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
 
         rc = multipart_parse_content_disposition(msr, header_value, &filename_param_space);
         if (rc < 0) {
-            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%d): %s.",
-                    rc, log_escape_nq(msr->mp, header_value));
+            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%d: %s): %s.",
+                    rc, multipart_cd_error_message(rc), log_escape_nq(msr->mp, header_value));
             return -1;
         }
 
