@@ -1746,7 +1746,11 @@ bool Multipart::process(const std::string& data, std::string *error,
              * line length: a short line such as "--" LF, or "--a" NUL CRLF
              * for the boundary "a" (strlen() stops at the NUL), must be
              * tested too. The tests below only read up to the terminating
-             * NUL of m_buf.
+             * NUL of m_buf. A line that does not match the boundary, a bare
+             * "--" line included, is no strict error by itself (unless the
+             * quote or whitespace check below rejects it): it sets the
+             * unmatched-boundary flag, as such lines are ordinary data too
+             * (SQL dumps, binary files).
              */
             if (m_buf_contains_line && (*(m_buf) == '-')
                 && (*(m_buf + 1) == '-')) {
@@ -1878,20 +1882,6 @@ bool Multipart::process(const std::string& data, std::string *error,
                         /* Seen before the first boundary (preamble): it is not
                            part data, so it must not be changed to 2 later. */
                         m_flag_unmatched_boundary_preamble = 1;
-                    }
-
-                    /* A bare "--" line: "--" directly followed by LF, or
-                     * by a NUL (which ends the line for a backend that
-                     * reads it as a C string). It is the delimiter of an
-                     * empty boundary, which a backend may derive from the
-                     * C-T header (e.g. by cutting the value at a comma).
-                     * "--" CRLF stays an unmatched boundary only: a field
-                     * whose value is "--" must keep passing.
-                     */
-                    if ((m_buf[2] == '\n') || (m_buf[2] == '\0')) {
-                        m_flag_invalid_part = 1;
-                        ms_dbg_a(m_transaction, 4,
-                            "Multipart: Invalid part (bare \"--\" line).");
                     }
                 }
             } else { /* We do not think the buffer contains a boundary. */
