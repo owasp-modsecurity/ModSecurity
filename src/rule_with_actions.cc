@@ -582,6 +582,12 @@ void RuleWithActions::performLogging(Transaction *trans,
                 last.m_data.clear();
                 last.m_match.clear();
                 last.m_reference.clear();
+                last.m_tags.clear();
+                for (actions::Tag *a : ruleMessage.m_rule.m_actionsTag) {
+                    if (!a->hasMacro()) {
+                        last.m_tags.push_back(a->getName(trans));
+                    }
+                }
 
                 /* warn */
                 trans->m_rulesMessages.push_back(last);
