@@ -2257,7 +2257,12 @@ std::string Transaction::sanitizeContainer(const std::string &collection,
             return c.m_sanitizedBody;
         }
     }
-    /* Transformed or cut short: the marked values wherever they are. */
+    /* Transformed or cut short: the marked values wherever they are.
+     * Known limit: no positions survive the transformations, so a marked
+     * value also hides the same bytes of another argument here (a client
+     * that sends password=UNION%20SELECT masks "UNION SELECT" in a capture
+     * of a t:urlDecodeUni'd REQUEST_URI). Values shorter than
+     * kMinFreeTextSecret are not searched for. */
     return maskOccurrences(text, c.m_secrets);
 }
 
