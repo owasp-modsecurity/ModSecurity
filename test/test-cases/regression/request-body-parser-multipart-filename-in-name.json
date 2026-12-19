@@ -278,6 +278,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "resource": "pcre2",
     "title": "modsecurity.conf-recommended rule 200016 :: C6 field with a 200-byte name passes",
     "client": {
       "ip": "200.249.12.31",
@@ -1014,6 +1015,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "resource": "pcre2",
     "title": "modsecurity.conf-recommended rule 200016 :: C10 field with a 400-byte quoted name passes",
     "client": {
       "ip": "200.249.12.31",
