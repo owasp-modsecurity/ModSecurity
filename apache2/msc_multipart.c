@@ -431,6 +431,26 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
+        /* RFC 7578 (4.2) does not allow filename* in multipart/form-data:
+         * a part with filename* needs a non-empty filename. A part that
+         * carries filename* (whatever its value) with no filename, or with
+         * an empty one, is flagged as invalid, so that MULTIPART_STRICT_ERROR
+         * catches it: backends which decode filename* treat it as a file
+         * upload. Its type does not change: without filename it stays a form
+         * field (its value goes to ARGS, as backends which only know
+         * filename= read it), with an empty filename it stays a file, so
+         * FILES and @inspectFile keep seeing it. The log names the part, not
+         * the decoded filename* value, which can hold CR/LF.
+         */
+        if (msr->mpd->mpp->filename_star != NULL
+            && (msr->mpd->mpp->filename == NULL || msr->mpd->mpp->filename[0] == '\0'))
+        {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: filename* without a non-empty "
+                "filename in Content-Disposition, part \"%s\".",
+                log_escape_nq(msr->mp, msr->mpd->mpp->name));
+        }
+
         if (msr->mpd->mpp->filename != NULL) {
             msr->mpd->mpp->type = MULTIPART_FILE;
         } else {
