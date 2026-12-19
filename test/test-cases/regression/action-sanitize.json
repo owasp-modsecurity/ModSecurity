@@ -2677,6 +2677,56 @@
   {
     "enabled": 1,
     "version_min": 300000,
+    "title": "sanitize: known limit: a marked value hides the same bytes of another argument in a transformed REQUEST_URI",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*"
+      },
+      "uri": "/?password=UNION%20SELECT&q=1%27%20UNION%20SELECT%201",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Type": "text/plain",
+        "Content-Length": "2"
+      },
+      "body": [
+        "ok"
+      ]
+    },
+    "expected": {
+      "http_code": 200,
+      "error_log": "\\[data \"Matched Data: \\*\\*sanitized\\*\\* found within REQUEST_URI: /\\?password=\\*\\*sanitized\\*\\*&q=1' UNION SELECT 1\"\\]"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAuditEngine On",
+      "SecAuditLogParts ABCFHZ",
+      "SecAuditLog /tmp/modsec_test_sanitize_53.log",
+      "SecAuditLogType Serial",
+      "SecAuditLogStorageDir /tmp/test",
+      "SecAuditLogFileMode 0666",
+      "SecAction \"id:6436,phase:1,pass,nolog,sanitizeArg:password\"",
+      "SecRule REQUEST_URI \"@rx (UNION SELECT)\" \"id:6437,phase:2,pass,log,capture,t:urlDecodeUni,msg:'SQLi',logdata:'Matched Data: %{TX.0} found within %{MATCHED_VAR_NAME}: %{MATCHED_VAR}'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
     "title": "sanitize: a short marked argument parsed from an XML body masks XML:/* whole in rule messages",
     "client": {
       "ip": "200.249.12.31",
