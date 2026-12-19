@@ -531,6 +531,25 @@ class RulesSetProperties {
         }
     }
 
+    /**
+     * Whether a SecDefaultAction list blocks a request. block runs every
+     * disruptive action of the list in order: deny, drop and redirect set
+     * an intervention, pass clears it, and allow leaves it as it is.
+     */
+    static bool defaultBlocks(
+        const std::vector<std::shared_ptr<actions::Action> > &list) {
+        bool blocks = false;
+        for (const auto &action : list) {
+            if (!action->isDisruptive() || action->m_name == nullptr
+                || *action->m_name == "allow") {
+                continue;
+            }
+            blocks = *action->m_name != "pass";
+        }
+        return blocks;
+    }
+
+
     /*
      * fromWins is false for msc_rules_merge(), where the destination (the
      * inner context) keeps what it set and inherits the rest. It is true
@@ -538,28 +557,6 @@ class RulesSetProperties {
      * (msc_rules_add*()): then a later piece replaces what an earlier one
      * set, as a later directive does inside one file.
      */
-    /**
-     * The disruptive action a SecDefaultAction list gives its rules: the
-     * last disruptive action in it, or nullptr when it has none.
-     */
-    static actions::Action *defaultDisruptive(
-        const std::vector<std::shared_ptr<actions::Action> > &list) {
-        actions::Action *disruptive = nullptr;
-        for (const auto &action : list) {
-            if (action->isDisruptive()) {
-                disruptive = action.get();
-            }
-        }
-        return disruptive;
-    }
-
-
-    static bool isNamed(const actions::Action *action, const char *name) {
-        return action != nullptr && action->m_name != nullptr
-            && *action->m_name == name;
-    }
-
-
     static int mergeProperties(RulesSetProperties *from,
         RulesSetProperties *to, std::ostringstream *err,
         bool fromWins = false) {
@@ -696,7 +693,10 @@ class RulesSetProperties {
 
         /*
          * A phase has one SecDefaultAction. The destination's own keeps it
-         * when contexts are merged (msc_rules_merge()); a later load
+         * when contexts are merged (msc_rules_merge()), except that an inner
+         * default that does not block is still followed by an outer one
+         * that blocks, so a merge never weakens what the outer context
+         * blocks; a later load
          * replaces an earlier one, with a warning, instead of the two being
          * concatenated (block would then run the disruptive actions of
          * both, and pass would undo deny).
@@ -714,13 +714,8 @@ class RulesSetProperties {
                     *actions_to = *actions_from;
                     continue;
                 }
-                const actions::Action *inner = defaultDisruptive(*actions_to);
-                const actions::Action *outer = defaultDisruptive(*actions_from);
-                const bool innerPasses = inner == nullptr
-                    || isNamed(inner, "pass");
-                const bool outerBlocks = outer != nullptr
-                    && !isNamed(outer, "pass") && !isNamed(outer, "allow");
-                if (innerPasses && outerBlocks) {
+                if (!defaultBlocks(*actions_to)
+                    && defaultBlocks(*actions_from)) {
                     actions_to->insert(actions_to->end(),
                         actions_from->begin(), actions_from->end());
                 }

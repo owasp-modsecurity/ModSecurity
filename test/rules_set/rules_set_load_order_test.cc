@@ -231,6 +231,24 @@ int main() {
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
         "SecDefaultAction \"phase:2,log,auditlog,pass\"\n" + block_id,
         "/account?id=42-x", 403);
+    merge_case(ms, "merge: an inner allow does not weaken an outer deny "
+        "(unchanged)",
+        "SecRuleEngine On\n"
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
+        "SecDefaultAction \"phase:2,log,auditlog,allow\"\n" + block_id,
+        "/account?id=42-x", 403);
+    merge_case(ms, "merge: an inner pass does not weaken an outer deny "
+        "followed by allow (unchanged)",
+        "SecRuleEngine On\n"
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:403,allow\"",
+        "SecDefaultAction \"phase:2,log,auditlog,pass\"\n" + block_id,
+        "/account?id=42-x", 403);
+    merge_case(ms, "merge: an inner deny undone by pass does not weaken "
+        "an outer deny (unchanged)",
+        "SecRuleEngine On\n"
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:401,pass\"\n"
+        + block_id, "/account?id=42-x", 403);
     merge_case(ms, "merge: an inner deny replaces an outer deny",
         "SecRuleEngine On\n"
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
