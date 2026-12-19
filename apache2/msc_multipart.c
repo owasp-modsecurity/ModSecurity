@@ -1244,6 +1244,11 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
              * line that starts with "--" is tested, whatever its length:
              * a short line can be a delimiter to a backend too (e.g. "--"
              * LF for an empty boundary, or "--a" NUL for the boundary "a").
+             * A line that does not match the boundary, a bare "--" line
+             * included, is no strict error by itself (unless the quote or
+             * whitespace check below rejects it): it sets the
+             * unmatched-boundary flag, as such lines are ordinary data too
+             * (SQL dumps, binary files).
              */
             if (   msr->mpd->buf_contains_line
                 && (*(msr->mpd->buf) == '-')
@@ -1341,17 +1346,6 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                     }
 
                     msr->mpd->flag_unmatched_boundary = 1;
-
-                    /* A "--" LF line, or "--" followed by a NUL (which ends
-                     * the line for a backend that reads it as a C string),
-                     * is the delimiter of an empty boundary, which a backend
-                     * may derive from the C-T header (e.g. by cutting the
-                     * value at a comma).
-                     */
-                    if ((msr->mpd->buf[2] == '\n') || (msr->mpd->buf[2] == '\0')) {
-                        msr->mpd->flag_invalid_part = 1;
-                        msr_log(msr, 4, "Multipart: Warning: Invalid part (bare \"--\" line)");
-                    }
                 }
             } else { /* We do not think the buffer contains a boundary. */
                 /* Look into the buffer to see if there's anything
