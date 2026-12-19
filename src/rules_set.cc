@@ -25,6 +25,9 @@
 #include "src/parser/driver.h"
 #include "src/utils/https_client.h"
 #include "modsecurity/rules.h"
+#include "modsecurity/rule_marker.h"
+#include "modsecurity/rule_with_actions.h"
+#include "src/actions/skip_after.h"
 
 using modsecurity::Parser::Driver;
 using modsecurity::Utils::HttpsClient;
@@ -233,14 +236,83 @@ int RulesSet::evaluate(int phase, Transaction *t) {
 }
 
 
+/*
+ * ADR-0016: a skipAfter whose SecMarker does not follow its rule in the
+ * configuration skips the rest of the phase. Warn when the configuration
+ * loaded so far has no SecMarker of that name after the rule. Markers are
+ * inserted into every phase, so the rule's own phase list shows the order;
+ * only a SecMarker ends a skip, a rule id does not (ADR-0028), and the name
+ * is compared as the marker compares it at run time.
+ */
+static void warn_skip_after_without_marker(const Rules *rules, size_t pos,
+    const RuleWithActions *rule, const std::string &label,
+    std::ostringstream *err) {
+    for (size_t j = pos + 1; j < rules->size(); j++) {
+        const RuleMarker *marker =
+            dynamic_cast<const RuleMarker *>(rules->at(j).get());
+        if (marker != nullptr && marker->getName() == label) {
+            return;
+        }
+    }
+    *err << "Warning: rule " << std::to_string(rule->m_ruleId)
+        << " has skipAfter:" << label << ", but no SecMarker " << label
+        << " follows it in the configuration loaded so far." << std::endl;
+}
+
+
+static void warn_skip_after_actions(const Rules *rules, size_t pos,
+    const RuleWithActions *rule, const MatchActions &actions,
+    std::ostringstream *err) {
+    for (actions::Action *a : actions) {
+        const actions::SkipAfter *skip =
+            dynamic_cast<const actions::SkipAfter *>(a);
+        if (skip != nullptr) {
+            warn_skip_after_without_marker(rules, pos, rule,
+                skip->getSkipName(), err);
+        }
+    }
+}
+
+
 int RulesSet::merge(Driver *from) {
     int amount_of_rules = 0;
+    size_t before[modsecurity::Phases::NUMBER_OF_PHASES];
+
+    for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
+        before[i] = m_rulesSetPhases.at(i)->size();
+    }
 
     amount_of_rules = m_rulesSetPhases.append(&from->m_rulesSetPhases,
         &m_parserError);
     if (amount_of_rules < 0) {
         /* a piece that fails to load must not change the set's settings */
         return amount_of_rules;
+    }
+
+    /* the rules this piece added, and the rules it updates with skipAfter */
+    for (int i = 0; i < modsecurity::Phases::NUMBER_OF_PHASES; i++) {
+        const Rules *rules = m_rulesSetPhases.at(i);
+        for (size_t j = 0; j < rules->size(); j++) {
+            const RuleWithActions *rule =
+                dynamic_cast<const RuleWithActions *>(rules->at(j).get());
+            if (rule == nullptr) {
+                continue;
+            }
+            if (j >= before[i]) {
+                warn_skip_after_actions(rules, j, rule,
+                    rule->getActionsRuntimePos(), &m_parserError);
+            }
+            auto range = from->m_exceptions.m_action_pos_update_target_by_id
+                .equal_range(static_cast<double>(rule->m_ruleId));
+            for (auto it = range.first; it != range.second; ++it) {
+                const actions::SkipAfter *skip =
+                    dynamic_cast<const actions::SkipAfter *>(it->second.get());
+                if (skip != nullptr) {
+                    warn_skip_after_without_marker(rules, j, rule,
+                        skip->getSkipName(), &m_parserError);
+                }
+            }
+        }
     }
     /* Another piece of configuration loaded into this set: what it sets
      * replaces what earlier pieces set. */

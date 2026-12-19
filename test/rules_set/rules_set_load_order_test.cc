@@ -163,6 +163,47 @@ void merge_case(modsecurity::ModSecurity *ms, const std::string &name,
 }  // namespace
 
 
+/* Loads the pieces and checks the skipAfter warnings each load returns:
+ * expected[i] is "" for none, or the rule and label of the one warning. The
+ * load must succeed and a request must still run through the rules. */
+void skip_case(modsecurity::ModSecurity *ms, const std::string &name,
+    const std::vector<std::string> &pieces, const char *uri, int status,
+    const std::vector<std::string> &expected) {
+    std::vector<std::string> warnings;
+    std::string error;
+    modsecurity::RulesSet *rules = load(pieces, &warnings, &error);
+    if (rules == nullptr) {
+        result(false, name, "load failed: " + error);
+        return;
+    }
+    const int got = request(ms, rules, uri);
+    msc_rules_cleanup(rules);
+    if (got != status) {
+        result(false, name, "status " + std::to_string(got) + ", expected "
+            + std::to_string(status));
+        return;
+    }
+    for (size_t i = 0; i < pieces.size(); i++) {
+        const std::string &w = warnings[i];
+        size_t count = 0;
+        for (size_t p = w.find("has skipAfter:"); p != std::string::npos;
+            p = w.find("has skipAfter:", p + 1)) {
+            count++;
+        }
+        const std::string want = expected[i].empty() ? "" : "Warning: rule "
+            + expected[i] + ", but no SecMarker ";
+        if ((expected[i].empty() && count != 0)
+            || (!expected[i].empty()
+                && (count != 1 || w.find(want) == std::string::npos))) {
+            result(false, name, "load " + std::to_string(i + 1)
+                + " warned: \"" + w + "\", expected: \"" + want + "\"");
+            return;
+        }
+    }
+    result(true, name);
+}
+
+
 int main() {
     modsecurity::ModSecurity *ms = msc_init();
     msc_set_log_cb(ms, quiet_log);
@@ -261,6 +302,46 @@ int main() {
     merge_case(ms, "merge: the inner SecRuleEngine is kept (unchanged)",
         "SecRuleEngine DetectionOnly", "SecRuleEngine On\n" + deny_evil,
         "/?a=evil", 403);
+
+    /* skipAfter without a following SecMarker (ADR-0016, ADR-0028). */
+    const std::string skip_x =
+        "SecRule ARGS \"@contains x\" \"id:10,phase:1,pass,nolog,"
+        "skipAfter:END\"\n";
+    const std::string deny_x =
+        "SecRule ARGS \"@contains x\" \"id:11,phase:1,deny,status:403\"\n";
+    skip_case(ms, "skipAfter: marker after the rule, no warning",
+        {"SecRuleEngine On\n" + skip_x + deny_x + "SecMarker END"},
+        "/?a=x", 200, {""});
+    skip_case(ms, "skipAfter: marker after rules of a later phase, no warning",
+        {"SecRuleEngine On\n" + skip_x + deny_x
+         + "SecRule ARGS \"@contains never\" \"id:12,phase:2,pass,nolog\"\n"
+         "SecMarker END"},
+        "/?a=x", 200, {""});
+    skip_case(ms, "skipAfter: no marker, one warning",
+        {"SecRuleEngine On\n" + skip_x + deny_x},
+        "/?a=x", 200, {"10 has skipAfter:END"});
+    skip_case(ms, "skipAfter: marker only before the rule, one warning",
+        {"SecRuleEngine On\nSecMarker END\n" + skip_x + deny_x},
+        "/?a=x", 200, {"10 has skipAfter:END"});
+    skip_case(ms, "skipAfter: a rule id is not a marker, one warning",
+        {"SecRuleEngine On\n"
+         "SecRule ARGS \"@contains x\" \"id:20,phase:1,pass,nolog,"
+         "skipAfter:1001\"\n"
+         "SecRule ARGS \"@contains x\" \"id:1001,phase:1,deny,status:403\""},
+        "/?a=x", 200, {"20 has skipAfter:1001"});
+    skip_case(ms, "skipAfter: added by SecRuleUpdateActionById, one warning",
+        {"SecRuleEngine On\n"
+         "SecRule ARGS \"@contains x\" \"id:30,phase:1,pass,nolog\"\n"
+         "SecRule ARGS \"@contains x\" \"id:31,phase:1,deny,status:403\"\n"
+         "SecRuleUpdateActionById 30 \"skipAfter:END\""},
+        "/?a=x", 200, {"30 has skipAfter:END"});
+    skip_case(ms, "skipAfter: marker in an earlier piece, one warning",
+        {"SecRuleEngine On\nSecMarker END", skip_x + deny_x},
+        "/?a=x", 200, {"", "10 has skipAfter:END"});
+    skip_case(ms, "skipAfter: marker in a later piece, warned once by the "
+        "first load",
+        {"SecRuleEngine On\n" + skip_x + deny_x, "SecMarker END"},
+        "/?a=x", 200, {"10 has skipAfter:END", ""});
 
     /* The warning names the phase as SecDefaultAction wrote it. */
     {
