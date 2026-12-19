@@ -54,8 +54,7 @@ bool DetectSQLi::evaluate(Transaction *t, RuleWithActions *rule,
 #endif
 
             if (rule != nullptr && rule->hasCaptureAction()) {
-                t->m_collections.m_tx_collection->storeOrUpdateFirst(
-                    "0", std::string(fingerprint.data()));
+                storeCapture(t, 0, std::string(fingerprint.data()));
 
                 ms_dbg_a(t, 7,
                     std::string("Added DetectSQLi match TX.0: ")
@@ -73,8 +72,7 @@ bool DetectSQLi::evaluate(Transaction *t, RuleWithActions *rule,
 #endif
 
             if (rule != nullptr && rule->hasCaptureAction()) {
-                t->m_collections.m_tx_collection->storeOrUpdateFirst(
-                    "0", input);
+                storeCapture(t, 0, input);
 
                 ms_dbg_a(t, 7,
                     std::string("Added DetectSQLi error input TX.0: ")

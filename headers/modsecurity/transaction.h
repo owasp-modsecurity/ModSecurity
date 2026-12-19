@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <array>
 #include <list>
 #include <map>
 #include <sstream>
@@ -697,6 +698,11 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
      * per match (@rxGlobal matches more than once); empty for the whole
      * value. */
     std::vector<std::string> m_sanitizeMatchedBytes;
+    /** The variable each capture TX:0-TX:9 was taken from, as
+     * COLLECTION:key; empty when an operator never wrote it. */
+    std::array<std::string, 10> m_sanitizeCaptureSources;
+    /** The capture groups 0-9 the running operator wrote, one bit each. */
+    unsigned int m_capturesWritten = 0;
 
     /** The marks for a collection (ARGS*, REQUEST_HEADERS*,
      * RESPONSE_HEADERS*), or nullptr. */

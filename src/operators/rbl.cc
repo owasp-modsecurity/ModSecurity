@@ -243,8 +243,7 @@ bool Rbl::evaluate(Transaction *t, RuleWithActions *rule,
 
     freeaddrinfo(info);
     if (rule && t && rule->hasCaptureAction()) {
-        t->m_collections.m_tx_collection->storeOrUpdateFirst(
-        "0", std::string(ipStr));
+        storeCapture(t, 0, std::string(ipStr));
         ms_dbg_a(t, 7, "Added RXL match TX.0: " + \
             std::string(ipStr));
     }

@@ -357,7 +357,21 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 const auto &valueAfterTrans = valueTemp.first;
 
                 const size_t referenceSize = ruleMessage.m_reference.size();
+                const bool trackCaptures =
+                    trans->m_rules->m_sanitizeActionsUsed && hasCaptureAction();
+                if (trackCaptures) {
+                    trans->m_capturesWritten = 0;
+                }
                 const bool ret = executeOperatorAt(trans, key, valueAfterTrans, ruleMessage);
+                if (trackCaptures) {
+                    /* Whether or not it matched (a negated operator), each
+                     * capture the operator wrote came from this variable. */
+                    for (size_t g = 0; g < trans->m_sanitizeCaptureSources.size(); g++) {
+                        if (trans->m_capturesWritten & (1u << g)) {
+                            trans->m_sanitizeCaptureSources[g] = key;
+                        }
+                    }
+                }
 
                 if (ret == true) {
                     if (trans->m_rules->m_sanitizeActionsUsed) {

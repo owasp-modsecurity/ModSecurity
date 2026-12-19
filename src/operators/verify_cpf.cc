@@ -124,8 +124,7 @@ bool VerifyCPF::evaluate(Transaction *t, RuleWithActions *rule,
             if (is_cpf) {
                 logOffset(ruleMessage, i + m.offset(), m.str().size());
                 if (rule && t && rule->hasCaptureAction()) {
-                    t->m_collections.m_tx_collection->storeOrUpdateFirst(
-                        "0", m.str());
+                    storeCapture(t, 0, m.str());
                     ms_dbg_a(t, 7, "Added VerifyCPF match TX.0: " + \
                         m.str());
                 }
