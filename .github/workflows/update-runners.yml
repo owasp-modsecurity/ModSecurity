@@ -1,0 +1,87 @@
+name: Update runners
+
+# Once a week, .github/scripts/update-runners.sh compares the runner lists of
+# .github/runner-matrix.yml, the images that the build jobs of ci_new.yml run
+# on, with the GitHub-hosted runners (actions/runner-images): it adds new
+# images, drops those that GitHub deprecates, announces to deprecate or no
+# longer hosts, and reports the jobs that name such an image themselves. The
+# job then opens a pull request with the changes, or updates the one it
+# opened before.
+#
+# GitHub runs schedules only on the default branch, v3/master. The workflow
+# therefore also updates the .github/runner-matrix.yml of v2/master, which has
+# the lists of that branch, with the scripts of this one. A branch without the
+# file is skipped.
+#
+# The job's GITHUB_TOKEN may not push changes to workflow files: the update
+# changes only .github/runner-matrix.yml. Opening the pull request needs
+# "Allow GitHub Actions to create and approve pull requests" in Settings >
+# Actions > General. GitHub creates the pull_request runs of a pull request
+# that the job's GITHUB_TOKEN opened or updated in an approval-required state:
+# a maintainer starts the checks with "Approve workflows to run" on the pull
+# request. A pull request closed without merging is not opened again for the
+# same changes. A proposal withdrawn automatically after a successful check
+# with no changes may be proposed again if those changes become relevant.
+
+on:
+  schedule:
+    - cron: "17 8 * * 1"  # Mondays, 08:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Default: none
+permissions: {}
+
+jobs:
+  update:
+    name: Update the runners of ${{ matrix.base }}
+    # Only on branches; forks run it only when started by hand
+    if: >-
+      github.ref_type == 'branch' &&
+      (github.repository == 'owasp-modsecurity/ModSecurity' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the update branch
+      pull-requests: write  # open or update the pull request
+    strategy:
+      fail-fast: false
+      matrix:
+        # On another branch, started by hand, only that branch
+        base: ${{ fromJSON(github.ref_name == 'v3/master' && '["v3/master", "v2/master"]' || format('[{0}]', toJSON(github.ref_name))) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BASE: ${{ matrix.base }}
+      # one update branch per base branch, so that their pull requests leave
+      # each other alone
+      BRANCH: bot/update-runners/${{ matrix.base }}
+    steps:
+      - name: Get the update scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          path: automation
+      - name: Get the branch to update
+        uses: actions/checkout@v7
+        with:
+          ref: refs/heads/${{ matrix.base }}
+          # the job pushes the update branch with these credentials
+          persist-credentials: true
+          fetch-depth: 1
+          path: base
+      - name: Look for updates
+        id: update
+        if: ${{ hashFiles('base/.github/runner-matrix.yml') != '' }}
+        run: bash automation/.github/scripts/update-runners.sh "${RUNNER_TEMP}/changes.md" base
+      - name: Open, update or withdraw the pull request
+        # Also publish the changes of successful lists when another failed.
+        # Only a successful check may withdraw a proposal that is obsolete.
+        if: ${{ !cancelled() && steps.update.outcome != 'skipped' }}
+        env:
+          UPDATE_OUTCOME: ${{ steps.update.outcome }}
+        working-directory: base
+        run: bash ../automation/.github/scripts/update-runners-pr.sh "${RUNNER_TEMP}/changes.md" "$UPDATE_OUTCOME"

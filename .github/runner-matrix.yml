@@ -1,0 +1,41 @@
+# The runners of .github/workflows/ci_new.yml: the images of the GitHub-hosted
+# runners that build-linux, build-macos and build-windows run on, one per
+# line. Add a line to run on another image, comment one out to skip it. (A
+# workflow file cannot hold these lists: the update workflow, whose token may
+# not change workflow files, rewrites them.)
+#
+# update-runners.yml proposes changes to this file once a week (see
+# .github/scripts/update-runners.sh): it adds the new images of
+# actions/runner-images and drops those that GitHub deprecates or will
+# deprecate. Keep the format: one "- name" line per entry, below its key.
+
+# build-linux: ubuntu-NN.04 (x64)
+linux:
+  - ubuntu-24.04
+  - ubuntu-26.04
+
+# The linux images that build-linux also builds "with pcre" on: those that
+# have the PCRE1 development package (libpcre3-dev). Ubuntu 26.04 no longer
+# has it; the update adds no image here.
+pcre1:
+  - ubuntu-24.04
+
+# build-macos: macos-NN (arm64)
+macos:
+  - macos-15
+  - macos-26
+
+# build-windows: windows-NNNN (x64)
+windows:
+  - windows-2022
+
+# Images that the update does not add to the lists above
+ignore:
+  # comes with Visual Studio 2027 (actions/runner-images#15373), which the
+  # build has not been tried with: #3715 covers Visual Studio 2026
+  - windows-2025
+
+# Images that a list above or a job that names its image itself keeps on
+# purpose: the update only warns when GitHub deprecates one of them
+pinned:
+  - ubuntu-22.04  # build-linux-old: the x32 build, until a replacement is reviewed
