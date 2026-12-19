@@ -538,6 +538,28 @@ class RulesSetProperties {
      * (msc_rules_add*()): then a later piece replaces what an earlier one
      * set, as a later directive does inside one file.
      */
+    /**
+     * The disruptive action a SecDefaultAction list gives its rules: the
+     * last disruptive action in it, or nullptr when it has none.
+     */
+    static actions::Action *defaultDisruptive(
+        const std::vector<std::shared_ptr<actions::Action> > &list) {
+        actions::Action *disruptive = nullptr;
+        for (const auto &action : list) {
+            if (action->isDisruptive()) {
+                disruptive = action.get();
+            }
+        }
+        return disruptive;
+    }
+
+
+    static bool isNamed(const actions::Action *action, const char *name) {
+        return action != nullptr && action->m_name != nullptr
+            && *action->m_name == name;
+    }
+
+
     static int mergeProperties(RulesSetProperties *from,
         RulesSetProperties *to, std::ostringstream *err,
         bool fromWins = false) {
@@ -690,6 +712,17 @@ class RulesSetProperties {
             if (!fromWins) {
                 if (actions_to->empty()) {
                     *actions_to = *actions_from;
+                    continue;
+                }
+                const actions::Action *inner = defaultDisruptive(*actions_to);
+                const actions::Action *outer = defaultDisruptive(*actions_from);
+                const bool innerPasses = inner == nullptr
+                    || isNamed(inner, "pass");
+                const bool outerBlocks = outer != nullptr
+                    && !isNamed(outer, "pass") && !isNamed(outer, "allow");
+                if (innerPasses && outerBlocks) {
+                    actions_to->insert(actions_to->end(),
+                        actions_from->begin(), actions_from->end());
                 }
                 continue;
             }

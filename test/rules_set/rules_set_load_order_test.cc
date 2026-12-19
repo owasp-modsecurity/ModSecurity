@@ -17,7 +17,8 @@
  * Configuration loaded in pieces (msc_rules_add() more than once into one
  * set) and contexts merged with msc_rules_merge(), as connectors such as
  * ModSecurity-nginx do. A later piece replaces what an earlier one set; a
- * merged inner context keeps what it set itself, SecDefaultAction included.
+ * merged inner context keeps what it set itself, SecDefaultAction included,
+ * except that an inner pass default does not replace an outer one that blocks.
  *
  * The program prints ":test-result: PASS|FAIL <name>" lines for
  * test/test-suite.sh and exits with 1 if a case failed.
@@ -224,11 +225,17 @@ int main() {
         "SecRuleEngine On\nSecDefaultAction \"phase:2,log,auditlog,pass\"",
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"\n"
         + block_id, "/account?id=42-x", 403);
-    merge_case(ms, "merge: the inner SecDefaultAction pass is used",
+    merge_case(ms, "merge: an inner pass does not weaken an outer deny "
+        "(unchanged)",
         "SecRuleEngine On\n"
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
         "SecDefaultAction \"phase:2,log,auditlog,pass\"\n" + block_id,
-        "/account?id=42-x", 200);
+        "/account?id=42-x", 403);
+    merge_case(ms, "merge: an inner deny replaces an outer deny",
+        "SecRuleEngine On\n"
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
+        "SecDefaultAction \"phase:2,log,auditlog,deny,status:401\"\n"
+        + block_id, "/account?id=42-x", 401);
     merge_case(ms, "merge: the outer SecDefaultAction is inherited",
         "SecRuleEngine On\n"
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"",
