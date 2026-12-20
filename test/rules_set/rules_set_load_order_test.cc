@@ -342,6 +342,30 @@ int main() {
         "first load",
         {"SecRuleEngine On\n" + skip_x + deny_x, "SecMarker END"},
         "/?a=x", 200, {"10 has skipAfter:END", ""});
+    skip_case(ms, "skipAfter: a marker before and after the rule, no warning",
+        {"SecRuleEngine On\nSecMarker END\n" + skip_x + "SecMarker END\n"
+         + deny_x},
+        "/?a=x", 403, {""});
+    skip_case(ms, "skipAfter: added by SecRuleUpdateActionById in a later "
+        "piece, one warning",
+        {"SecRuleEngine On\n"
+         "SecRule ARGS \"@contains x\" \"id:30,phase:1,pass,nolog\"\n"
+         "SecRule ARGS \"@contains x\" \"id:31,phase:1,deny,status:403\"",
+         "SecRuleUpdateActionById 30 \"skipAfter:END\""},
+        "/?a=x", 200, {"", "30 has skipAfter:END"});
+    skip_case(ms, "skipAfter: in a chained rule, one warning",
+        {"SecRuleEngine On\n"
+         "SecRule ARGS \"@contains x\" \"id:40,phase:1,pass,nolog,chain\"\n"
+         "SecRule ARGS \"@contains x\" \"skipAfter:END\"\n"
+         "SecRule ARGS \"@contains x\" \"id:41,phase:1,deny,status:403\""},
+        "/?a=x", 200, {"40 has skipAfter:END"});
+    skip_case(ms, "skipAfter: added by SecRuleUpdateActionById in an earlier "
+        "piece, warned once by the load of the rule",
+        {"SecRuleEngine On\nSecRuleUpdateActionById 30 \"skipAfter:END\"",
+         "SecRule ARGS \"@contains x\" \"id:30,phase:1,pass,nolog\"\n"
+         "SecRule ARGS \"@contains x\" \"id:31,phase:1,deny,status:403\"",
+         "SecRule ARGS \"@contains y\" \"id:32,phase:1,pass,nolog\""},
+        "/?a=x", 200, {"", "30 has skipAfter:END", ""});
 
     /* The warning names the phase as SecDefaultAction wrote it. */
     {
