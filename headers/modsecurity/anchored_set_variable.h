@@ -96,6 +96,11 @@ class AnchoredSetVariable : public std::unordered_multimap<std::string,
     void resolve(const std::string &key,
         std::vector<const VariableValue *> *l);
 
+    /** Append values selected by key after applying the exclusions. */
+    void resolve(const std::string &key,
+        std::vector<const VariableValue *> *l,
+        const variables::KeyExclusions &ke) const;
+
     void resolveRegularExpression(Utils::Regex *r,
         std::vector<const VariableValue *> *l) const;
 

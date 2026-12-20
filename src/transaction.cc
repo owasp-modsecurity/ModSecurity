@@ -278,6 +278,7 @@ int Transaction::processConnection(const char *client, int cPort,
 }
 
 
+/** Extract URL-encoded arguments and retain their original names and values. */
 bool Transaction::extractArguments(const std::string &orig,
     const std::string& buf, size_t offset) {
     char sep1 = '&';
@@ -289,6 +290,8 @@ bool Transaction::extractArguments(const std::string &orig,
     for (const auto &t : key_value_sets) {
         const auto sep2 = '=';
         auto [key, value] = utils::string::ssplit_pair(t, sep2);
+        const std::string keyRaw = key;
+        const std::string valueRaw = value;
 
         int invalid_count;
         utils::urldecode_nonstrict_inplace(key, invalid_count);
@@ -298,7 +301,15 @@ bool Transaction::extractArguments(const std::string &orig,
             m_variableUrlEncodedError.set("1", m_variableOffset);
         }
 
-        addArgument(orig, key, value, offset);
+        if (addArgument(orig, key, value, offset)) {
+            const size_t rawOffset = offset + keyRaw.size() + 1;
+            m_variableArgsRaw.set(keyRaw, valueRaw, rawOffset);
+            if (orig == "GET") {
+                m_variableArgsGetRaw.set(keyRaw, valueRaw, rawOffset);
+            } else if (orig == "POST") {
+                m_variableArgsPostRaw.set(keyRaw, valueRaw, rawOffset);
+            }
+        }
         offset = offset + t.size() + 1;
     }
 
@@ -2481,4 +2492,3 @@ extern "C" size_t msc_get_rules_messages_rule_ids(const Transaction *transaction
 
 
 }  // namespace modsecurity
-

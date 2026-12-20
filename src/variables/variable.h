@@ -43,6 +43,11 @@
     \
     VAR_WITH_REGEX(n, N, e) \
 
+#define DEFINE_RAW_ARGUMENT_DICT(n, N, e) \
+    VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, m_dictElement, l, m_keyExclusion) \
+    VAR_WITHOUT_DICT_ELEMENT(n, N, e) \
+    VAR_WITH_REGEX(n, N, e)
+
 
 
 #define VAR_WITH_REGEX(n, N, e) \
@@ -61,6 +66,9 @@ class n ## _DictElementRegexp : public VariableRegex { \
 
 
 #define VAR_WITH_DICT_ELEMENT(n, N, e) \
+    VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, m_dictElement, l)
+
+#define VAR_WITH_DICT_ELEMENT_RESOLUTION(n, N, e, ...) \
 class n ## _DictElement : public VariableDictElement { \
  public: \
     explicit n ## _DictElement(const std::string &dictElement) \
@@ -69,7 +77,7 @@ class n ## _DictElement : public VariableDictElement { \
     void evaluate(Transaction *transaction, \
         RuleWithActions *rule, \
         std::vector<const VariableValue *> *l) override { \
-        transaction-> e .resolve(m_dictElement, l); \
+        transaction-> e .resolve(__VA_ARGS__); \
     } \
 };
 
@@ -175,6 +183,17 @@ class KeyExclusions : public std::deque<std::unique_ptr<KeyExclusion>> {
 class VariableMonkeyResolution {
  public:
     VariableMonkeyResolution () { }
+
+    /** Find a raw name by key and return its original spelling. */
+    static std::unique_ptr<std::string> resolveRawArgumentName(
+        const AnchoredSetVariable &collection, const std::string &key) {
+        const auto entry = collection.find(key);
+        if (entry == collection.end()) {
+            return nullptr;
+        }
+        return std::make_unique<std::string>(entry->first);
+    }
+
     static inline bool comp(const std::string &a, const std::string &b) {
         return a.size() == b.size()
              && std::equal(a.begin(), a.end(), b.begin(),
@@ -214,10 +233,16 @@ class VariableMonkeyResolution {
         AnchoredSetVariable* anchoredSetVariable = NULL;
         if (comp(col, "ARGS")) {
             anchoredSetVariable = &t->m_variableArgs;
+        } else if (comp(col, "ARGS_RAW")) {
+            anchoredSetVariable = &t->m_variableArgsRaw;
         } else if (comp(col, "ARGS_GET")) {
             anchoredSetVariable = &t->m_variableArgsGet;
+        } else if (comp(col, "ARGS_GET_RAW")) {
+            anchoredSetVariable = &t->m_variableArgsGetRaw;
         } else if (comp(col, "ARGS_POST")) {
             anchoredSetVariable = &t->m_variableArgsPost;
+        } else if (comp(col, "ARGS_POST_RAW")) {
+            anchoredSetVariable = &t->m_variableArgsPostRaw;
         } else if (comp(col, "FILES_SIZES")) {
             anchoredSetVariable = &t->m_variableFilesSizes;
         } else if (comp(col, "FILES_NAMES")) {
@@ -270,10 +295,16 @@ class VariableMonkeyResolution {
         AnchoredSetVariableTranslationProxy* anchoredSetVariableTranslationProxy = NULL;
         if (comp(col, "ARGS_NAMES")) {
             anchoredSetVariableTranslationProxy = &t->m_variableArgsNames;
+        } else if (comp(col, "ARGS_NAMES_RAW")) {
+            anchoredSetVariableTranslationProxy = &t->m_variableArgsNamesRaw;
         } else if (comp(col, "ARGS_GET_NAMES")) {
             anchoredSetVariableTranslationProxy = &t->m_variableArgsGetNames;
+        } else if (comp(col, "ARGS_GET_NAMES_RAW")) {
+            anchoredSetVariableTranslationProxy = &t->m_variableArgsGetNamesRaw;
         } else if (comp(col, "ARGS_POST_NAMES")) {
             anchoredSetVariableTranslationProxy = &t->m_variableArgsPostNames;
+        } else if (comp(col, "ARGS_POST_NAMES_RAW")) {
+            anchoredSetVariableTranslationProxy = &t->m_variableArgsPostNamesRaw;
         }
         if (anchoredSetVariableTranslationProxy != NULL) {
             if (collection_delimiter_offset == std::string::npos) {
@@ -536,16 +567,28 @@ class VariableMonkeyResolution {
                 variable.length() - (collection + 1));
             if (comp(col, "ARGS")) {
                 vv = t->m_variableArgs.resolveFirst(var);
+            } else if (comp(col, "ARGS_RAW")) {
+                vv = t->m_variableArgsRaw.resolveFirst(var);
             } else if (comp(variable, "ARGS_NAMES")) {
                 vv = t->m_variableArgsNames.resolveFirst(var);
+            } else if (comp(col, "ARGS_NAMES_RAW")) {
+                vv = resolveRawArgumentName(t->m_variableArgsRaw, var);
             } else if (comp(variable, "ARGS_GET_NAMES")) {
                 vv = t->m_variableArgsGetNames.resolveFirst(var);
+            } else if (comp(col, "ARGS_GET_NAMES_RAW")) {
+                vv = resolveRawArgumentName(t->m_variableArgsGetRaw, var);
             } else if (comp(variable, "ARGS_POST_NAMES")) {
                 vv = t->m_variableArgsPostNames.resolveFirst(var);
+            } else if (comp(col, "ARGS_POST_NAMES_RAW")) {
+                vv = resolveRawArgumentName(t->m_variableArgsPostRaw, var);
             } else if (comp(col, "ARGS_GET")) {
                 vv = t->m_variableArgsGet.resolveFirst(var);
+            } else if (comp(col, "ARGS_GET_RAW")) {
+                vv = t->m_variableArgsGetRaw.resolveFirst(var);
             } else if (comp(col, "ARGS_POST")) {
                 vv = t->m_variableArgsPost.resolveFirst(var);
+            } else if (comp(col, "ARGS_POST_RAW")) {
+                vv = t->m_variableArgsPostRaw.resolveFirst(var);
             } else if (comp(col, "FILES_SIZES")) {
                 vv = t->m_variableFilesSizes.resolveFirst(var);
             } else if (comp(col, "FILES_NAMES")) {
