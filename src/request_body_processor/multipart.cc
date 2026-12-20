@@ -1128,7 +1128,29 @@ int Multipart::process_boundary(int last_part) {
     /* if there was a part being built finish it */
     if (m_mpp != NULL) {
         /* record all the part header lines from the part into the transaction collection */
+        const auto &noFilesLimit = m_transaction->m_rules->m_requestBodyNoFilesLimit;
         for (const auto& header_line : m_mpp->m_header_lines) {
+            /* Every entry stores its own copy of the part name. The header
+             * line itself was already counted as body data (see
+             * process_part_header()), but the name copies were not, so they
+             * count against SecRequestBodyNoFilesLimit too. Once the limit
+             * is exceeded the request body is in error (see
+             * Transaction::processRequestBody()), and no more lines are
+             * stored.
+             */
+            if (noFilesLimit.m_set
+                && m_reqbody_no_files_length > noFilesLimit.m_value) {
+                break;
+            }
+            m_reqbody_no_files_length += m_mpp->m_name.size();
+            if (noFilesLimit.m_set
+                && m_reqbody_no_files_length > noFilesLimit.m_value) {
+                ms_dbg_a(m_transaction, 4, "Multipart: " \
+                    "MULTIPART_PART_HEADERS reached SecRequestBodyNoFilesLimit " \
+                    "(" + std::to_string(noFilesLimit.m_value) + "), " \
+                    "remaining part header lines are not stored.");
+                break;
+            }
             m_transaction->m_variableMultipartPartHeaders.set(m_mpp->m_name,
                 header_line.second, header_line.first);
             ms_dbg_a(m_transaction, 9, "Multipart: Added part header line:" + header_line.second );

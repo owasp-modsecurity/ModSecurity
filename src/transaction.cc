@@ -861,8 +861,12 @@ int Transaction::processRequestBody() {
             if (m.init(&error) == true) {
                 m.process(m_requestBody.str(), &error, m_variableOffset);
             }
-            reqbodyNoFilesLength = m.m_reqbody_no_files_length;
+            /* After multipart_complete(): it can still finish the last part
+             * (a final boundary at the very end of the body), and that adds
+             * to the no-files length too.
+             */
             m.multipart_complete(&error);
+            reqbodyNoFilesLength = m.m_reqbody_no_files_length;
         }
         if (error.empty() == false) {
             m_variableReqbodyError.set("1", m_variableOffset);
