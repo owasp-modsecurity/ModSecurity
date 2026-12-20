@@ -59,6 +59,10 @@ class XMLNodes {
         // need to store context - this is the same as in xml_data
         // need to stop parsing if the number of arguments reached the limit
         xmlParserCtxtPtr  parsing_ctx_arg;
+        // set when SecArgumentsLimit stopped the parser
+        bool              args_limit_reached = false;
+        // set once the parser reports a start tag
+        bool              root_seen = false;
 
         explicit XMLNodes(Transaction *transaction);
         ~XMLNodes();
