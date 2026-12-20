@@ -150,6 +150,31 @@ xml_unload_external_entity(const char *URI, xmlCharEncoding enc)    {
     return NULL;
 }
 
+/**
+ * Logs (debug level 4) why libxml2 stopped: its error code and message, so
+ * that a body it could not decode can be told apart from a syntax error.
+ */
+static void xml_log_parse_error(modsec_rec *msr, xmlParserCtxtPtr ctxt, int rc) {
+    const xmlError *err;
+    char *msg;
+    size_t len;
+
+    if (msr->txcfg->debuglog_level < 4) {
+        return;
+    }
+    err = xmlCtxtGetLastError(ctxt);
+    if (err == NULL || err->message == NULL) {
+        msr_log(msr, 4, "XML: libxml2 error %d.", rc);
+        return;
+    }
+    msg = apr_pstrdup(msr->mp, err->message);
+    len = strlen(msg);
+    while (len > 0 && (msg[len - 1] == '\n' || msg[len - 1] == '\r')) {
+        msg[--len] = '\0';
+    }
+    msr_log(msr, 4, "XML: libxml2 error %d: %s", err->code, log_escape(msr->mp, msg));
+}
+
 
 /**
  * Initialise XML parser.
@@ -273,8 +298,9 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
             /* libxml2 can stop on an input it cannot decode without
              * clearing wellFormed, so its return value is checked too. */
-            if (xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0) != 0
-                || msr->xml->parsing_ctx->wellFormed != 1) {
+            int rc = xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0);
+            if (rc != 0 || msr->xml->parsing_ctx->wellFormed != 1) {
+                xml_log_parse_error(msr, msr->xml->parsing_ctx, rc);
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
@@ -340,10 +366,13 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             msr->xml->well_formed = msr->xml->parsing_ctx->wellFormed;
             msr->xml->doc = msr->xml->parsing_ctx->myDoc;
             /* libxml2 can stop on an input it cannot decode without
-             * clearing wellFormed and without building a document: that is
-             * not a successful parse either. */
+             * clearing wellFormed, with no document or with only the part
+             * read before the error: that is not a successful parse either. */
             if (rc != 0 || msr->xml->doc == NULL) {
                 msr->xml->well_formed = 0;
+            }
+            if (msr->xml->well_formed != 1) {
+                xml_log_parse_error(msr, msr->xml->parsing_ctx, rc);
             }
 
             /* Clean up everything else. */
