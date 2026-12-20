@@ -113,13 +113,18 @@
 {
 	type => "rule",
 	comment => "m.setvar stores a value with a NUL byte whole in a persistent collection",
-	conf => qq(
+	# A collection key of its own for every run: the data directory is not
+	# cleaned between runs, so the next case must not find an older record.
+	conf => sub {
+		$main::lua_setvar_key = "lua_setvar_" . $$ . "_" . time();
+		return qq(
 		SecRuleEngine On
 		SecDataDir "$ENV{DATA_DIR}"
-		SecAction "phase:1,pass,nolog,initcol:ip=%{REMOTE_ADDR}_lua_setvar,id:500978"
+		SecAction "phase:1,pass,nolog,initcol:ip=$main::lua_setvar_key,id:500978"
 		SecRuleScript "setvar-literal.lua" "phase:2,pass,nolog"
 		SecRule IP:stored "\@contains <script" "phase:2,deny,status:403,log,id:500979"
-	),
+		);
+	},
 	match_log => {
 		error => [ qr/Access denied with code 403 \(phase 2\).*\[id "500979"\]/, 1 ],
 	},
@@ -133,12 +138,14 @@
 {
 	type => "rule",
 	comment => "the value stored by the previous test survives in the persistent collection",
-	conf => qq(
+	conf => sub {
+		return qq(
 		SecRuleEngine On
 		SecDataDir "$ENV{DATA_DIR}"
-		SecAction "phase:1,pass,nolog,initcol:ip=%{REMOTE_ADDR}_lua_setvar,id:500983"
+		SecAction "phase:1,pass,nolog,initcol:ip=$main::lua_setvar_key,id:500983"
 		SecRule IP:stored "\@rx ^-x\\x00<script" "phase:2,deny,status:403,log,id:500984"
-	),
+		);
+	},
 	match_log => {
 		error => [ qr/Access denied with code 403 \(phase 2\).*\[id "500984"\]/, 1 ],
 	},

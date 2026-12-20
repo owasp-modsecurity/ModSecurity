@@ -362,7 +362,6 @@ static int l_getvars(lua_State *L) {
 */
 static int l_setvar(lua_State *L) {
     modsec_rec *msr = NULL;
-    msre_rule *rule = NULL;
     const char *var_value = NULL;
     const char *var_name = NULL;
     size_t value_len = 0;
@@ -376,12 +375,8 @@ static int l_setvar(lua_State *L) {
     lua_getglobal(L, "__msr");
     msr = (modsec_rec *)lua_topointer(L, -1);
 
-    lua_getglobal(L, "__rule");
-    rule = (msre_rule *)lua_topointer(L, -1);
-
     /* A lua_CFunction returns the number of values it pushed, so always
-     * return 0 (the script gets nil), never a negative value or the
-     * status of msre_action_setvar_execute().
+     * return 0 (the script gets nil), never a negative value.
      */
     if(nargs != 2)  {
         msr_log(msr, 8, "m.setvar: Failed m.setvar function must have 2 arguments");
@@ -392,7 +387,10 @@ static int l_setvar(lua_State *L) {
 
     /* The script's strings are stored as given: with their length (they
      * may contain NUL bytes), and not read as setvar syntax (no macro
-     * expansion, no "+" or "-" relative change, no "!" unset).
+     * expansion, no "+" or "-" relative change, no "!" unset, no escaping
+     * of the name). The value is absolute: unlike a relative setvar
+     * action (setvar:ip.counter=+1), it is not merged with the changes
+     * of concurrent requests when a persistent collection is stored.
      */
     if (memchr(var_name, '\0', name_len) != NULL) {
         if (msr->txcfg->debuglog_level >= 3) {
@@ -406,7 +404,7 @@ static int l_setvar(lua_State *L) {
     var->value = apr_pstrmemdup(msr->mp, var_value, value_len);
     var->value_len = value_len;
 
-    lua_pop(L,2);
+    lua_pop(L,1);
 
     chr = strchr(col_name,0x2e);
 
