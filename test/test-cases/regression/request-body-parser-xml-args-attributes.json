@@ -279,5 +279,147 @@
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
       "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500081,phase:2,pass,log\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecParseXmlIntoArgs OnlyArgs: attribute default from an ATTLIST declaration reaches ARGS",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "48"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<!DOCTYPE r [<!ATTLIST r d CDATA \"attack\">]><r/>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs OnlyArgs",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule ARGS:xml.r.@d \"@streq attack\" \"id:500420,phase:2,t:none,log,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecParseXmlIntoArgs OnlyArgs: namespace declarations reach ARGS",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "63"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<r xmlns:p=\"attack\" xmlns=\"urn:a&amp;b\"><p:x/><q xmlns=\"\"/></r>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs OnlyArgs",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule ARGS:xml.r.@xmlns:p \"@streq attack\" \"id:500420,phase:2,t:none,log,deny,status:403,chain\"",
+      "SecRule ARGS:xml.r.@xmlns \"@streq urn:a&b\" \"t:none,chain\"",
+      "SecRule &ARGS:xml.r.q.@xmlns \"@eq 1\" \"t:none\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "SecParseXmlIntoArgs OnlyArgs: namespace declarations count against SecArgumentsLimit",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "28"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<r xmlns:a=\"u\" xmlns:b=\"v\"/>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "debug_log": "Target value: \"1\" \\(Variable: REQBODY_ERROR\\)",
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs OnlyArgs",
+      "SecArgumentsLimit 1",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500081,phase:2,pass,log\""
+    ]
   }
 ]

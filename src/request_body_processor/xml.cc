@@ -16,6 +16,7 @@
 #include "src/request_body_processor/xml.h"
 
 #include <list>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <string>
@@ -57,8 +58,10 @@ XMLNodes::~XMLNodes() {};
 /*
  * Without entity substitution libxml2 hands an ampersand in an attribute
  * value ("&amp;" or "&#38;" in the body) to the SAX handler as the five
- * characters "&#38;"; every other predefined entity and character reference
- * arrives decoded. Turn "&#38;" back into "&".
+ * characters "&#38;"; the other predefined entities and character references
+ * arrive decoded. Turn "&#38;" back into "&". A reference to any other entity
+ * is not resolved by this parser and not decoded here: it is left to the ARGS
+ * parser's getEntity handler, which reports it as a request body error.
  */
 static std::string attributeValue(const char *value, size_t len) {
     std::string out;
@@ -78,6 +81,21 @@ static std::string attributeValue(const char *value, size_t len) {
 }
 
 /*
+ * Copies a namespace URI (NULL for xmlns=""). libxml2 before 2.13 hands an
+ * ampersand in it over as "&#38;" like in an attribute value; later
+ * versions always decode namespace URIs.
+ */
+static std::string namespaceValue(const char *uri) {
+    if (uri == nullptr) {
+        return std::string();
+    }
+    if (std::atoi(xmlParserVersion) < 21300) {
+        return attributeValue(uri, std::strlen(uri));
+    }
+    return std::string(uri);
+}
+
+/*
  * Tells whether the text is only the white space between two tags (line
  * ends, indentation).
  */
@@ -88,8 +106,8 @@ static bool isBlank(const std::string &text) {
 class MSCSAXHandler {
     public:
         void onStartElement(void * ctx, const xmlChar *localname,
-            int nb_attributes, int nb_defaulted,
-            const xmlChar **attributes) {
+            int nb_namespaces, const xmlChar **namespaces,
+            int nb_attributes, const xmlChar **attributes) {
 
             std::string name = reinterpret_cast<const char*>(localname);
 
@@ -122,13 +140,38 @@ class MSCSAXHandler {
             xml_data->currval = "";
             xml_data->currval_is_set = false;
 
-            // every attribute written in the body becomes an argument named
-            // <path>.@<name> (<path>.@<prefix>:<name> with a namespace
-            // prefix); libxml2 passes them as 5-tuples (localname, prefix,
-            // URI, value, value end), the value is not NUL terminated, and
-            // the last nb_defaulted ones are defaults from the DTD, not
-            // from the body
-            for (int i = 0; i < nb_attributes - nb_defaulted; i++) {
+            // every namespace declaration becomes an argument named
+            // <path>.@xmlns or <path>.@xmlns:<prefix>; libxml2 passes them
+            // as (prefix, URI) pairs, not as attributes, and a parser that
+            // is not namespace aware reads them as ordinary attributes
+            for (int i = 0; i < nb_namespaces; i++) {
+                const char *nsprefix =
+                    reinterpret_cast<const char *>(namespaces[i * 2]);
+                const char *nsuri =
+                    reinterpret_cast<const char *>(namespaces[i * 2 + 1]);
+                std::string argname = xml_data->currpath + ".@xmlns";
+                if (nsprefix != nullptr) {
+                    argname.append(":");
+                    argname.append(nsprefix);
+                }
+                if (xml_data->m_transaction->addArgument("XML", argname,
+                        namespaceValue(nsuri), 0) == false) {
+                    if (xml_data->parsing_ctx_arg != NULL) {
+                        xmlStopParser(xml_data->parsing_ctx_arg);
+                    }
+                    return;
+                }
+            }
+
+            // every attribute becomes an argument named <path>.@<name>
+            // (<path>.@<prefix>:<name> with a namespace prefix); libxml2
+            // passes them as 5-tuples (localname, prefix, URI, value, value
+            // end), and the value is not NUL terminated; the last
+            // nb_defaulted ones are defaults from an <!ATTLIST> declaration,
+            // which is part of the body as well (an external DTD is not
+            // loaded here), and a parser that applies DTD defaults sees
+            // them like written attributes
+            for (int i = 0; i < nb_attributes; i++) {
                 const char *attrname =
                     reinterpret_cast<const char *>(attributes[i * 5]);
                 const char *attrprefix =
@@ -217,8 +260,8 @@ extern "C" {
         const xmlChar **attributes) {
 
             MSCSAXHandler* handler = static_cast<MSCSAXHandler*>(userData);
-            handler->onStartElement(userData, name, nb_attributes,
-                nb_defaulted, attributes);
+            handler->onStartElement(userData, name, nb_namespaces,
+                namespaces, nb_attributes, attributes);
     }
 
     void MSC_endElement(
@@ -378,6 +421,19 @@ bool XML::processChunk(const char *buf, unsigned int size,
             }
             // disable parser errors being printed to stderr
             m_data.parsing_ctx_arg->options |= XML_PARSE_NOWARNING | XML_PARSE_NOERROR;
+            // the attribute values handed to the SAX handlers depend on
+            // entity substitution (see attributeValue()); the context takes
+            // it from the process-wide default, which another module in
+            // the same process may have turned on
+            // (xmlSubstituteEntitiesDefault()); this parser never
+            // substitutes entities
+#if LIBXML_VERSION >= 21400
+            xmlCtxtSetOptions(m_data.parsing_ctx_arg,
+                xmlCtxtGetOptions(m_data.parsing_ctx_arg) & ~XML_PARSE_NOENT);
+#else
+            m_data.parsing_ctx_arg->replaceEntities = 0;
+            m_data.parsing_ctx_arg->options &= ~XML_PARSE_NOENT;
+#endif
             // the SAX callback (onEndElement) stops parsing through this
             // context when SecArgumentsLimit is hit; it must be set here,
             // not only in the multi-chunk branch below.
