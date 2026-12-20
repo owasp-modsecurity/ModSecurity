@@ -47,6 +47,10 @@ struct xml_data {
     /* error reporting and XML array flag */
     char                   *xml_error;
 
+    /* name (escaped) of the first entity reference the ARGS parser could
+     * not resolve, NULL if none */
+    char                   *unresolved_entity;
+
     /* additional parser context for arguments */
     xmlParserCtxtPtr        parsing_ctx_arg;
     /* parser state for SAX parser */

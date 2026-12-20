@@ -148,12 +148,18 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
  * The ARGS parser does not resolve entities: libxml2 asks this handler for
  * every reference to an entity other than the five predefined ones, in
  * element text and in attribute values. When the DOCTYPE has an external
- * identifier, libxml2 only warns about an entity it cannot find and goes on
- * without its text, so the text would silently be missing from the argument
- * while the application may expand it. Treat any such reference as a parse
- * error of the document for ARGS. Inside the DTD (inSubset) libxml2 also
- * calls this handler for each entity declaration; those are not references
- * in the document and are left alone here.
+ * identifier, or the internal subset has a parameter entity reference
+ * (hasPErefs), libxml2 only warns about an entity it cannot find and goes
+ * on without its text, so the text would silently be missing from the
+ * argument while the application may expand it. Such a reference is
+ * reported as a request body error when the parse completes. References in
+ * attribute values are reported as well: with the attribute fix of the same
+ * release attribute values become ARGS too (<path>.@<name>), and would lose
+ * the text the same way. The
+ * parser is not stopped, so the rest of the document still reaches ARGS for
+ * rules that do not deny on REQBODY_ERROR. Inside the DTD (inSubset)
+ * libxml2 also calls this handler for each entity declaration; those are
+ * not references in the document and are left alone here.
  */
 static xmlEntityPtr msc_xml_on_get_entity(void *ctx, const xmlChar *name) {
 
@@ -164,12 +170,9 @@ static xmlEntityPtr msc_xml_on_get_entity(void *ctx, const xmlChar *name) {
         return NULL;
     }
 
-    if (msr->xml->xml_error == NULL) {
-        msr->xml->xml_error = apr_psprintf(msr->mp,
-            "XML: Unresolved entity reference in document for ARGS.");
-    }
-    if (msr->xml->parsing_ctx_arg != NULL) {
-        xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+    // keep the first one for the error message
+    if (msr->xml->unresolved_entity == NULL) {
+        msr->xml->unresolved_entity = log_escape(msr->mp, (const char *)name);
     }
 
     return NULL;
@@ -398,6 +401,18 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             }
         }
 
+        /* An unresolved entity reference is a request body error for the
+         * rules of phase 2 (REQBODY_ERROR, rule 200002), not a failure of
+         * the request: returning -1 here would end the request with 500
+         * before phase 2, also with SecRuleEngine DetectionOnly, for a
+         * document libxml2 itself accepts. */
+        if (msr->xml->unresolved_entity != NULL) {
+            msr->msc_reqbody_error = 1;
+            msr->msc_reqbody_error_msg = apr_psprintf(msr->mp,
+                "XML parsing error: XML: Unresolved entity reference '%s' in document for ARGS.",
+                msr->xml->unresolved_entity);
+            msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+        }
     }
 
     return 1;
