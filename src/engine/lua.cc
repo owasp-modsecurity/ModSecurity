@@ -126,6 +126,7 @@ int Lua::run(Transaction *t, const std::string &str) { // cppcheck-suppress cons
 #ifdef WITH_LUA
     std::string luaRet;
     const char *a = NULL;
+    size_t aLen = 0;
     int ret = true;
     lua_State *L = luaL_newstate();
     luaL_openlibs(L);
@@ -207,12 +208,16 @@ int Lua::run(Transaction *t, const std::string &str) { // cppcheck-suppress cons
         goto err;
     }
 
-    a = reinterpret_cast<const char *>(lua_tostring(L, -1));
+    /* With its length: a returned string that starts with a NUL byte is
+     * not empty, so it is a match.
+     */
+    a = reinterpret_cast<const char *>(lua_tolstring(L, -1, &aLen));
     if (a != NULL) {
-        luaRet.assign(a);
+        luaRet.assign(a, aLen);
     }
 
-    ms_dbg_a(t, 9, "Returning from lua script: " + luaRet);
+    ms_dbg_a(t, 9, "Returning from lua script: "
+        + utils::string::toHexIfNeeded(luaRet));
 
     if (luaRet.size() == 0) {
         ret = false;
@@ -360,7 +365,7 @@ int Lua::setvar(lua_State *L) {
             "m.setvar: Failed m.setvar function must have 2 arguments");
         return 0;
     }
-    /* lua_tostring() rather than luaL_checkstring(): a Lua error would
+    /* lua_tolstring() rather than luaL_checklstring(): a Lua error would
      * longjmp out of this C++ frame, which crashes the MSVC build.
      */
     var_value = lua_tolstring(L, 2, &value_len);
