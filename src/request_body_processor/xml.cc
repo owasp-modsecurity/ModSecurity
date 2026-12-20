@@ -19,6 +19,8 @@
 #include <iostream>
 #include <string>
 
+#include "src/utils/string.h"
+
 
 namespace modsecurity {
 namespace RequestBodyProcessor {
@@ -154,12 +156,18 @@ extern "C" {
      * The ARGS parser does not resolve entities: libxml2 asks this handler
      * for every reference to an entity other than the five predefined ones,
      * in element text and in attribute values. When the DOCTYPE has an
-     * external identifier, libxml2 only warns about an entity it cannot
+     * external identifier, or the internal subset has a parameter entity
+     * reference (hasPErefs), libxml2 only warns about an entity it cannot
      * find and goes on without its text, so the text would silently be
-     * missing from the argument while the application may expand it. Treat
-     * any such reference as a parse error of the document for ARGS. Inside
-     * the DTD (inSubset) libxml2 also calls this handler for each entity
-     * declaration; those are not references in the document.
+     * missing from the argument while the application may expand it. Such
+     * a reference is reported as a parse error of the document for ARGS
+     * when the parse completes. References in attribute values are reported
+     * as well: with the attribute fix of the same release attribute values
+     * become ARGS too (<path>.@<name>), and would lose the text the same way. The parser is not stopped, so
+     * the rest of the document still reaches ARGS for rules that do not
+     * deny on REQBODY_ERROR. Inside the DTD (inSubset) libxml2 also calls
+     * this handler for each entity declaration; those are not references
+     * in the document.
      */
     xmlEntityPtr MSC_getEntity(void *userData, const xmlChar *name) {
         XMLNodes* xml_data = static_cast<XMLNodes*>(userData);
@@ -167,9 +175,10 @@ extern "C" {
             && xml_data->parsing_ctx_arg->inSubset != 0) {
             return NULL;
         }
-        xml_data->unresolved_entity = true;
-        if (xml_data->parsing_ctx_arg != NULL) {
-            xmlStopParser(xml_data->parsing_ctx_arg);
+        // keep the first one for the error message
+        if (xml_data->unresolved_entity.empty()) {
+            xml_data->unresolved_entity = utils::string::toHexIfNeeded(
+                reinterpret_cast<const char *>(name));
         }
         return NULL;
     }
@@ -350,11 +359,8 @@ bool XML::processChunk(const char *buf, unsigned int size,
               == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
         ) {
         xmlParseChunk(m_data.parsing_ctx_arg, buf, size, 0);
-        if (m_data.xml_parser_state->unresolved_entity) {
-            error->assign("XML: Unresolved entity reference in document for ARGS.");
-            ms_dbg_a(m_transaction, 4, "XML: Unresolved entity reference in document for ARGS.");
-            return false;
-        }
+        // an unresolved entity reference is reported by complete(), after
+        // the rest of the document has been parsed into ARGS
         if (m_data.parsing_ctx_arg->wellFormed != 1) {
             error->assign("XML: Failed to parse document for ARGS.");
             ms_dbg_a(m_transaction, 4, "XML: Failed to parse document for ARGS.");
@@ -401,16 +407,21 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0
-                || m_data.xml_parser_state->unresolved_entity) {
+            int rc = xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1);
+            if (rc != 0
+                || !m_data.xml_parser_state->unresolved_entity.empty()) {
+                // a parse or limit failure takes precedence over an
+                // unresolved entity reference, as in v2
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
                 }
-                else if (m_data.xml_parser_state->unresolved_entity) {
-                    error->assign("XML: Unresolved entity reference in document for ARGS.");
+                else if (rc != 0) {
+                    error->assign("XML: Failed to parse document for ARGS.");
                 }
                 else {
-                    error->assign("XML: Failed to parse document for ARGS.");
+                    error->assign("XML: Unresolved entity reference '"
+                        + m_data.xml_parser_state->unresolved_entity
+                        + "' in document for ARGS.");
                 }
                 freeArgsParserCtx();
                 return false;
