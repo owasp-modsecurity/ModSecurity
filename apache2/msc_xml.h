@@ -51,6 +51,10 @@ struct xml_data {
     xmlParserCtxtPtr        parsing_ctx_arg;
     /* parser state for SAX parser */
     msc_xml_parser_state    *xml_parser_state;
+
+    /* the first bytes of the body, for the encoding check */
+    unsigned char           head[4];
+    unsigned int            head_len;
 };
 
 /* Functions */
