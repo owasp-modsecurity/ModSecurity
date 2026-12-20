@@ -22,6 +22,8 @@ typedef struct xml_data xml_data;
 #include <libxml/xpath.h>
 #include <libxml/SAX2.h>
 
+#include "msc_args_budget.h"
+
 /* Structures */
 
 struct msc_xml_parser_state {
@@ -51,6 +53,9 @@ struct xml_data {
     xmlParserCtxtPtr        parsing_ctx_arg;
     /* parser state for SAX parser */
     msc_xml_parser_state    *xml_parser_state;
+
+    /* bytes of argument names and values, see msc_args_budget_charge() */
+    msc_args_budget         args_budget;
 };
 
 /* Functions */

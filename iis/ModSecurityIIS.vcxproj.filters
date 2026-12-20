@@ -195,6 +195,9 @@
     <ClInclude Include="..\apache2\libinjection\libinjection_sqli_data.h">
       <Filter>ModSecurity\libinjection</Filter>
     </ClInclude>
+    <ClInclude Include="..\apache2\msc_args_budget.h">
+      <Filter>ModSecurity</Filter>
+    </ClInclude>
     <ClInclude Include="..\apache2\msc_json.h">
       <Filter>ModSecurity</Filter>
     </ClInclude>

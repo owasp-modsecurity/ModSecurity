@@ -18,6 +18,28 @@
 
 const char *base_offset=NULL;
 
+/**
+ * Counts name_len + value_len bytes of an argument against the budget (see
+ * msc_args_budget_charge()). Returns 0, and records the error, if the
+ * budget is exceeded; the caller then stops the parse by returning 0 to
+ * yajl.
+ */
+static int json_args_budget_charge(modsec_rec *msr, apr_size_t name_len,
+    apr_size_t value_len)
+{
+    if (msc_args_budget_charge(&msr->json->args_budget, name_len, value_len)) {
+        return 1;
+    }
+    msr->msc_reqbody_error = 1;
+    msr->json->yajl_error = msc_args_budget_message(msr->mp,
+        &msr->json->args_budget);
+    if (msr->txcfg->debuglog_level >= 4) {
+        msr_log(msr, 4, "JSON: %s", msr->json->yajl_error);
+    }
+
+    return 0;
+}
+
 int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
 {
     assert(msr != NULL);
@@ -45,6 +67,11 @@ int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
         arg->name = apr_psprintf(msr->mp, "%s", msr->json->current_key);
     }
     arg->name_len = strlen(arg->name);
+
+    /* every name repeats the keys of all its parents */
+    if (!json_args_budget_charge(msr, arg->name_len, length)) {
+        return 0;
+    }
 
     /**
      * Argument value is copied from the provided string
@@ -349,6 +376,8 @@ int json_init(modsec_rec *msr, char **error_msg) {
 
     msr->json->current_depth = 0;
     msr->json->depth_limit_exceeded = 0;
+    msc_args_budget_init(&msr->json->args_budget, msr->request_content_length,
+        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit);
     msr->json->pending = NULL;
     msr->json->pending_len = 0;
     msr->json->pending_alloc = 0;
@@ -384,6 +413,8 @@ static int json_feed(modsec_rec *msr, const char *buf, apr_size_t size, char **e
     if (msr->txcfg->debuglog_level >= 9) {
         msr_log(msr, 9, "JSON: Parsing %" APR_SIZE_T_FMT " bytes.", size);
     }
+
+    msc_args_budget_add_body(&msr->json->args_budget, size);
 
     /* Feed our parser and catch any errors */
     msr->json->status = yajl_parse(msr->json->handle, buf, size);
