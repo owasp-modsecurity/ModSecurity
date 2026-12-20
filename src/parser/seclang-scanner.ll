@@ -144,7 +144,6 @@ ACTION_XMLNS                                    (?i:xmlns)
 ACTION_TRANSFORMATION_BASE_64_ENCODE            (?i:t:base64Encode)
 ACTION_TRANSFORMATION_BASE_64_DECODE            (?i:t:base64Decode)
 ACTION_TRANSFORMATION_BASE_64_DECODE_EXT        (?i:t:base64DecodeExt)
-ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT    (?i:t:base64UrlDecodeExt)
 ACTION_TRANSFORMATION_CMD_LINE                  (?i:t:cmdLine)
 ACTION_TRANSFORMATION_COMPRESS_WHITESPACE       (?i:t:compressWhitespace)
 ACTION_TRANSFORMATION_ESCAPE_SEQ_DECODE         (?i:t:escapeSeqDecode)
@@ -605,7 +604,6 @@ EQUALS_MINUS                            (?i:=\-)
 {ACTION_TRANSFORMATION_BASE_64_ENCODE}                                  { return p::make_ACTION_TRANSFORMATION_BASE_64_ENCODE(yytext, *driver.loc.back()); }
 {ACTION_TRANSFORMATION_BASE_64_DECODE}                                  { return p::make_ACTION_TRANSFORMATION_BASE_64_DECODE(yytext, *driver.loc.back()); }
 {ACTION_TRANSFORMATION_BASE_64_DECODE_EXT}                              { return p::make_ACTION_TRANSFORMATION_BASE_64_DECODE_EXT(yytext, *driver.loc.back()); }
-{ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT}                          { return p::make_ACTION_TRANSFORMATION_BASE_64_URL_DECODE_EXT(yytext, *driver.loc.back()); }
 {ACTION_TRANSFORMATION_CMD_LINE}                                        { return p::make_ACTION_TRANSFORMATION_CMD_LINE(yytext, *driver.loc.back()); }
 {ACTION_TRANSFORMATION_SHA1}                                            { return p::make_ACTION_TRANSFORMATION_SHA1(yytext, *driver.loc.back()); }
 {ACTION_TRANSFORMATION_MD5}                                             { return p::make_ACTION_TRANSFORMATION_MD5(yytext, *driver.loc.back()); }

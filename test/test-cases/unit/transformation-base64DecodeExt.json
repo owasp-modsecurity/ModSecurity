@@ -114,35 +114,35 @@
   {
     "type": "tfn",
     "name": "base64DecodeExt",
-    "input": "-PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
-    "output": "<script>alert(1)</script>",
-    "ret": 1
-  },
-  {
-    "type": "tfn",
-    "name": "base64DecodeExt",
-    "input": "_PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
-    "output": "<script>alert(1)</script>",
-    "ret": 1
-  },
-  {
-    "type": "tfn",
-    "name": "base64DecodeExt",
-    "input": "QUJD-PHNjcmlwdD4=",
-    "output": "ABC<script>",
+    "input": "eyJwIjoieHh-IiwiYWxnIjoibm9uZSJ9",
+    "output": "{\"p\":\"xx~\",\"alg\":\"none\"}",
     "ret": 1
   },
   {
     "type": "tfn",
     "name": "base64DecodeExt",
     "input": "Pj4-Pz8_",
-    "output": ">>\\x0f\\xcf",
+    "output": ">>>???",
+    "ret": 1
+  },
+  {
+    "type": "tfn",
+    "name": "base64DecodeExt",
+    "input": "Pj4+Pz8/",
+    "output": ">>>???",
     "ret": 1
   },
   {
     "type": "tfn",
     "name": "base64DecodeExt",
     "input": "=-_.",
+    "output": "\\xfb",
+    "ret": 1
+  },
+  {
+    "type": "tfn",
+    "name": "base64DecodeExt",
+    "input": "=. \u0000",
     "output": "",
     "ret": 1
   }
