@@ -755,22 +755,21 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
         }
         // TODO: All these below need to be registered in the same way as above
         else if (strcmp(msr->msc_reqbody_processor, "MULTIPART") == 0) {
+            /* Neither error aborts the transaction: it is reported through
+             * REQBODY_ERROR and the MULTIPART_* variables, so the rules in
+             * phase REQUEST_BODY decide what to do with it.
+             */
             if (multipart_complete(msr, &my_error_msg) < 0) {
                 *error_msg = apr_psprintf(msr->mp, "Multipart parsing error: %s", my_error_msg);
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;
                 msr_log(msr, 2, "%s", *error_msg);
-                /* Do not abort the transaction here: the error is reported
-                 * through REQBODY_ERROR and the MULTIPART_* variables, so the
-                 * rules in phase REQUEST_BODY decide what to do with it.
-                 */
             }
             else if (multipart_get_arguments(msr, "BODY", msr->arguments) < 0) {
                 *error_msg = "Multipart parsing error: Failed to retrieve arguments.";
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;
                 msr_log(msr, 2, "%s", *error_msg);
-                return -1;
             }
         }
         else if (strcmp(msr->msc_reqbody_processor, "JSON") == 0) {
