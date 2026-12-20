@@ -379,9 +379,15 @@ bool XML::complete(std::string *error) {
                 return false;
             }
             if (!version_ok) {
-                // not a document the rules (or @validateDTD /
-                // @validateSchema) may rely on
+                // a request body error (REQBODY_ERROR is the signal): the
+                // tree is dropped, so XML is empty, and well_formed is
+                // cleared for @validateDTD / @validateSchema. The ARGS
+                // parser is not finished, so with SecParseXmlIntoArgs On
+                // the body adds no ARGS; with OnlyArgs (below) the SAX
+                // parser has already added them when the version is known.
                 m_data.well_formed = 0;
+                xmlFreeDoc(m_data.doc);
+                m_data.doc = NULL;
                 error->assign("XML: Unsupported XML version (only 1.0 is accepted).");
                 ms_dbg_a(m_transaction, 4, "XML: Unsupported XML version (only 1.0 is accepted).");
                 freeArgsParserCtx();

@@ -23,7 +23,7 @@
       "uri": "/",
       "method": "POST",
       "body": [
-        "<?xml version=\"1.1\"?><job><id>'UNIONSELECT</id></job>"
+        "<?xml version=\"1.1\"?><job><id>'\u0085UNION\u0085SELECT</id></job>"
       ]
     },
     "response": {
@@ -68,7 +68,7 @@
       "uri": "/",
       "method": "POST",
       "body": [
-        "<?xml version=\"1.1\"?><job><id>'UNIONSELECT</id></job>"
+        "<?xml version=\"1.1\"?><job><id>'\u0085UNION\u0085SELECT</id></job>"
       ]
     },
     "response": {
@@ -234,7 +234,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "XML 1.1 body refused by the parser is not validated by validateDTD",
+    "title": "XML 1.1 body refused by the parser: validateDTD matches (tree dropped)",
     "resource": "libxml2",
     "client": {
       "ip": "200.249.12.31",
@@ -276,7 +276,7 @@
       ]
     },
     "expected": {
-      "debug_log": "XML: DTD validation failed because content is not well formed",
+      "debug_log": "XML document tree could not be found for DTD validation",
       "http_code": 403
     },
     "rules": [
@@ -285,6 +285,51 @@
       "SecXMLExternalEntity On",
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500008,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
       "SecRule XML \"@validateDTD test-cases/data/SoapEnvelope.dtd\" \"id:500007,phase:3,deny\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "XML 1.1 body is refused: XML is empty",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "47"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.1\"?><job><id>attack</id></job>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule XML:/* \"@rx attack\" \"id:500462,phase:2,t:none,log,deny,status:403\""
     ]
   }
 ]
