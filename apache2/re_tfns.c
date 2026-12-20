@@ -542,12 +542,13 @@ static int msre_fn_base64Encode_execute(apr_pool_t *mptmp, unsigned char *input,
 static int msre_fn_base64Decode_execute(apr_pool_t *mptmp, unsigned char *input,
     long int input_len, char **rval, long int *rval_len)
 {
-    /* Decode all input_len bytes as base64DecodeExt does: bytes outside the
-     * standard alphabet, including '=' and NUL, are skipped instead of
-     * ending decoding. One byte more than the input, for the terminating NUL.
+    /* Decode all input_len bytes with the decoder of base64DecodeExt, over
+     * the standard alphabet only: bytes outside it, including '=', NUL, '-'
+     * and '_', are skipped instead of ending decoding. One byte more than
+     * the input, for the terminating NUL.
      */
     *rval = apr_palloc(mptmp, input_len + 1);
-    *rval_len = decode_base64_ext(*rval, (const unsigned char *)input, input_len);
+    *rval_len = decode_base64_std(*rval, (const unsigned char *)input, input_len);
 
     return *rval_len ? 1 : 0;
 }

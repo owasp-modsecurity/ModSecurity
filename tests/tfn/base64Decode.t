@@ -120,6 +120,21 @@
 	ret => 1,
 },
 
+### A leading "-" or "_" is skipped, so standard Base64 behind it is decoded
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "-PHNjcmlwdD4=",
+	output => "<script>",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "base64Decode",
+	input => "_PHNjcmlwdD4=",
+	output => "<script>",
+	ret => 1,
+},
 ### A lone trailing digit gives no byte
 {
 	type => "tfn",

@@ -84,6 +84,29 @@ static const short b64_reverse_t[256] = {
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2
 };
 
+/* Base64 table used in decode_base64_std(): the standard alphabet only
+ * (RFC 4648, section 4). '-' and '_' are skipped like every other byte
+ * outside it.
+ */
+static const short b64_std_reverse_t[256] = {
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, -2, -2, 63,
+  52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -2, -2, -2, -2, -2, -2,
+  -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, -2,
+  -2, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+  41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2
+};
+
 static unsigned char *c2x(unsigned what, unsigned char *where);
 static unsigned char x2c(unsigned char *what);
 static unsigned char xsingle2c(unsigned char *what);
@@ -462,7 +485,9 @@ int parse_boolean(const char *input) {
  *
  * \retval decoded length (plain_text is always NUL-terminated)
  */
-int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)   {
+static int decode_base64_table(char *plain_text, const unsigned char *input,
+    int input_len, const short *table)
+{
     const unsigned char *encoded = input;
     int i = 0, j = 0;
     int ch = 0;
@@ -473,7 +498,7 @@ int decode_base64_ext(char *plain_text, const unsigned char *input, int input_le
      * digits, two bytes for three, and nothing for a single one.
      */
     while (input_len-- > 0) {
-        ch = b64_reverse_t[*encoded++];
+        ch = table[*encoded++];
         if (ch < 0) {
             continue;
         }
@@ -499,6 +524,22 @@ int decode_base64_ext(char *plain_text, const unsigned char *input, int input_le
     plain_text[j] = '\0';
 
     return j;
+}
+
+/** \brief Decode Base64 for t:base64DecodeExt: the standard alphabet plus
+ * the URL-safe digits '-' and '_'. See decode_base64_table().
+ */
+int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)
+{
+    return decode_base64_table(plain_text, input, input_len, b64_reverse_t);
+}
+
+/** \brief Decode Base64 for t:base64Decode: the standard alphabet only.
+ * See decode_base64_table().
+ */
+int decode_base64_std(char *plain_text, const unsigned char *input, int input_len)
+{
+    return decode_base64_table(plain_text, input, input_len, b64_std_reverse_t);
 }
 
 /** \brief Convert const char to int
