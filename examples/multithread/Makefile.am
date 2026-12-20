@@ -33,7 +33,7 @@ multithread_LDFLAGS = \
 
 multithread_CPPFLAGS = \
 	$(GLOBAL_CFLAGS) \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	-I$(top_builddir) \
 	-g \
 	-I../others \

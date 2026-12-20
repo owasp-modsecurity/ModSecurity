@@ -37,9 +37,13 @@ unit_tests_SOURCES = \
 
 noinst_HEADERS = \
        common/modsecurity_test.cc \
-       common/*.h \
-       unit/*.h \
-       regression/*.h
+       common/colors.h \
+       common/custom_debug_log.h \
+       common/modsecurity_test.h \
+       common/modsecurity_test_context.h \
+       common/modsecurity_test_results.h \
+       unit/unit_test.h \
+       regression/regression_test.h
 
 
 unit_tests_LDADD = \
@@ -71,11 +75,11 @@ unit_tests_LDFLAGS = \
 
 
 unit_tests_CPPFLAGS = \
-	-Icommon \
+	-I$(srcdir)/common \
 	-I$(top_srcdir)/ \
 	-I$(top_srcdir)/others \
 	-g \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	$(CURL_CFLAGS) \
 	$(MODSEC_NO_LOGS) \
 	$(GEOIP_CFLAGS) \
@@ -127,10 +131,10 @@ regression_tests_LDFLAGS = \
 
 
 regression_tests_CPPFLAGS = \
-	-Icommon \
+	-I$(srcdir)/common \
 	-I$(top_srcdir) \
 	-g \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	$(CURL_CFLAGS) \
 	$(MODSEC_NO_LOGS) \
 	$(GEOIP_CFLAGS) \
@@ -179,10 +183,10 @@ rules_optimization_LDFLAGS = \
 	$(YAJL_LDFLAGS)
 
 rules_optimization_CPPFLAGS = \
-	-Icommon \
+	-I$(srcdir)/common \
 	-I$(top_srcdir)/ \
 	-g \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	$(CURL_CFLAGS) \
 	$(MODSEC_NO_LOGS) \
 	$(GEOIP_CFLAGS) \

@@ -23,7 +23,7 @@ multi_LDFLAGS = \
 	$(YAJL_LDFLAGS)
 
 multi_CFLAGS = \
-	-I$(top_builddir)/headers \
+	-I$(top_srcdir)/headers \
 	-I$(top_builddir) \
 	$(GLOBAL_CFLAGS)
 
