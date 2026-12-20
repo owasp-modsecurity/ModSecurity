@@ -27,7 +27,6 @@ typedef struct xml_data xml_data;
 struct msc_xml_parser_state {
     apr_array_header_t * has_child_stack;
     unsigned int         depth;
-    unsigned int         pathlen;
     char               * currpath;
     char               * currval;
     size_t               currpathbufflen;

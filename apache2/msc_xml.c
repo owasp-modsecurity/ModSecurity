@@ -18,7 +18,8 @@
  * Appends datalen bytes to the NUL terminated buffer *buf, which holds *len
  * bytes in *size allocated bytes. The buffer grows geometrically, so building
  * a path or a value costs memory and time linear in its final length, however
- * many pieces it arrives in. Returns -1 if the memory could not be allocated.
+ * many pieces it arrives in. Returns -1, leaving the buffer as it was, if the
+ * new length would overflow size_t or the memory could not be allocated.
  */
 static int msc_xml_buf_append(apr_pool_t *mp, char **buf, size_t *len,
     size_t *size, const char *data, size_t datalen)
@@ -71,21 +72,23 @@ static void msc_xml_on_start_elementns(
     msc_xml_parser_state * xml_parser_state = msr->xml->xml_parser_state;
 
     // append ".localname" to the path in place (currpathbufflen grows by
-    // taglen + 1), instead of copying the whole path for every element
+    // taglen + 1), instead of copying the whole path for every element;
+    // eg xml.root.level1.leaf
+    size_t oldpathlen = xml_parser_state->currpathbufflen;
     if (msc_xml_buf_append(msr->mp, &xml_parser_state->currpath,
             &xml_parser_state->currpathbufflen, &xml_parser_state->currpathbuffsize, ".", 1) != 0
         || msc_xml_buf_append(msr->mp, &xml_parser_state->currpath,
             &xml_parser_state->currpathbufflen, &xml_parser_state->currpathbuffsize,
             (const char *)localname, taglen) != 0) {
-        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML path.");
+        // leave the path as it was, also if only the "." was appended
+        xml_parser_state->currpathbufflen = oldpathlen;
+        xml_parser_state->currpath[oldpathlen] = '\0';
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to append XML path (too long or out of memory).");
         if (msr->xml->parsing_ctx_arg != NULL) {
             xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
         }
         return;
     }
-    // pathlen contains the concatenated strings of tags with '.'
-    // eg xml.root.level1.leaf
-    xml_parser_state->pathlen += (taglen + 1);
 
     int *new_stack_item = (int *)apr_array_push(xml_parser_state->has_child_stack);
     *new_stack_item = 0;
@@ -162,12 +165,11 @@ static void msc_xml_on_end_elementns(
         } // end else
     } // end top_stack_item == 0
 
-    // decrease the length of current path length - +1 because of the '\0'
-    xml_parser_state->pathlen -= (taglen + 1);
-
-    // -1 is needed because we don't need the last '.'; the path is cut back
-    // in place
-    xml_parser_state->currpathbufflen = xml_parser_state->pathlen - 1;
+    // cut ".localname" off the path in place (the start handler appended
+    // taglen + 1 bytes)
+    if (xml_parser_state->currpathbufflen >= taglen + 1) {
+        xml_parser_state->currpathbufflen -= taglen + 1;
+    }
     xml_parser_state->currpath[xml_parser_state->currpathbufflen] = '\0';
 
     xml_parser_state->depth--;
@@ -187,10 +189,17 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
     // character reference and per line end), so we need to concatenate the
     // values; they are appended in place instead of copying the text
     // collected so far on every call
-    if (len < 0 || msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
+    if (len < 0) {
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Invalid length of XML value.");
+        if (msr->xml->parsing_ctx_arg != NULL) {
+            xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+        }
+        return;
+    }
+    if (msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
             &xml_parser_state->currvalbufflen, &xml_parser_state->currvalbuffsize,
             (const char *)ch, (size_t)len) != 0) {
-        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML value.");
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to append XML value (too long or out of memory).");
 	if (msr->xml->parsing_ctx_arg != NULL) {
             xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
 	}
@@ -239,7 +248,6 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         // set the parser state struct
         msr->xml->xml_parser_state                  = apr_pcalloc(msr->mp, sizeof(msc_xml_parser_state));
         msr->xml->xml_parser_state->depth           = 0;
-        msr->xml->xml_parser_state->pathlen         = 4; // "xml\0"
         msr->xml->xml_parser_state->currpath        = apr_pstrdup(msr->mp, "xml");
         msr->xml->xml_parser_state->currpathbufflen = 3; // "xml"
         msr->xml->xml_parser_state->currpathbuffsize = 4; // "xml\0"
