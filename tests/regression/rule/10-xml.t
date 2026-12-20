@@ -589,6 +589,46 @@
 },
 {
 	type => "rule",
+	comment => "Test SecParseXmlIntoArgs On, DOCTYPE with entity declarations is refused (REQBODY_ERROR rule)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500045, \\
+		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500048,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}'"
+		SecRule REQBODY_PROCESSOR "!^XML\$" nolog,pass,skipAfter:500047,id:500046
+		SecRule ARGS:xml.order.comment "\@rx attack" "id:500047 \\
+		        phase:2,deny"
+	),
+	match_log => {
+		error => [ qr/id "500048".*msg "XML parsing error: XML: DTD internal subset is not allowed\."/, 1 ],
+		-debug => [ qr/Adding XML argument/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/xml",
+		],
+		normalize_raw_request_data(
+			q(
+				<?xml version="1.0" encoding="utf-8"?>
+				<!DOCTYPE order [
+					<!ENTITY a "">
+					<!ENTITY b "">
+				]>
+				<order><comment>attack</comment></order>
+			),
+		),
+	),
+},
+{
+	type => "rule",
 	comment => "Test SecParseXmlIntoArgs OnlyArgs, mismatched end tag",
 	conf => qq(
 		SecRuleEngine On

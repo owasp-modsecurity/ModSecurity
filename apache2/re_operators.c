@@ -3187,6 +3187,14 @@ static int msre_op_validateDTD_execute(modsec_rec *msr, msre_rule *rule, msre_va
     xmlDtdPtr dtd;
 
     if ((msr->xml == NULL)||(msr->xml->doc == NULL)) {
+        /* The XML processor ran, but refused the body or failed on it
+         * (REQBODY_ERROR): there is no tree to validate, and the body is
+         * not a valid document. */
+        if ((msr->xml != NULL)&&(msr->msc_reqbody_error)) {
+            *error_msg = apr_psprintf(msr->mp,
+                    "XML: DTD validation failed because content is not well formed.");
+            return 1;
+        }
         *error_msg = apr_psprintf(msr->mp,
                 "XML document tree could not be found for DTD validation.");
         return -1;
@@ -3263,6 +3271,14 @@ static int msre_op_validateSchema_execute(modsec_rec *msr, msre_rule *rule, msre
     int rc;
 
     if ((msr->xml == NULL)||(msr->xml->doc == NULL)) {
+        /* The XML processor ran, but refused the body or failed on it
+         * (REQBODY_ERROR): there is no tree to validate, and the body is
+         * not a valid document. */
+        if ((msr->xml != NULL)&&(msr->msc_reqbody_error)) {
+            *error_msg = apr_psprintf(msr->mp,
+                    "XML: Schema validation failed because content is not well formed.");
+            return 1;
+        }
         *error_msg = apr_psprintf(msr->mp,
                 "XML document tree could not be found for schema validation.");
         return -1;

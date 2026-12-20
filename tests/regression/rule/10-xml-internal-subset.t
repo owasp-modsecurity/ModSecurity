@@ -159,3 +159,75 @@
 		q(<!DOCTYPE r [<!ENTITY e "attack">]><r><a>&e;</a></r>),
 	),
 },
+
+# A refused body is not a valid document: @validateSchema and @validateDTD
+# match it although the tree is dropped, so a positive-model setup without a
+# REQBODY_ERROR rule still denies it, in every SecParseXmlIntoArgs mode and
+# also when the DOCTYPE arrives in a later input chunk.
+(map {;
+	my ($mode, $op, $file, $name, $body) = @$_;
+	+{
+		type => "rule",
+		comment => "XML internal subset refused: \@$op matches (SecParseXmlIntoArgs $mode): $name",
+		conf => qq(
+			SecRuleEngine On
+			SecRequestBodyAccess On
+			SecParseXmlIntoArgs $mode
+			SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\\+|/)|text/)xml" "id:500606, \\
+			        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+			SecRule XML "\@$op $ENV{CONF_DIR}/$file" "id:500607,phase:2,t:none,log,deny,status:403"
+		),
+		match_log => {
+			error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\..*validation failed because content is not well formed.*id "500607"/s, 1 ],
+		},
+		match_response => {
+			status => qr/^403$/,
+		},
+		request => new HTTP::Request(
+			POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+			[
+				"Content-Type" => "application/xml",
+			],
+			$body,
+		),
+	}
+} map {;
+	my ($mode, $name, $body) = @$_;
+	([ $mode, "validateSchema", "SoapEnvelope.xsd", $name, $body ], [ $mode, "validateDTD", "SoapEnvelope.dtd", $name, $body ])
+} map {;
+	my $mode = $_;
+	([ $mode, "first input chunk", q(<!DOCTYPE r []><anything-not-in-the-schema/>) ],
+	 [ $mode, "later input chunk", q(<!--) . ("x" x 70000) . q(--><!DOCTYPE r []><anything-not-in-the-schema/>) ])
+} qw(Off On OnlyArgs)),
+
+# The tree of a refused body is dropped: an XPath target on XML gives nothing,
+# also without a REQBODY_ERROR rule.
+(map {;
+	my $mode = $_;
+	+{
+		type => "rule",
+		comment => "XML internal subset refused: XML:/* is empty (SecParseXmlIntoArgs $mode)",
+		conf => qq(
+			SecRuleEngine On
+			SecRequestBodyAccess On
+			SecParseXmlIntoArgs $mode
+			SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\\+|/)|text/)xml" "id:500608, \\
+			        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+			SecRule XML:/* "\@rx ." "id:500609,phase:2,t:none,log,deny,status:403"
+		),
+		match_log => {
+			error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
+			-error => [ qr/id "500609"/, 1 ],
+		},
+		match_response => {
+			status => qr/^200$/,
+		},
+		request => new HTTP::Request(
+			POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+			[
+				"Content-Type" => "application/xml",
+			],
+			q(<!DOCTYPE r []><r><a>attack</a></r>),
+		),
+	}
+} qw(Off On)),
