@@ -351,8 +351,8 @@ bool XML::complete(std::string *error) {
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
             /* libxml2 can stop on an input it cannot decode without
-             * clearing wellFormed and without building a document: that is
-             * not a successful parse either. */
+             * clearing wellFormed, with no document or with only the part
+             * read before the error: that is not a successful parse either. */
             if (rc != 0 || m_data.doc == NULL) {
                 m_data.well_formed = 0;
             }
