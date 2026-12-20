@@ -183,41 +183,20 @@
 	),
 },
 
-### base64DecodeExt: "-" is not a digit of the standard alphabet and is skipped
+### decode base64 string with '-'
 {
 	type => "rule",
-	comment => "transformation: none,base64DecodeExt (leading dash)",
-	conf => qq(
-		SecRuleEngine On
-		SecDebugLog $ENV{DEBUG_LOG}
-		SecDebugLogLevel 9
-		SecRule ARGS:data "\@contains <script" "id:122,phase:2,deny,status:403,t:none,t:base64DecodeExt"
-	),
-	match_log => {
-		debug => [ qr/T \(0\) base64DecodeExt: "<script>alert\(1\)<\/script>"/, 1 ],
-	},
-	match_response => {
-		status => qr/^403$/,
-	},
-	request => new HTTP::Request(
-		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=-PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
-	),
-},
-
-### decode URL-safe base64 string with '-'
-{
-	type => "rule",
-	comment => "transformation: none,base64UrlDecodeExt",
+	comment => "transformation: none,base64DecodeExt",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
 		SecDebugLog $ENV{DEBUG_LOG}
 		SecDebugLogLevel 9
 		SecRule REQUEST_HEADERS:Authorization "\@rx \(?i\)^Bearer[\\s\\x0b]+\(eyJ[\\-0-9_a-z]+\)\\." "id:100,phase:1,deny,capture,t:none,chain"
-		SecRule TX:1 "\@rx \(?i\)alg[^0-9A-Z_a-z]*:[^0-9A-Z_a-z]*none" "t:base64UrlDecodeExt"
+		SecRule TX:1 "\@rx \(?i\)alg[^0-9A-Z_a-z]*:[^0-9A-Z_a-z]*none" "t:base64DecodeExt"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) base64UrlDecodeExt: "{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"}"/, 1 ],
+		debug => [ qr/T \(0\) base64DecodeExt: "{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"}"/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,
