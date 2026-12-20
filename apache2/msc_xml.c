@@ -162,6 +162,28 @@ static int xml_version_is_supported(xmlParserCtxtPtr ctxt) {
         || xmlStrEqual(ctxt->version, (const xmlChar *)"1.0"));
 }
 
+/**
+ * Refuses a body the parser read but the rules must not rely on. This is a
+ * request body error for the rules of phase 2 (REQBODY_ERROR, rule 200002),
+ * not a failure of the request: returning -1 from xml_complete() would end
+ * the request with 500 before phase 2, also with SecRuleEngine
+ * DetectionOnly. The tree is dropped, so XML is empty, and well_formed is
+ * cleared, so @validateDTD and @validateSchema match. ARGS the SAX parser
+ * added before the refusal stay (SecParseXmlIntoArgs OnlyArgs, or input
+ * chunks parsed before the last one): REQBODY_ERROR is the signal.
+ */
+static void xml_refuse_body(modsec_rec *msr, const char *reason) {
+    msr->xml->well_formed = 0;
+    if (msr->xml->doc != NULL) {
+        xmlFreeDoc(msr->xml->doc);
+        msr->xml->doc = NULL;
+    }
+    msr->msc_reqbody_error = 1;
+    msr->msc_reqbody_error_msg = apr_psprintf(msr->mp,
+        "XML parsing error: %s", reason);
+    msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+}
+
 
 /**
  * Initialise XML parser.
@@ -364,10 +386,11 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             }
 
             if (!version_ok) {
-                /* not a document the rules (or @validateDTD / @validateSchema) may rely on */
-                msr->xml->well_formed = 0;
-                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported XML version (only 1.0 is accepted).");
-                return -1;
+                xml_refuse_body(msr, "XML: Unsupported XML version (only 1.0 is accepted).");
+                /* The ARGS parser is not finished: a refused body adds no
+                 * more arguments. */
+                xml_free_args_parser(msr);
+                return 1;
             }
         }
 
@@ -389,8 +412,8 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             }
 
             if (!version_ok) {
-                *error_msg = apr_psprintf(msr->mp, "XML: Unsupported XML version (only 1.0 is accepted).");
-                return -1;
+                xml_refuse_body(msr, "XML: Unsupported XML version (only 1.0 is accepted).");
+                return 1;
             }
         }
 
