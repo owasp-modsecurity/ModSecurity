@@ -103,6 +103,7 @@ TESTS+=test/test-cases/regression/operator-pm-rule-fail-links.json
 TESTS+=test/test-cases/regression/operator-pm-rule-high-bytes.json
 TESTS+=test/test-cases/regression/operator-pm-rule-matched-phrase.json
 TESTS+=test/test-cases/regression/operator-pmfromfile.json
+TESTS+=test/test-cases/regression/operator-prefix-match.json
 TESTS+=test/test-cases/regression/operator-rx.json
 TESTS+=test/test-cases/regression/operator-rx-dollar-endonly.json
 TESTS+=test/test-cases/regression/operator-rxGlobal.json
