@@ -41,7 +41,7 @@
       "SecRuleEngine On",
       "SecRequestBodyAccess On",
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
-      "SecRule REQBODY_ERROR_MSG \"@contains Unsupported character encoding\" \"id:500470,phase:2,t:none,log,deny,status:400\""
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500470,phase:2,t:none,log,deny,status:400\""
     ]
   },
   {
@@ -87,7 +87,7 @@
       "SecRequestBodyAccess On",
       "SecParseXmlIntoArgs OnlyArgs",
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
-      "SecRule REQBODY_ERROR_MSG \"@contains Unsupported character encoding\" \"id:500470,phase:2,t:none,log,deny,status:400\""
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500470,phase:2,t:none,log,deny,status:400\""
     ]
   },
   {
@@ -133,7 +133,7 @@
       "SecRequestBodyAccess On",
       "SecParseXmlIntoArgs On",
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
-      "SecRule REQBODY_ERROR_MSG \"@contains Unsupported character encoding\" \"id:500470,phase:2,t:none,log,deny,status:400\""
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500470,phase:2,t:none,log,deny,status:400\""
     ]
   },
   {
@@ -275,6 +275,147 @@
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
       "SecRule REQBODY_ERROR_MSG \"@contains Unsupported character encoding\" \"id:500470,phase:2,t:none,log,deny,status:400\"",
       "SecRule XML:/* \"@streq attack\" \"id:500471,phase:2,t:none,log,deny,status:403\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "XML body declared as EUC-JP is parsed",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "73"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.0\" encoding=\"EUC-JP\"?><order><note>attack</note></order>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500470,phase:2,t:none,log,deny,status:400\"",
+      "SecRule XML:/* \"@streq attack\" \"id:500471,phase:2,t:none,log,deny,status:403,chain\"",
+      "SecRule ARGS:xml.order.note \"@streq attack\" \"t:none\""
+    ]
+  }
+,
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "XML body declared as TIS-620 is parsed",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "74"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.0\" encoding=\"TIS-620\"?><order><note>attack</note></order>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500470,phase:2,t:none,log,deny,status:400\"",
+      "SecRule XML:/* \"@streq attack\" \"id:500471,phase:2,t:none,log,deny,status:403\""
+    ]
+  }
+,
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Refused encoding: XML is empty",
+    "resource": "libxml2",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "70"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<?xml version=\"1.0\" encoding=\"KOI-7\"?><order><note>1234</note></order>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecRule XML:/* \"@rx 1234\" \"id:500471,phase:2,t:none,log,deny,status:403\""
     ]
   }
 ]

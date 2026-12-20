@@ -79,6 +79,10 @@ struct xml_data {
 
     /* parser state for SAX parser */
     std::unique_ptr<XMLNodes> xml_parser_state;
+
+    /* the first bytes of the body, for the encoding check */
+    unsigned char head[4] = {};
+    unsigned int head_len = 0;
 };
 
 typedef struct xml_data xml_data;

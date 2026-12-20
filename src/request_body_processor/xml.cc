@@ -18,6 +18,7 @@
 #include <list>
 #include <iostream>
 #include <string>
+#include <cstring>
 
 
 namespace modsecurity {
@@ -154,18 +155,21 @@ extern "C" {
 namespace {
 
 /*
- * Character encodings accepted for an XML request body: Unicode and the
- * single-byte character sets that read the ASCII bytes as ASCII. libxml2
- * decodes the body in whatever encoding the document declares; one that
- * is not ASCII-compatible (7-bit national variants such as KOI-7 or
- * ISO646-DE, EBCDIC code pages, multi-byte non-Unicode sets) turns
- * markup-free ASCII text into other letters, so the rules would read
- * something else than an application that decodes the body as UTF-8 or
- * by its Content-Type. Names are compared upper case and without
- * punctuation ("utf-8", "UTF8" and "Utf_8" are the same).
+ * Character encodings accepted for an XML request body, by family. libxml2
+ * decodes the body in the encoding its first bytes show or its XML
+ * declaration names; one that does not read the ASCII bytes as ASCII
+ * (7-bit national variants such as KOI-7 or ISO646-DE, EBCDIC code pages,
+ * UTF-7, multi-byte sets whose bytes after the first can be ASCII, such as
+ * Shift_JIS, Big5, GBK, GB18030 or ISO-2022) turns markup-free ASCII text
+ * into other letters, so the rules would read something else than an
+ * application that decodes the body as UTF-8 or by its Content-Type. Names
+ * are compared upper case and without punctuation ("utf-8", "UTF8" and
+ * "Utf_8" are the same).
  */
-const char *const kAllowedEncodings[] = {
-    "UTF8", "UTF16", "UTF16LE", "UTF16BE",
+enum class EncodingFamily { Refused, Ascii, Utf16, Ucs4 };
+
+const char *const kAsciiEncodings[] = {
+    "UTF8",
     "USASCII", "ASCII",
     "ISOLATIN1", "LATIN1", "LATIN2", "LATIN3", "LATIN4", "LATIN5",
     "LATIN6", "LATIN7", "LATIN8", "LATIN9", "LATIN10",
@@ -174,42 +178,116 @@ const char *const kAllowedEncodings[] = {
     "ISO885911", "ISO885913", "ISO885914", "ISO885915", "ISO885916",
     "WINDOWS1250", "WINDOWS1251", "WINDOWS1252", "WINDOWS1253",
     "WINDOWS1254", "WINDOWS1255", "WINDOWS1256", "WINDOWS1257",
-    "WINDOWS1258",
+    "WINDOWS1258", "WINDOWS874",
     "CP1250", "CP1251", "CP1252", "CP1253", "CP1254", "CP1255",
-    "CP1256", "CP1257", "CP1258",
+    "CP1256", "CP1257", "CP1258", "CP874",
     "KOI8R", "KOI8U",
+    "TIS620",
+    // multi-byte, but every byte of a multi-byte character is >= 0x80
+    "EUCJP", "EUCKR", "EUCCN", "GB2312",
 };
 
-/*
- * Tells whether the encoding libxml2 recorded for the document (from its
- * XML declaration) is allowed. Without an encoding declaration libxml2
- * reads the document as UTF-8, or as the Unicode encoding (UTF-16, UCS-4)
- * its byte order mark or first bytes show, as the XML specification asks;
- * such a document is accepted.
- */
-bool encodingIsAllowed(xmlParserCtxtPtr ctxt) {
-    if (ctxt->encoding == nullptr) {
-        return true;
+const char *const kUtf16Encodings[] = {
+    "UTF16", "UTF16LE", "UTF16BE", "UCS2", "UCS2LE", "UCS2BE",
+    "ISO10646UCS2",
+};
+
+const char *const kUcs4Encodings[] = {
+    "UCS4", "UCS4LE", "UCS4BE", "ISO10646UCS4", "UTF32", "UTF32LE",
+    "UTF32BE",
+};
+
+template <size_t N>
+bool nameIn(const std::string &name, const char *const (&list)[N]) {
+    for (const char *entry : list) {
+        if (name == entry) {
+            return true;
+        }
     }
+    return false;
+}
+
+/* The family of an encoding name, Refused if it is not accepted. */
+EncodingFamily encodingFamily(const char *encoding) {
     std::string name;
-    for (const xmlChar *p = ctxt->encoding; *p != '\0'; p++) {
-        char c = static_cast<char>(*p);
+    for (const char *p = encoding; *p != '\0'; p++) {
+        char c = *p;
         if (c >= 'a' && c <= 'z') {
             c = static_cast<char>(c - 'a' + 'A');
         }
         if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
             if (name.size() >= 31) {
-                return false;
+                return EncodingFamily::Refused;
             }
             name.push_back(c);
         }
     }
-    for (const char *allowed : kAllowedEncodings) {
-        if (name == allowed) {
-            return true;
-        }
+    if (nameIn(name, kAsciiEncodings)) {
+        return EncodingFamily::Ascii;
     }
-    return false;
+    if (nameIn(name, kUtf16Encodings)) {
+        return EncodingFamily::Utf16;
+    }
+    if (nameIn(name, kUcs4Encodings)) {
+        return EncodingFamily::Ucs4;
+    }
+    return EncodingFamily::Refused;
+}
+
+/*
+ * The family the first bytes of the body show, as libxml2 detects it: a
+ * UTF-16 or UCS-4 byte order mark or "<?" in UTF-16 / UCS-4; "<?xm" in
+ * EBCDIC is refused; anything else is read as ASCII-compatible.
+ */
+EncodingFamily bodyFamily(const xml_data &data) {
+    switch (xmlDetectCharEncoding(data.head, static_cast<int>(data.head_len))) {
+        case XML_CHAR_ENCODING_UTF16LE:
+        case XML_CHAR_ENCODING_UTF16BE:
+            return EncodingFamily::Utf16;
+        case XML_CHAR_ENCODING_UCS4LE:
+        case XML_CHAR_ENCODING_UCS4BE:
+        case XML_CHAR_ENCODING_UCS4_2143:
+        case XML_CHAR_ENCODING_UCS4_3412:
+            return EncodingFamily::Ucs4;
+        case XML_CHAR_ENCODING_EBCDIC:
+            return EncodingFamily::Refused;
+        default:
+            return EncodingFamily::Ascii;
+    }
+}
+
+/*
+ * Tells whether the body is in an accepted encoding. This is decided from
+ * the body, not from names alone: the first bytes of the body must show an
+ * accepted family, and both the encoding the XML declaration names (if
+ * any) and the decoder libxml2 actually used (none means UTF-8) must be of
+ * that same family. So EBCDIC is refused whatever the declaration says,
+ * and so is a UTF-16 or UCS-4 declaration inside a prolog that starts in
+ * ASCII.
+ */
+bool encodingIsAllowed(const xml_data &data, xmlParserCtxtPtr ctxt) {
+    EncodingFamily family = bodyFamily(data);
+    const char *decoder = "UTF-8";
+
+    if (family == EncodingFamily::Refused) {
+        return false;
+    }
+    if (ctxt->encoding != nullptr
+        && encodingFamily(reinterpret_cast<const char *>(ctxt->encoding))
+            != family) {
+        return false;
+    }
+    // after libxml2 stopped the parse (a fatal error, or xmlStopParser()),
+    // libxml2 before 2.14 has freed the input buffer and its decoder: the
+    // first bytes and the declared name are all there is to check then
+    if (ctxt->input == nullptr || ctxt->input->buf == nullptr) {
+        return true;
+    }
+    if (ctxt->input->buf->encoder != nullptr
+        && ctxt->input->buf->encoder->name != nullptr) {
+        decoder = ctxt->input->buf->encoder->name;
+    }
+    return encodingFamily(decoder) == family;
 }
 
 }  // namespace
@@ -302,6 +380,18 @@ xmlParserInputBufferPtr XML::unloadExternalEntity(const char *URI,
 
 bool XML::processChunk(const char *buf, unsigned int size,
     std::string *error) {
+    // keep the first bytes of the body: they show the encoding family the
+    // document is in (see encodingIsAllowed())
+    if (size > 0 && m_data.head_len < sizeof(m_data.head)) {
+        unsigned int n = static_cast<unsigned int>(sizeof(m_data.head))
+            - m_data.head_len;
+        if (n > size) {
+            n = size;
+        }
+        memcpy(m_data.head + m_data.head_len, buf, n);
+        m_data.head_len += n;
+    }
+
     /* We want to initialise our parsing context here, to
      * enable us to pass it the first chunk of data so that
      * it can attempt to auto-detect the encoding.
@@ -411,7 +501,7 @@ bool XML::complete(std::string *error) {
             /* Preserve the results for our reference. */
             m_data.well_formed = m_data.parsing_ctx->wellFormed;
             m_data.doc = m_data.parsing_ctx->myDoc;
-            bool encoding_ok = encodingIsAllowed(m_data.parsing_ctx);
+            bool encoding_ok = encodingIsAllowed(m_data, m_data.parsing_ctx);
 
             /* Clean up everything else. */
             xmlFreeParserCtxt(m_data.parsing_ctx);
@@ -419,18 +509,26 @@ bool XML::complete(std::string *error) {
             ms_dbg_a(m_transaction, 4, "XML: Parsing complete (well_formed " \
                 + std::to_string(m_data.well_formed) + ").");
 
-            if (m_data.well_formed != 1) {
-                error->assign("XML: Failed to parse document.");
-                ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
+            // checked first: a body in a refused encoding is refused also
+            // when libxml2 could not decode it (no such converter)
+            if (!encoding_ok) {
+                // a request body error (REQBODY_ERROR is the signal): the
+                // tree is dropped, so XML is empty, and well_formed is
+                // cleared for @validateDTD / @validateSchema. The ARGS
+                // parser is not finished, so with SecParseXmlIntoArgs On
+                // the body adds no ARGS; with OnlyArgs (below) the SAX
+                // parser has already added them when the encoding is known.
+                m_data.well_formed = 0;
+                xmlFreeDoc(m_data.doc);
+                m_data.doc = NULL;
+                error->assign("XML: Unsupported character encoding.");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
                 freeArgsParserCtx();
                 return false;
             }
-            if (!encoding_ok) {
-                // not a document the rules (or @validateDTD /
-                // @validateSchema) may rely on
-                m_data.well_formed = 0;
-                error->assign("XML: Unsupported character encoding.");
-                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
+            if (m_data.well_formed != 1) {
+                error->assign("XML: Failed to parse document.");
+                ms_dbg_a(m_transaction, 4, "XML: Failed to parse document.");
                 freeArgsParserCtx();
                 return false;
             }
@@ -444,19 +542,20 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0) {
+            int rc = xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1);
+            if (!encodingIsAllowed(m_data, m_data.parsing_ctx_arg)) {
+                error->assign("XML: Unsupported character encoding.");
+                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
+                freeArgsParserCtx();
+                return false;
+            }
+            if (rc != 0) {
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
                 }
                 else {
                     error->assign("XML: Failed to parse document for ARGS.");
                 }
-                freeArgsParserCtx();
-                return false;
-            }
-            if (!encodingIsAllowed(m_data.parsing_ctx_arg)) {
-                error->assign("XML: Unsupported character encoding.");
-                ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
                 freeArgsParserCtx();
                 return false;
             }
