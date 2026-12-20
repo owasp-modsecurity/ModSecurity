@@ -85,11 +85,19 @@ class MSCSAXHandler {
             XMLNodes* xml_data = static_cast<XMLNodes*>(ctx);
             const std::shared_ptr<NodeData>& nd = xml_data->nodes[xml_data->nodes.size()-1];
             if (nd->has_child == false) {
-                // check the return value
-                // if false, then stop parsing
-                // this means the number of arguments reached the limit
-                if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
+                // every argument name repeats the names of all its parent
+                // elements; going over the budget stops parsing and is
+                // reported as a body processor error (see ArgumentBudget)
+                if (xml_data->argument_budget.charge(xml_data->currpath.size(),
+                        xml_data->currval.size()) == false) {
+                    ms_dbg_a(xml_data->m_transaction, 4, "XML: "
+                        + xml_data->argument_budget.exceededMessage());
+                    if (xml_data->parsing_ctx_arg != NULL) {
+                        xmlStopParser(xml_data->parsing_ctx_arg);
+                    }
+                } else if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
 		        && xml_data->parsing_ctx_arg != NULL) {
+                    // the number of arguments reached the limit: stop parsing
                     xmlStopParser(xml_data->parsing_ctx_arg);
                 }
             }
@@ -239,6 +247,10 @@ xmlParserInputBufferPtr XML::unloadExternalEntity(const char *URI,
 
 bool XML::processChunk(const char *buf, unsigned int size,
     std::string *error) {
+    if (m_data.xml_parser_state) {
+        m_data.xml_parser_state->argument_budget.addBodyBytes(size);
+    }
+
     /* We want to initialise our parsing context here, to
      * enable us to pass it the first chunk of data so that
      * it can attempt to auto-detect the encoding.
@@ -371,7 +383,15 @@ bool XML::complete(std::string *error) {
                   == RulesSetProperties::TrueConfigXMLParseXmlIntoArgs)
             ) {
             /* This is how we signale the end of parsing to libxml. */
-            if (xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1) != 0) {
+            const int rc = xmlParseChunk(m_data.parsing_ctx_arg, NULL, 0, 1);
+            // checked apart from rc: whatever xmlStopParser() makes
+            // libxml2 return, the arguments are incomplete
+            if (m_data.xml_parser_state->argument_budget.exceeded()) {
+                error->assign("XML: " + m_data.xml_parser_state->argument_budget.exceededMessage());
+                freeArgsParserCtx();
+                return false;
+            }
+            if (rc != 0) {
                 if (m_data.xml_error != "") {
                     error->assign(m_data.xml_error);
                 }

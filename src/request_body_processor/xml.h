@@ -24,6 +24,7 @@
 
 #include "modsecurity/transaction.h"
 #include "modsecurity/rules_set.h"
+#include "src/request_body_processor/argument_budget.h"
 
 #ifndef SRC_REQUEST_BODY_PROCESSOR_XML_H_
 #define SRC_REQUEST_BODY_PROCESSOR_XML_H_
@@ -59,6 +60,8 @@ class XMLNodes {
         // need to store context - this is the same as in xml_data
         // need to stop parsing if the number of arguments reached the limit
         xmlParserCtxtPtr  parsing_ctx_arg;
+        // bytes of argument names and values, see ArgumentBudget
+        ArgumentBudget    argument_budget;
 
         explicit XMLNodes(Transaction *transaction);
         ~XMLNodes();
