@@ -101,6 +101,7 @@ class Driver;
 #include "src/actions/set_uid.h"
 #include "src/actions/set_var.h"
 #include "src/actions/severity.h"
+#include "src/actions/sanitize.h"
 #include "src/actions/skip_after.h"
 #include "src/actions/skip.h"
 #include "src/actions/tag.h"
@@ -359,7 +360,7 @@ using namespace modsecurity::operators;
     a = std::move(c);
 
 
-#line 363 "seclang-parser.hh"
+#line 364 "seclang-parser.hh"
 
 # include <cassert>
 # include <cstdlib> // std::abort
@@ -499,7 +500,7 @@ using namespace modsecurity::operators;
 #endif
 
 namespace yy {
-#line 503 "seclang-parser.hh"
+#line 504 "seclang-parser.hh"
 
 
 
@@ -758,11 +759,11 @@ namespace yy {
       // "Proxy"
       // "Redirect"
       // "Rev"
-      // "SanitiseArg"
-      // "SanitiseMatched"
-      // "SanitiseMatchedBytes"
-      // "SanitiseRequestHeader"
-      // "SanitiseResponseHeader"
+      // "SanitizeArg"
+      // "SanitizeMatched"
+      // "SanitizeMatchedBytes"
+      // "SanitizeRequestHeader"
+      // "SanitizeResponseHeader"
       // "SetEnv"
       // "SetRsc"
       // "SetSid"
@@ -1186,11 +1187,11 @@ namespace yy {
     TOK_ACTION_PROXY = 444,        // "Proxy"
     TOK_ACTION_REDIRECT = 445,     // "Redirect"
     TOK_ACTION_REV = 446,          // "Rev"
-    TOK_ACTION_SANITISE_ARG = 447, // "SanitiseArg"
-    TOK_ACTION_SANITISE_MATCHED = 448, // "SanitiseMatched"
-    TOK_ACTION_SANITISE_MATCHED_BYTES = 449, // "SanitiseMatchedBytes"
-    TOK_ACTION_SANITISE_REQUEST_HEADER = 450, // "SanitiseRequestHeader"
-    TOK_ACTION_SANITISE_RESPONSE_HEADER = 451, // "SanitiseResponseHeader"
+    TOK_ACTION_SANITIZE_ARG = 447, // "SanitizeArg"
+    TOK_ACTION_SANITIZE_MATCHED = 448, // "SanitizeMatched"
+    TOK_ACTION_SANITIZE_MATCHED_BYTES = 449, // "SanitizeMatchedBytes"
+    TOK_ACTION_SANITIZE_REQUEST_HEADER = 450, // "SanitizeRequestHeader"
+    TOK_ACTION_SANITIZE_RESPONSE_HEADER = 451, // "SanitizeResponseHeader"
     TOK_ACTION_SETENV = 452,       // "SetEnv"
     TOK_ACTION_SETRSC = 453,       // "SetRsc"
     TOK_ACTION_SETSID = 454,       // "SetSid"
@@ -1559,11 +1560,11 @@ namespace yy {
         S_ACTION_PROXY = 189,                    // "Proxy"
         S_ACTION_REDIRECT = 190,                 // "Redirect"
         S_ACTION_REV = 191,                      // "Rev"
-        S_ACTION_SANITISE_ARG = 192,             // "SanitiseArg"
-        S_ACTION_SANITISE_MATCHED = 193,         // "SanitiseMatched"
-        S_ACTION_SANITISE_MATCHED_BYTES = 194,   // "SanitiseMatchedBytes"
-        S_ACTION_SANITISE_REQUEST_HEADER = 195,  // "SanitiseRequestHeader"
-        S_ACTION_SANITISE_RESPONSE_HEADER = 196, // "SanitiseResponseHeader"
+        S_ACTION_SANITIZE_ARG = 192,             // "SanitizeArg"
+        S_ACTION_SANITIZE_MATCHED = 193,         // "SanitizeMatched"
+        S_ACTION_SANITIZE_MATCHED_BYTES = 194,   // "SanitizeMatchedBytes"
+        S_ACTION_SANITIZE_REQUEST_HEADER = 195,  // "SanitizeRequestHeader"
+        S_ACTION_SANITIZE_RESPONSE_HEADER = 196, // "SanitizeResponseHeader"
         S_ACTION_SETENV = 197,                   // "SetEnv"
         S_ACTION_SETRSC = 198,                   // "SetRsc"
         S_ACTION_SETSID = 199,                   // "SetSid"
@@ -1814,11 +1815,11 @@ namespace yy {
       case symbol_kind::S_ACTION_PROXY: // "Proxy"
       case symbol_kind::S_ACTION_REDIRECT: // "Redirect"
       case symbol_kind::S_ACTION_REV: // "Rev"
-      case symbol_kind::S_ACTION_SANITISE_ARG: // "SanitiseArg"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED: // "SanitiseMatched"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED_BYTES: // "SanitiseMatchedBytes"
-      case symbol_kind::S_ACTION_SANITISE_REQUEST_HEADER: // "SanitiseRequestHeader"
-      case symbol_kind::S_ACTION_SANITISE_RESPONSE_HEADER: // "SanitiseResponseHeader"
+      case symbol_kind::S_ACTION_SANITIZE_ARG: // "SanitizeArg"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED: // "SanitizeMatched"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED_BYTES: // "SanitizeMatchedBytes"
+      case symbol_kind::S_ACTION_SANITIZE_REQUEST_HEADER: // "SanitizeRequestHeader"
+      case symbol_kind::S_ACTION_SANITIZE_RESPONSE_HEADER: // "SanitizeResponseHeader"
       case symbol_kind::S_ACTION_SETENV: // "SetEnv"
       case symbol_kind::S_ACTION_SETRSC: // "SetRsc"
       case symbol_kind::S_ACTION_SETSID: // "SetSid"
@@ -2148,69 +2149,69 @@ namespace yy {
         switch (yykind)
         {
       case symbol_kind::S_actions: // actions
-#line 730 "seclang-parser.yy"
+#line 731 "seclang-parser.yy"
                     { }
-#line 2154 "seclang-parser.hh"
+#line 2155 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_actions_may_quoted: // actions_may_quoted
-#line 730 "seclang-parser.yy"
+#line 731 "seclang-parser.yy"
                     { }
-#line 2160 "seclang-parser.hh"
+#line 2161 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_op: // op
-#line 731 "seclang-parser.yy"
+#line 732 "seclang-parser.yy"
                     { }
-#line 2166 "seclang-parser.hh"
+#line 2167 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_op_before_init: // op_before_init
-#line 731 "seclang-parser.yy"
+#line 732 "seclang-parser.yy"
                     { }
-#line 2172 "seclang-parser.hh"
+#line 2173 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables: // variables
-#line 733 "seclang-parser.yy"
+#line 734 "seclang-parser.yy"
                     { }
-#line 2178 "seclang-parser.hh"
+#line 2179 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables_pre_process: // variables_pre_process
-#line 733 "seclang-parser.yy"
+#line 734 "seclang-parser.yy"
                     { }
-#line 2184 "seclang-parser.hh"
+#line 2185 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables_may_be_quoted: // variables_may_be_quoted
-#line 733 "seclang-parser.yy"
+#line 734 "seclang-parser.yy"
                     { }
-#line 2190 "seclang-parser.hh"
+#line 2191 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_var: // var
-#line 732 "seclang-parser.yy"
+#line 733 "seclang-parser.yy"
                     { }
-#line 2196 "seclang-parser.hh"
+#line 2197 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_act: // act
-#line 728 "seclang-parser.yy"
+#line 729 "seclang-parser.yy"
                     { }
-#line 2202 "seclang-parser.hh"
+#line 2203 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_setvar_action: // setvar_action
-#line 728 "seclang-parser.yy"
+#line 729 "seclang-parser.yy"
                     { }
-#line 2208 "seclang-parser.hh"
+#line 2209 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_run_time_string: // run_time_string
-#line 729 "seclang-parser.yy"
+#line 730 "seclang-parser.yy"
                     { }
-#line 2214 "seclang-parser.hh"
+#line 2215 "seclang-parser.hh"
         break;
 
        default:
@@ -2260,11 +2261,11 @@ switch (yykind)
       case symbol_kind::S_ACTION_PROXY: // "Proxy"
       case symbol_kind::S_ACTION_REDIRECT: // "Redirect"
       case symbol_kind::S_ACTION_REV: // "Rev"
-      case symbol_kind::S_ACTION_SANITISE_ARG: // "SanitiseArg"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED: // "SanitiseMatched"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED_BYTES: // "SanitiseMatchedBytes"
-      case symbol_kind::S_ACTION_SANITISE_REQUEST_HEADER: // "SanitiseRequestHeader"
-      case symbol_kind::S_ACTION_SANITISE_RESPONSE_HEADER: // "SanitiseResponseHeader"
+      case symbol_kind::S_ACTION_SANITIZE_ARG: // "SanitizeArg"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED: // "SanitizeMatched"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED_BYTES: // "SanitizeMatchedBytes"
+      case symbol_kind::S_ACTION_SANITIZE_REQUEST_HEADER: // "SanitizeRequestHeader"
+      case symbol_kind::S_ACTION_SANITIZE_RESPONSE_HEADER: // "SanitizeResponseHeader"
       case symbol_kind::S_ACTION_SETENV: // "SetEnv"
       case symbol_kind::S_ACTION_SETRSC: // "SetRsc"
       case symbol_kind::S_ACTION_SETSID: // "SetSid"
@@ -5499,76 +5500,76 @@ switch (yykind)
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
-      make_ACTION_SANITISE_ARG (std::string v, location_type l)
+      make_ACTION_SANITIZE_ARG (std::string v, location_type l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_ARG, std::move (v), std::move (l));
+        return symbol_type (token::TOK_ACTION_SANITIZE_ARG, std::move (v), std::move (l));
       }
 #else
       static
       symbol_type
-      make_ACTION_SANITISE_ARG (const std::string& v, const location_type& l)
+      make_ACTION_SANITIZE_ARG (const std::string& v, const location_type& l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_ARG, v, l);
+        return symbol_type (token::TOK_ACTION_SANITIZE_ARG, v, l);
       }
 #endif
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
-      make_ACTION_SANITISE_MATCHED (std::string v, location_type l)
+      make_ACTION_SANITIZE_MATCHED (std::string v, location_type l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_MATCHED, std::move (v), std::move (l));
+        return symbol_type (token::TOK_ACTION_SANITIZE_MATCHED, std::move (v), std::move (l));
       }
 #else
       static
       symbol_type
-      make_ACTION_SANITISE_MATCHED (const std::string& v, const location_type& l)
+      make_ACTION_SANITIZE_MATCHED (const std::string& v, const location_type& l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_MATCHED, v, l);
+        return symbol_type (token::TOK_ACTION_SANITIZE_MATCHED, v, l);
       }
 #endif
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
-      make_ACTION_SANITISE_MATCHED_BYTES (std::string v, location_type l)
+      make_ACTION_SANITIZE_MATCHED_BYTES (std::string v, location_type l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_MATCHED_BYTES, std::move (v), std::move (l));
+        return symbol_type (token::TOK_ACTION_SANITIZE_MATCHED_BYTES, std::move (v), std::move (l));
       }
 #else
       static
       symbol_type
-      make_ACTION_SANITISE_MATCHED_BYTES (const std::string& v, const location_type& l)
+      make_ACTION_SANITIZE_MATCHED_BYTES (const std::string& v, const location_type& l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_MATCHED_BYTES, v, l);
+        return symbol_type (token::TOK_ACTION_SANITIZE_MATCHED_BYTES, v, l);
       }
 #endif
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
-      make_ACTION_SANITISE_REQUEST_HEADER (std::string v, location_type l)
+      make_ACTION_SANITIZE_REQUEST_HEADER (std::string v, location_type l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_REQUEST_HEADER, std::move (v), std::move (l));
+        return symbol_type (token::TOK_ACTION_SANITIZE_REQUEST_HEADER, std::move (v), std::move (l));
       }
 #else
       static
       symbol_type
-      make_ACTION_SANITISE_REQUEST_HEADER (const std::string& v, const location_type& l)
+      make_ACTION_SANITIZE_REQUEST_HEADER (const std::string& v, const location_type& l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_REQUEST_HEADER, v, l);
+        return symbol_type (token::TOK_ACTION_SANITIZE_REQUEST_HEADER, v, l);
       }
 #endif
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
-      make_ACTION_SANITISE_RESPONSE_HEADER (std::string v, location_type l)
+      make_ACTION_SANITIZE_RESPONSE_HEADER (std::string v, location_type l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_RESPONSE_HEADER, std::move (v), std::move (l));
+        return symbol_type (token::TOK_ACTION_SANITIZE_RESPONSE_HEADER, std::move (v), std::move (l));
       }
 #else
       static
       symbol_type
-      make_ACTION_SANITISE_RESPONSE_HEADER (const std::string& v, const location_type& l)
+      make_ACTION_SANITIZE_RESPONSE_HEADER (const std::string& v, const location_type& l)
       {
-        return symbol_type (token::TOK_ACTION_SANITISE_RESPONSE_HEADER, v, l);
+        return symbol_type (token::TOK_ACTION_SANITIZE_RESPONSE_HEADER, v, l);
       }
 #endif
 #if 201103L <= YY_CPLUSPLUS
@@ -8414,11 +8415,11 @@ switch (yykind)
       case symbol_kind::S_ACTION_PROXY: // "Proxy"
       case symbol_kind::S_ACTION_REDIRECT: // "Redirect"
       case symbol_kind::S_ACTION_REV: // "Rev"
-      case symbol_kind::S_ACTION_SANITISE_ARG: // "SanitiseArg"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED: // "SanitiseMatched"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED_BYTES: // "SanitiseMatchedBytes"
-      case symbol_kind::S_ACTION_SANITISE_REQUEST_HEADER: // "SanitiseRequestHeader"
-      case symbol_kind::S_ACTION_SANITISE_RESPONSE_HEADER: // "SanitiseResponseHeader"
+      case symbol_kind::S_ACTION_SANITIZE_ARG: // "SanitizeArg"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED: // "SanitizeMatched"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED_BYTES: // "SanitizeMatchedBytes"
+      case symbol_kind::S_ACTION_SANITIZE_REQUEST_HEADER: // "SanitizeRequestHeader"
+      case symbol_kind::S_ACTION_SANITIZE_RESPONSE_HEADER: // "SanitizeResponseHeader"
       case symbol_kind::S_ACTION_SETENV: // "SetEnv"
       case symbol_kind::S_ACTION_SETRSC: // "SetRsc"
       case symbol_kind::S_ACTION_SETSID: // "SetSid"
@@ -8680,11 +8681,11 @@ switch (yykind)
       case symbol_kind::S_ACTION_PROXY: // "Proxy"
       case symbol_kind::S_ACTION_REDIRECT: // "Redirect"
       case symbol_kind::S_ACTION_REV: // "Rev"
-      case symbol_kind::S_ACTION_SANITISE_ARG: // "SanitiseArg"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED: // "SanitiseMatched"
-      case symbol_kind::S_ACTION_SANITISE_MATCHED_BYTES: // "SanitiseMatchedBytes"
-      case symbol_kind::S_ACTION_SANITISE_REQUEST_HEADER: // "SanitiseRequestHeader"
-      case symbol_kind::S_ACTION_SANITISE_RESPONSE_HEADER: // "SanitiseResponseHeader"
+      case symbol_kind::S_ACTION_SANITIZE_ARG: // "SanitizeArg"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED: // "SanitizeMatched"
+      case symbol_kind::S_ACTION_SANITIZE_MATCHED_BYTES: // "SanitizeMatchedBytes"
+      case symbol_kind::S_ACTION_SANITIZE_REQUEST_HEADER: // "SanitizeRequestHeader"
+      case symbol_kind::S_ACTION_SANITIZE_RESPONSE_HEADER: // "SanitizeResponseHeader"
       case symbol_kind::S_ACTION_SETENV: // "SetEnv"
       case symbol_kind::S_ACTION_SETRSC: // "SetRsc"
       case symbol_kind::S_ACTION_SETSID: // "SetSid"
@@ -8941,7 +8942,7 @@ switch (yykind)
 
 
 } // yy
-#line 8945 "seclang-parser.hh"
+#line 8946 "seclang-parser.hh"
 
 
 

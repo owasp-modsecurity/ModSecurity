@@ -96,8 +96,7 @@ bool RxGlobal::evaluate(Transaction *transaction, RuleWithActions *rule,
     if (rule && rule->hasCaptureAction() && transaction) {
         for (const Utils::SMatchCapture& capture : captures) {
             const std::string capture_substring(input.substr(capture.m_offset,capture.m_length));
-            transaction->m_collections.m_tx_collection->storeOrUpdateFirst(
-                std::to_string(capture.m_group), capture_substring);
+            storeCapture(transaction, capture.m_group, capture_substring);
             ms_dbg_a(transaction, 7, "Added regex subexpression TX." +
                 std::to_string(capture.m_group) + ": " + capture_substring);
             transaction->m_matched.push_back(capture_substring);

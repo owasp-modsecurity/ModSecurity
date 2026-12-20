@@ -52,6 +52,42 @@ std::string RunTimeString::evaluate(Transaction *t) {
 
 
 std::string RunTimeString::evaluate(Transaction *t, Rule *r) {
+    return evaluate(t, r, nullptr);
+}
+
+
+namespace {
+
+/**
+ * The variable a macro expansion shows the value of, as COLLECTION:key:
+ * MATCHED_VAR and MATCHED_VARS show the matched variable, and TX:0 to TX:9
+ * (capture) a part of the variable the operator took it from, which may be
+ * another one than the last matched (the parent of a chain, an earlier
+ * rule). A capture no operator wrote (setvar) counts as the matched
+ * variable.
+ */
+std::string spanSource(const Transaction &t, const VariableValue &v) {
+    const std::string &collection = v.getCollection();
+    const std::string &key = v.getKey();
+    if (collection.empty() && key == "MATCHED_VAR") {
+        return t.m_variableMatchedVarName.m_value;
+    }
+    if (utils::string::tolower(collection) == "matched_vars") {
+        return key;
+    }
+    if (utils::string::tolower(collection) == "tx" && key.size() == 1
+        && key[0] >= '0' && key[0] <= '9') {
+        const std::string &source = t.m_sanitizeCaptureSources[key[0] - '0'];
+        return source.empty() ? t.m_variableMatchedVarName.m_value : source;
+    }
+    return v.getKeyWithCollection();
+}
+
+}  // namespace
+
+
+std::string RunTimeString::evaluate(Transaction *t, Rule *r,
+    std::vector<RuleMessage::Span> *spans) {
     std::string s;
     for (auto &z : m_elements) {
         if (z->m_string.size() > 0) {
@@ -62,7 +98,12 @@ std::string RunTimeString::evaluate(Transaction *t, Rule *r) {
             RuleWithOperator *rr = dynamic_cast<RuleWithOperator *>(r);
             z->m_var->evaluate(t, rr, &l);
             if (l.size() > 0) {
-                s.append(l[0]->getValue());
+                const std::string &value = l[0]->getValue();
+                if (spans != nullptr && !value.empty()) {
+                    spans->push_back({s.size(), value.size(),
+                        spanSource(*t, *l[0])});
+                }
+                s.append(value);
             }
             for (auto &i : l) {
                 delete i;

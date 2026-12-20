@@ -149,8 +149,7 @@ bool Pm::evaluate(Transaction *transaction, RuleWithActions *rule,
         transaction->m_matched.push_back(match_);
 
         if (rule && rule->hasCaptureAction()) {
-            transaction->m_collections.m_tx_collection->storeOrUpdateFirst("0",
-                match_);
+            storeCapture(transaction, 0, match_);
             ms_dbg_a(transaction, 7, "Added pm match TX.0: " + \
                 match_);
         }
