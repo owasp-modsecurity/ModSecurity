@@ -124,5 +124,19 @@
     "input": "PHNjcmlwdD4=x",
     "output": "<script>1",
     "ret": 1
+  },
+  {
+    "type": "tfn",
+    "name": "base64Decode",
+    "input": "-PHNjcmlwdD4=",
+    "output": "<script>",
+    "ret": 1
+  },
+  {
+    "type": "tfn",
+    "name": "base64Decode",
+    "input": "_PHNjcmlwdD4=",
+    "output": "<script>",
+    "ret": 1
   }
 ]
