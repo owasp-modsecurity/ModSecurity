@@ -1496,6 +1496,32 @@ apr_status_t multipart_cleanup(modsec_rec *msr) {
         }
     }
 
+    /* If the body ended, failed or was cut off inside a file part, that
+     * part never reached multipart_process_boundary(): it is not in the
+     * list of parts, but its temporary file is open. Close it and add the
+     * part to the list, so that the loops below delete or keep its file
+     * like those of the other parts.
+     */
+    if (   (msr->mpd->mpp != NULL)
+        && (msr->mpd->mpp->type == MULTIPART_FILE)
+        && (msr->mpd->mpp->tmp_file_name != NULL)
+        && (msr->mpd->mpp->tmp_file_fd > 0))
+    {
+        close(msr->mpd->mpp->tmp_file_fd);
+        msr->mpd->mpp->tmp_file_fd = -1;
+
+        if (msr->txcfg->debuglog_level >= 4) {
+            msr_log(msr, 4, "Multipart: Added unfinished file part %pp to the list: "
+                "name \"%s\" file name \"%s\" (offset %u, length %u)",
+                msr->mpd->mpp, log_escape(msr->mp, msr->mpd->mpp->name),
+                log_escape(msr->mp, msr->mpd->mpp->filename),
+                msr->mpd->mpp->offset, msr->mpd->mpp->length);
+        }
+
+        *(multipart_part **)apr_array_push(msr->mpd->parts) = msr->mpd->mpp;
+        msr->mpd->mpp = NULL;
+    }
+
     /* Loop through the list of parts
      * and delete the temporary files, but only if
      * file storage was not requested, or if storage
