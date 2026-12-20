@@ -105,6 +105,10 @@ bool VerifyCC::init(const std::string &param2, std::string *error) {
     if (m_pc == nullptr) {
         return false;
     }
+    uint32_t all_options = 0;
+    if (pcre2_pattern_info(m_pc, PCRE2_INFO_ALLOPTIONS, &all_options) == 0) {
+        m_utf = (all_options & PCRE2_UTF) != 0;
+    }
     m_pcje = pcre2_jit_compile(m_pc, PCRE2_JIT_COMPLETE);
 #else
     const char *errptr = nullptr;
@@ -115,6 +119,10 @@ bool VerifyCC::init(const std::string &param2, std::string *error) {
     if (m_pc == nullptr) {
         error->assign(errptr);
         return false;
+    }
+    unsigned long int options = 0;  // NOLINT(runtime/int): pcre_fullinfo(3)
+    if (pcre_fullinfo(m_pc, nullptr, PCRE_INFO_OPTIONS, &options) == 0) {
+        m_utf = (options & PCRE_UTF8) != 0;
     }
 
     m_pce = pcre_study(m_pc, pcre_study_opt, &errptr);
@@ -198,10 +206,14 @@ bool VerifyCC::evaluate(Transaction *t, RuleWithActions *rule,
 #else
     int offset = 0;
     int target_length = i.length();
-    pcre_extra local_pce;
+    /* m_pce is nullptr when pcre_study() found nothing to add: the limit
+     * then goes into a zero-initialised pcre_extra of its own. */
+    pcre_extra local_pce = {};
     pcre_extra *pce = m_pce;
-    if (m_pce != nullptr && match_limit > 0) {
-        local_pce = *m_pce;
+    if (match_limit > 0) {
+        if (m_pce != nullptr) {
+            local_pce = *m_pce;
+        }
         local_pce.match_limit = match_limit;
         local_pce.flags |= PCRE_EXTRA_MATCH_LIMIT;
         pce = &local_pce;

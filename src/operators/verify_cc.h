@@ -42,7 +42,7 @@ class VerifyCC : public Operator {
         m_step_by_byte(Utils::patternNeedsByteStepping(m_param)),
         m_search_after_nomatch(
             Utils::patternNeedsSearchAfterNoMatch(m_param)),
-        m_utf(m_param.find("(*UTF") != std::string::npos),
+        m_utf(false),
 #ifndef WITH_PCRE
         m_pc(nullptr),
         m_pcje(PCRE2_ERROR_JIT_BADOPTION) { }
@@ -59,7 +59,8 @@ class VerifyCC : public Operator {
  private:
     const bool m_step_by_byte;
     const bool m_search_after_nomatch;
-    const bool m_utf;
+    /* Set in init() from the compiled pattern: (*UTF) at its start. */
+    bool m_utf;
 #ifndef WITH_PCRE
     pcre2_code *m_pc;
     int m_pcje;
