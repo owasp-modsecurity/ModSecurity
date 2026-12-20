@@ -150,3 +150,80 @@
 		"<r a=\"1\" b=\"2\" c=\"3\"/>",
 	),
 },
+{
+	type => "rule",
+	comment => "SecParseXmlIntoArgs OnlyArgs, attribute default from an ATTLIST declaration reaches ARGS",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs OnlyArgs
+		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500320, \\
+		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+		SecRule ARGS:xml.r.\@d "\@streq attack" "id:500321,phase:2,t:none,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/xml",
+		],
+		"<!DOCTYPE r [<!ATTLIST r d CDATA \"attack\">]><r/>",
+	),
+},
+{
+	type => "rule",
+	comment => "SecParseXmlIntoArgs OnlyArgs, namespace declarations reach ARGS",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs OnlyArgs
+		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500320, \\
+		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+		SecRule ARGS:xml.r.\@xmlns:p "\@streq attack" "id:500321,phase:2,t:none,deny,status:403,chain"
+		        SecRule ARGS:xml.r.\@xmlns "\@streq urn:a&b" "t:none,chain"
+		        SecRule &ARGS:xml.r.q.\@xmlns "\@eq 1" "t:none"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/xml",
+		],
+		"<r xmlns:p=\"attack\" xmlns=\"urn:a&amp;b\"><p:x/><q xmlns=\"\"/></r>",
+	),
+},
+{
+	type => "rule",
+	comment => "SecParseXmlIntoArgs OnlyArgs, namespace declarations count against SecArgumentsLimit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs OnlyArgs
+		SecArgumentsLimit 1
+		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500320, \\
+		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+	),
+	match_log => {
+		debug => [ qr/Skipping request argument, over limit \(XML\): name "xml.r.\@xmlns:b", value "v"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/xml",
+		],
+		"<r xmlns:a=\"u\" xmlns:b=\"v\"/>",
+	),
+},

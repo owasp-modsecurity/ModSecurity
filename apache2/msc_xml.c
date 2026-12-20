@@ -18,7 +18,8 @@
  * Appends datalen bytes to the NUL terminated buffer *buf, which holds *len
  * bytes in *size allocated bytes. The buffer grows geometrically, so building
  * a path or a value costs memory and time linear in its final length, however
- * many pieces it arrives in. Returns -1 if the memory could not be allocated.
+ * many pieces it arrives in. Returns -1, leaving the buffer as it was, if the
+ * new length would overflow size_t or the memory could not be allocated.
  */
 static int msc_xml_buf_append(apr_pool_t *mp, char **buf, size_t *len,
     size_t *size, const char *data, size_t datalen)
@@ -118,8 +119,11 @@ static int msc_xml_add_argument(modsec_rec *msr, char *name, size_t name_len,
 /**
  * Copies an attribute value. Without entity substitution libxml2 hands an
  * ampersand ("&amp;" or "&#38;" in the body) to the SAX handler as the
- * five characters "&#38;"; every other predefined entity and character
- * reference arrives decoded. Turn "&#38;" back into "&".
+ * five characters "&#38;"; the other predefined entities and character
+ * references arrive decoded. Turn "&#38;" back into "&". A reference to
+ * any other entity is not resolved by this parser and not decoded here: it
+ * is left to the ARGS parser's getEntity handler, which reports it as a
+ * request body error.
  */
 static char *msc_xml_attribute_value(apr_pool_t *mp, const char *value,
     size_t len, size_t *outlen)
@@ -140,6 +144,25 @@ static char *msc_xml_attribute_value(apr_pool_t *mp, const char *value,
     *outlen = j;
 
     return out;
+}
+
+/**
+ * Copies a namespace URI (NULL for xmlns=""). libxml2 before 2.13 hands an
+ * ampersand in it over as "&#38;" like in an attribute value; later
+ * versions always decode namespace URIs.
+ */
+static char *msc_xml_namespace_value(apr_pool_t *mp, const char *uri,
+    size_t *outlen)
+{
+    if (uri == NULL) {
+        *outlen = 0;
+        return apr_pstrdup(mp, "");
+    }
+    if (atoi(xmlParserVersion) < 21300) {
+        return msc_xml_attribute_value(mp, uri, strlen(uri), outlen);
+    }
+    *outlen = strlen(uri);
+    return apr_pstrmemdup(mp, uri, *outlen);
 }
 
 static void msc_xml_on_start_elementns(
@@ -169,25 +192,44 @@ static void msc_xml_on_start_elementns(
     // the text of every open element is kept in the currval buffer, one
     // after the other; the parent's text stays there while this child is
     // open, and the child's text starts where the parent's ends
-    int *new_stack_item = (int *)apr_array_push(xml_parser_state->has_child_stack);
-    *new_stack_item = 0;
     msc_xml_text *new_text_item = (msc_xml_text *)apr_array_push(xml_parser_state->text_stack);
     new_text_item->start = xml_parser_state->currvalbufflen;
+    new_text_item->has_child = 0;
     xml_parser_state->depth++;
 
     // if there is an item before the current one we set that has a child
     if (xml_parser_state->depth > 1) {
-        int *parent_stack_item = &((int *)xml_parser_state->has_child_stack->elts)[xml_parser_state->has_child_stack->nelts - 2];
-        *parent_stack_item = 1;
+        msc_xml_text *parent_text_item = &((msc_xml_text *)xml_parser_state->text_stack->elts)[xml_parser_state->text_stack->nelts - 2];
+        parent_text_item->has_child = 1;
     }
 
-    // every attribute written in the body becomes an argument named
-    // <path>.@<name> (<path>.@<prefix>:<name> with a namespace prefix);
-    // libxml2 passes them as 5-tuples (localname, prefix, URI, value,
-    // value end), the value is not NUL terminated, and the last
-    // nb_defaulted ones are defaults from the DTD, not from the body
     int i;
-    for (i = 0; i < nb_attributes - nb_defaulted; i++) {
+    // every namespace declaration becomes an argument named <path>.@xmlns
+    // or <path>.@xmlns:<prefix>; libxml2 passes them as (prefix, URI)
+    // pairs, not as attributes, and a parser that is not namespace aware
+    // reads them as ordinary attributes
+    for (i = 0; i < nb_namespaces; i++) {
+        const char *nsprefix = (const char *)namespaces[i * 2];
+        const char *nsuri = (const char *)namespaces[i * 2 + 1];
+        size_t argvaluelen = 0;
+        char *argvalue = msc_xml_namespace_value(msr->mp, nsuri, &argvaluelen);
+        char *argname = (nsprefix != NULL)
+            ? apr_pstrcat(msr->mp, xml_parser_state->currpath, ".@xmlns:", nsprefix, NULL)
+            : apr_pstrcat(msr->mp, xml_parser_state->currpath, ".@xmlns", NULL);
+
+        if (msc_xml_add_argument(msr, argname, strlen(argname), argvalue, argvaluelen) < 0) {
+            return;
+        }
+    }
+
+    // every attribute becomes an argument named <path>.@<name>
+    // (<path>.@<prefix>:<name> with a namespace prefix); libxml2 passes
+    // them as 5-tuples (localname, prefix, URI, value, value end), and the
+    // value is not NUL terminated; the last nb_defaulted ones are defaults
+    // from an <!ATTLIST> declaration, which is part of the body as well
+    // (an external DTD is not loaded here), and a parser that applies DTD
+    // defaults sees them like written attributes
+    for (i = 0; i < nb_attributes; i++) {
         const char *attrname = (const char *)attributes[i * 5];
         const char *attrprefix = (const char *)attributes[i * 5 + 1];
         const char *value = (const char *)attributes[i * 5 + 3];
@@ -220,13 +262,12 @@ static void msc_xml_on_end_elementns(
     // is added too when its own text (mixed content) is more than the white
     // space between the tags
     // get the top item from the stack which tells this info
-    int * top_stack_item = apr_array_pop(xml_parser_state->has_child_stack);
     msc_xml_text * top_text_item = apr_array_pop(xml_parser_state->text_stack);
     size_t textstart = top_text_item->start;
     const char *text = (xml_parser_state->currval != NULL) ? xml_parser_state->currval + textstart : NULL;
     size_t textlen = xml_parser_state->currvalbufflen - textstart;
 
-    if (*top_stack_item == 0 || !msc_xml_is_blank(text, textlen)) {
+    if (top_text_item->has_child == 0 || !msc_xml_is_blank(text, textlen)) {
         // the value buffer is reused for the next elements, so the
         // argument gets its own copy
         msc_xml_add_argument(msr, xml_parser_state->currpath, xml_parser_state->currpathbufflen,
@@ -260,10 +301,17 @@ static void msc_xml_on_characters(void *ctx, const xmlChar *ch, int len) {
     // character reference and per line end), so we need to concatenate the
     // values; they are appended in place instead of copying the text
     // collected so far on every call
-    if (len < 0 || msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
+    if (len < 0) {
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Invalid length of XML value.");
+        if (msr->xml->parsing_ctx_arg != NULL) {
+            xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+        }
+        return;
+    }
+    if (msc_xml_buf_append(msr->mp, &xml_parser_state->currval,
             &xml_parser_state->currvalbufflen, &xml_parser_state->currvalbuffsize,
             (const char *)ch, (size_t)len) != 0) {
-        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to allocate memory for XML value.");
+        msr->xml->xml_error = apr_psprintf(msr->mp, "Failed to append XML value (too long or out of memory).");
 	if (msr->xml->parsing_ctx_arg != NULL) {
             xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
 	}
@@ -321,7 +369,6 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         // initialize the stack with item of 10
         // this will store the information about nodes
         // 10 is just an initial value, it can be automatically incremented
-        msr->xml->xml_parser_state->has_child_stack = apr_array_make(msr->mp, 10, sizeof(int));
         msr->xml->xml_parser_state->text_stack      = apr_array_make(msr->mp, 10, sizeof(msc_xml_text));
 	msr->xml->parsing_ctx_arg                   = NULL;
     }
@@ -393,6 +440,19 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to create parsing context for ARGS.");
                 return -1;
             }
+            /* The attribute values handed to the SAX handlers depend on
+             * entity substitution (see msc_xml_attribute_value()). The
+             * context takes it from the process-wide default, which
+             * another module in the same process may have turned on
+             * (xmlSubstituteEntitiesDefault()); this parser never
+             * substitutes entities. */
+#if LIBXML_VERSION >= 21400
+            xmlCtxtSetOptions(msr->xml->parsing_ctx_arg,
+                xmlCtxtGetOptions(msr->xml->parsing_ctx_arg) & ~XML_PARSE_NOENT);
+#else
+            msr->xml->parsing_ctx_arg->replaceEntities = 0;
+            msr->xml->parsing_ctx_arg->options &= ~XML_PARSE_NOENT;
+#endif
         }
     } else {
 

@@ -24,16 +24,17 @@ typedef struct xml_data xml_data;
 
 /* Structures */
 
-/* where the text of an open element starts in the currval buffer */
+/* one open element: where its text starts in the currval buffer, and
+ * whether it has a child element */
 struct msc_xml_text {
     size_t               start;
+    int                  has_child;
 };
 
 typedef struct msc_xml_text msc_xml_text;
 
 struct msc_xml_parser_state {
-    apr_array_header_t * has_child_stack;
-    /* one msc_xml_text per open element, parallel to has_child_stack */
+    /* one msc_xml_text per open element */
     apr_array_header_t * text_stack;
     unsigned int         depth;
     unsigned int         pathlen;
