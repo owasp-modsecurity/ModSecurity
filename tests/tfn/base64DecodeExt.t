@@ -108,31 +108,31 @@
     "ret" => 1
 },
 
-### "-" and "_" are not digits of the standard alphabet and are skipped
+### "-" and "_" are read as the URL-safe digits 62 and 63, "+" and "/" too
 {
-    "output" => "<script>alert(1)</script>",
-    "input" => "-PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+    "output" => "{\"p\":\"xx~\",\"alg\":\"none\"}",
+    "input" => "eyJwIjoieHh-IiwiYWxnIjoibm9uZSJ9",
     "name" => "base64DecodeExt",
     "type" => "tfn",
     "ret" => 1
 },
 {
-    "output" => "<script>alert(1)</script>",
-    "input" => "_PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
-    "name" => "base64DecodeExt",
-    "type" => "tfn",
-    "ret" => 1
-},
-{
-    "output" => "ABC<script>",
-    "input" => "QUJD-PHNjcmlwdD4=",
-    "name" => "base64DecodeExt",
-    "type" => "tfn",
-    "ret" => 1
-},
-{
-    "output" => ">>\x0f\xcf",
+    "output" => ">>>???",
     "input" => "Pj4-Pz8_",
+    "name" => "base64DecodeExt",
+    "type" => "tfn",
+    "ret" => 1
+},
+{
+    "output" => ">>>???",
+    "input" => "Pj4+Pz8/",
+    "name" => "base64DecodeExt",
+    "type" => "tfn",
+    "ret" => 1
+},
+{
+    "output" => "\xfb",
+    "input" => "=-_.",
     "name" => "base64DecodeExt",
     "type" => "tfn",
     "ret" => 1
@@ -141,7 +141,7 @@
 ### Nothing but bytes outside the alphabet
 {
     "output" => "",
-    "input" => "=-_.",
+    "input" => "=. \0",
     "name" => "base64DecodeExt",
     "type" => "tfn",
     "ret" => 0

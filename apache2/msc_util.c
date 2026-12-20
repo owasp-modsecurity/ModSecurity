@@ -59,17 +59,19 @@
 #define S_ISUID 04000
 #endif /* defined(WIN32 || NETWARE) */
 
-/* Base64 table used in decode_base64_ext(): the standard alphabet only
- * (RFC 4648, section 4). Every other byte, including '=', NUL, '-' and
- * '_', maps to a negative value and is skipped.
+/* Base64 table used in decode_base64_ext(): the standard alphabet
+ * (RFC 4648, section 4) plus the URL-safe digits '-' (62) and '_' (63) of
+ * section 5, which t:base64DecodeExt reads since 2.9.15. Every other byte,
+ * including '=' and NUL, maps to a negative value and is skipped; the
+ * decoder no longer tells -1 (whitespace) and -2 (other bytes) apart.
  */
 static const short b64_reverse_t[256] = {
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
-  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, -2, -2, 63,
+  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, 62, -2, 63,
   52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -2, -2, -2, -2, -2, -2,
   -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, -2,
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, 63,
   -2, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
   41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -2, -2, -2, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -452,7 +454,7 @@ int parse_boolean(const char *input) {
     return -1;
 }
 
-/** \brief Decode Base64 data with special chars
+/** \brief Decode Base64 data, skipping every byte outside the alphabet
  *
  * \param plain_text Pointer to plain text data, at least input_len + 1 bytes
  * \param input Pointer to input data
