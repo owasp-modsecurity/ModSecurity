@@ -18,6 +18,7 @@
 #include <list>
 #include <unordered_map>
 #include <utility>
+#include <cstdint>
 
 #ifndef SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
 #define SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
@@ -30,6 +31,11 @@ namespace RequestBodyProcessor {
 #define MULTIPART_BUF_SIZE 4096
 #define MULTIPART_FORMDATA 1
 #define MULTIPART_FILE 2
+
+/* SecRequestBodyNoFilesLimit when the directive is not set: 1 MiB, the
+ * default of ModSecurity v2.
+ */
+constexpr uint64_t kRequestBodyNoFilesDefaultLimit = 1048576;
 
 
 struct MyHash {
@@ -227,6 +233,14 @@ class Multipart {
     void validate_quotes(const char *data, char quote);
 
     size_t m_reqbody_no_files_length;
+
+    /* Without SecRequestBodyNoFilesLimit: the bytes of the
+     * MULTIPART_PART_HEADERS name copies, and whether they went over
+     * kRequestBodyNoFilesDefaultLimit.
+     */
+    size_t m_part_headers_name_length;
+    bool m_part_headers_limit_exceeded;
+
     std::list<MultipartPart *> m_parts;
 
     /* Number of parts that are files */
