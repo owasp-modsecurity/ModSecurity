@@ -3347,8 +3347,8 @@ static int msre_op_verify_regex_error(modsec_rec *msr, msre_rule *rule, int rc,
         return rule->op_negated;
     }
 
-    *error_msg = apr_psprintf(msr->mp, "%s regex execution failed (%d): %s",
-            label, rc, my_error_msg);
+    *error_msg = apr_psprintf(msr->mp, "%s regex execution failed (%d)",
+            label, rc);
     msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR");
     return -1;
 }
@@ -3434,6 +3434,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
     int rc;
     int is_cc = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -3534,6 +3535,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
              * never move back, or the loop would search from the same
              * position for ever. */
             if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check the Luhn using the match string */
             is_cc = luhn_verify(match, length);
@@ -3541,7 +3543,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
             /* Not a CC number, then try another match where we left off. */
             if (!is_cc) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "CC# Luhn check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "CC# Luhn check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -3615,7 +3617,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "CC# match \"%s\" at %s. [offset \"%d\"]",
-                regex->pattern, var->name, offset);
+                regex->pattern, var->name, match_offset);
 
         return 1;
     }
@@ -3780,6 +3782,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     int rc;
     int is_cpf = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -3879,6 +3882,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
              * never move back, or the loop would search from the same
              * position for ever. */
             if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check CPF using the match string */
             is_cpf = cpf_verify(match, length);
@@ -3886,7 +3890,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             /* Not a CPF number, then try another match where we left off. */
             if (!is_cpf) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "CPF# check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "CPF# check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -3961,7 +3965,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "CPF# match \"%s\" at %s. [offset \"%d\"]",
-            regex->pattern, var->name, offset);
+            regex->pattern, var->name, match_offset);
 
         return 1;
     }
@@ -4110,6 +4114,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     int rc;
     int is_ssn = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -4211,6 +4216,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
              * never move back, or the loop would search from the same
              * position for ever. */
             if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check SSN using the match string */
             is_ssn = ssn_verify(msr, match, length);
@@ -4218,7 +4224,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             /* Not a SSN number, then try another match where we left off. */
             if (!is_ssn) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "SSN# check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "SSN# check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -4292,7 +4298,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "SSN# match \"%s\" at %s. [offset \"%d\"]",
-            regex->pattern, var->name, offset);
+            regex->pattern, var->name, match_offset);
 
         return 1;
     }

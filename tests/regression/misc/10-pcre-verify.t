@@ -146,7 +146,8 @@
 # match with "disallowed use of \K in lookaround" (status 409); PCRE2 10.46
 # and earlier and the legacy PCRE library report an empty match instead, which
 # is not a card number (status 200). Only the 409 path tests the error: a
-# failed rule without the flag gives 200 and no Luhn check, and fails.
+# failed rule without the flag gives 200 and no Luhn check, and fails. The
+# error message ends with the error code: msc_regexec_ex() gives no text.
 {
 	type => "misc",
 	comment => "Regex error in verifyCC: TX:MSC_PCRE_ERROR is set",
@@ -160,6 +161,7 @@
 	),
 	match_log => {
 		debug => [ qr/Access denied with code 409 \(phase 2\)|CC# Luhn check failed at target offset 1/, 1 ],
+		-debug => [ qr/regex execution failed \(-?\d+\):/, 1 ],
 		-error => [ qr/exit signal/, 1 ],
 	},
 	match_response => {
