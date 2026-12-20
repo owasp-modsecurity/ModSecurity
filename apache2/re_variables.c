@@ -3581,6 +3581,16 @@ static int var_response_status_generate(modsec_rec *msr, msre_var *var, msre_rul
     return var_simple_generate(var, vartab, mptmp, value);
 }
 
+/* The request whose response is being sent. In phases 3 and 4 of an
+ * internally redirected response (RewriteRule, local ErrorDocument) msr->r
+ * is the request the client sent and msr->r_response the request the
+ * output filter runs on (process_response_phase()).
+ */
+static request_rec *response_request(modsec_rec *msr)
+{
+    return (msr->r_response != NULL) ? msr->r_response : msr->r;
+}
+
 /* RESPONSE_CONTENT_TYPE */
 
 static int var_response_content_type(modsec_rec *msr, msre_var *var, msre_rule *rule,
@@ -3588,7 +3598,7 @@ static int var_response_content_type(modsec_rec *msr, msre_var *var, msre_rule *
 {
     assert(msr != NULL);
     assert(msr->r != NULL);
-    return var_simple_generate(var, vartab, mptmp, msr->r->content_type);
+    return var_simple_generate(var, vartab, mptmp, response_request(msr)->content_type);
 }
 
 /* RESPONSE_CONTENT_LENGTH */
@@ -3598,7 +3608,7 @@ static int var_response_content_length(modsec_rec *msr, msre_var *var, msre_rule
 {
     assert(msr != NULL);
     assert(msr->r != NULL);
-    const char *value = apr_psprintf(mptmp, "%" APR_OFF_T_FMT, msr->r->clength);
+    const char *value = apr_psprintf(mptmp, "%" APR_OFF_T_FMT, response_request(msr)->clength);
     return var_simple_generate(var, vartab, mptmp, value);
 }
 

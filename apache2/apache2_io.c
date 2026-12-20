@@ -779,6 +779,36 @@ static int flatten_response_body(modsec_rec *msr, int partial) {
 }
 
 /**
+ * Runs a response phase with msr->r pointing at the first request of the
+ * transaction. After an internal redirect (per-directory RewriteRule, local
+ * ErrorDocument, mod_actions, CGI local redirect) the response comes from a
+ * later request, but REQUEST_URI, REQUEST_FILENAME, PATH_INFO and the other
+ * request variables are read from msr->r, and phases 1 and 2 see the request
+ * the client sent (hook_request_late()). Phases 3 and 4 must see the same
+ * request. Response headers, content injection and the interception stay
+ * with the request being processed (r); RESPONSE_CONTENT_TYPE,
+ * RESPONSE_CONTENT_LENGTH and setenv reach it through msr->r_response.
+ */
+static apr_status_t process_response_phase(modsec_rec *msr, request_rec *r,
+    unsigned int phase)
+{
+    request_rec *origr = r;
+    apr_status_t rc;
+
+    while (origr->prev != NULL) {
+        origr = origr->prev;
+    }
+
+    msr->r = origr;
+    msr->r_response = r;
+    rc = modsecurity_process_phase(msr, phase);
+    msr->r_response = NULL;
+    msr->r = r;
+
+    return rc;
+}
+
+/**
  * Updates the transaction from the response headers and runs phase
  * RESPONSE_HEADERS, once per transaction. The output filter calls it on its
  * first invocation. A connector that buffers the response body itself (the
@@ -811,7 +841,7 @@ apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r) {
 
     msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
 
-    return modsecurity_process_phase(msr, PHASE_RESPONSE_HEADERS);
+    return process_response_phase(msr, r, PHASE_RESPONSE_HEADERS);
 }
 
 /**
@@ -1080,7 +1110,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
             }
 
             /* Process phase RESPONSE_BODY */
-            rc = modsecurity_process_phase(msr, PHASE_RESPONSE_BODY);
+            rc = process_response_phase(msr, r, PHASE_RESPONSE_BODY);
             if (rc < 0) {
                 ap_remove_output_filter(f);
                 msr->of_status = OF_STATUS_COMPLETE;
@@ -1177,7 +1207,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
             return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);
         }
 
-        rc = modsecurity_process_phase(msr, PHASE_RESPONSE_BODY);
+        rc = process_response_phase(msr, r, PHASE_RESPONSE_BODY);
         if (rc < 0) {
             ap_remove_output_filter(f);
             return send_error_bucket(msr, f, HTTP_INTERNAL_SERVER_ERROR);

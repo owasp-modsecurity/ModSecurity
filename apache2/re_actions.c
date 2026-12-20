@@ -1625,15 +1625,19 @@ static apr_status_t msre_action_setenv_execute(modsec_rec *msr, apr_pool_t *mptm
     msc_string *env = NULL;
     request_rec *served = NULL;
 
-    /* In phases 1 and 2 of a request httpd failed before ModSecurity saw
-     * it, msr->r is the request the client sent and the request being
-     * served is its internal redirect (hook_request_late()). The variable
-     * goes to both: rules read ENV from msr->r, the handler of the error
-     * document and phase 5 from the request being served.
+    /* After an internal redirect, msr->r is the request the client sent in
+     * phases 1 to 4, and the request being served is a later one: in phases
+     * 1 and 2 of a request httpd failed before ModSecurity saw it, its
+     * internal redirect (hook_request_late()); in phases 3 and 4, the request
+     * the output filter runs on (msr->r_response, process_response_phase()).
+     * The variable goes to both: rules read ENV from msr->r, the handler,
+     * mod_headers, the access log and phase 5 from the request being served.
      */
     assert(msr->r != NULL);
     served = msr->r;
-    if (msr->phase <= PHASE_REQUEST_BODY) {
+    if (msr->r_response != NULL) {
+        served = msr->r_response;
+    } else if (msr->phase <= PHASE_REQUEST_BODY) {
         while (served->next != NULL) {
             served = served->next;
         }
