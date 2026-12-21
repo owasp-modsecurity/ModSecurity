@@ -730,6 +730,10 @@
 			SecRuleEngine On
 			SecAuditEngine Off
 			SecRuleRemoveById 200002 200003 200004
+			# 2c7f: .NET sends an RFC 2047 filename next to filename*, which sets
+			# TX:MSC_MULTIPART_FILENAME_MISMATCH; the exclusion documented in
+			# modsecurity.conf-recommended, placed after rule 200005.
+			SecRuleUpdateTargetById 200005 "!TX:MSC_MULTIPART_FILENAME_MISMATCH"
 			SecRule REQBODY_ERROR "!\@eq 0" "id:9500011,phase:2,deny,status:401"
 			SecRule FILES "\@rx ." "id:9500012,phase:2,deny,status:409"
 			SecRule ARGS_POST_NAMES "\@rx ." "id:9500013,phase:2,deny,status:406"
