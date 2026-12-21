@@ -2892,6 +2892,7 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
     int full_request_length = 0;
     int headers_length = 0;
     int request_line_length = 0;
+    const char *request_line = NULL;
     long body_length = 0;
 
     /* Once the request body has been read, the value no longer changes:
@@ -2917,7 +2918,10 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
         goto failed_measure_buffer;
     }
 
-    request_line_length = strlen(msr->request_line) + /* \n\n: */ 2;
+    /* request_line is NULL when Apache did not read a request line
+     * (msc_logging.c skips such a transaction): count it as empty. */
+    request_line = (msr->request_line != NULL) ? msr->request_line : "";
+    request_line_length = strlen(request_line) + /* \n\n: */ 2;
     if (body_length > INT_MAX - request_line_length - headers_length - 1) {
         msr_log(msr, 1, "Variable FULL_REQUEST will not be created, the " \
                 "request is too large.");
@@ -2947,7 +2951,7 @@ static int var_full_request_generate(modsec_rec *msr, msre_var *var,
 
     apr_snprintf(full_request, request_line_length + 1,
             /* +1 here because sprintf will place \0 in the end of the string.*/
-            "%s\n\n", msr->request_line);
+            "%s\n\n", request_line);
 
     headers_length = msc_headers_to_buffer(arr, full_request +
             request_line_length, headers_length);
@@ -3006,7 +3010,10 @@ static int var_full_request_length_generate(modsec_rec *msr, msre_var *var, msre
      * terminating NUL. Not stored in msc_full_request_length: that is the
      * length of the FULL_REQUEST value kept for reuse.
      */
-    full_request_length = strlen(msr->request_line) + /* \n\n: */ 2 +
+    /* request_line is NULL when Apache did not read a request line:
+     * count it as empty, as FULL_REQUEST does. */
+    full_request_length = ((msr->request_line != NULL)
+            ? strlen(msr->request_line) : 0) + /* \n\n: */ 2 +
         headers_length + msr->msc_reqbody_stored_length;
 
     value = apr_psprintf(mptmp, "%" APR_SIZE_T_FMT, full_request_length);
