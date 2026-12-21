@@ -231,6 +231,9 @@ v3.0.19 - 2026-Dec-21
     [PR #3852 - @airween]
   - [fix: align cppcheck 2.23.0 warnings]
     [PR #3853 - @airween]
+  - [fix: cppcheck 2.23 warnings in the merged fixes (utf8_to_unicode.cc, multipart.cc, base64.cc), and the XPath case
+     of variable-key-selectors.json needs libxml2; no change in behaviour]
+    [commit on the release branch - @airween]
 
 
 v3.0.18 - 2026-Dec-14
