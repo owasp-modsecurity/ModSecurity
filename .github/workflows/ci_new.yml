@@ -1,11 +1,23 @@
 name: Quality Assurance
 
 on:
+  # pull requests (from this repository or a fork) run on pull_request, which
+  # tests the merge with the base branch; a push to a pull request's branch
+  # would run the same jobs again
   push:
+    branches:
+      - v3/master
   pull_request:
 
 permissions:
   contents: read
+
+# A new push to a pull request makes its running CI outdated. Each push to
+# v3/master gets its own group (run_id): in a shared group a new run would
+# cancel a pending one, and that commit would never be tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Keep legacy Ubuntu 22.04 coverage, including x32, in a self-contained job.
