@@ -215,8 +215,9 @@
    [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-m9rq-hfm2-6m49]
  * fix: ctl:ruleRemoveTarget*/ruleRemoveBy* add a duplicate exclusion per matching variable (quadratic DoS)
    [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-p5fg-5854-5gfr]
- * fix: REQUEST_URI and REQUEST_FILENAME are wrong for absolute-form request targets, allowing rule bypass
-   [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-p9mv-4x95-hm55]
+ * fix: REQUEST_URI is empty and REQUEST_FILENAME and REQUEST_BASENAME are not set for request targets without a
+   path
+   [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi]
      Behaviour change: REQUEST_URI, REQUEST_FILENAME and REQUEST_BASENAME are set for request targets without a
        path: an absolute-form target (http://host?a=b) gets "/" ("*" for OPTIONS), CONNECT keeps its target
        (host:443), a query-only target (?a=b) is kept as sent with an empty REQUEST_FILENAME and REQUEST_BASENAME;
