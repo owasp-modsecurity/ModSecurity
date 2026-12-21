@@ -91,6 +91,7 @@ class MultipartPart {
      : m_type(MULTIPART_FORMDATA),
      m_name(""),
      m_nameOffset(0),
+     m_hasName(false),
      m_value(""),
      m_valueOffset(0),
      m_value_parts(),
@@ -124,6 +125,8 @@ class MultipartPart {
     /* the name */
     std::string m_name;
     size_t m_nameOffset;
+    // name present in Content-Disposition, even if empty
+    bool m_hasName;
 
     /* variables only, variable value */
     std::string m_value;
