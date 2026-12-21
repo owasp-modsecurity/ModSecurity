@@ -110,9 +110,12 @@ bool Base64::decode_forgiven(const std::string& data, std::string *output) {
 void Base64::decode_forgiven_engine(unsigned char *plain_text,
         size_t plain_text_size, size_t *aiming_size,
         const unsigned char *encoded, size_t input_len) {
-    int i = 0, j = 0, k = 0;
+    int i = 0, j = 0;
     int ch = 0;
-    static const char b64_pad = '=';
+    // The standard alphabet (RFC 4648, section 4) plus the URL-safe digits
+    // '-' (62) and '_' (63) of section 5, which t:base64DecodeExt reads
+    // since 3.0.17. Every other byte, including '=' and NUL, maps to a
+    // negative value and is skipped; -1 and -2 are no longer told apart.
     static const int b64_reverse_t[256] = {
         -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
         -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -133,22 +136,14 @@ void Base64::decode_forgiven_engine(unsigned char *plain_text,
     };
 
 
-    while (/*ch = *encoded++ != '\0' && */input_len-- > 0) {
-        ch = *encoded++;
-        if (ch == b64_pad) {
-            if (*encoded != '=' && (i % 4) == 1) {
-                *aiming_size = 0;
-                return;
-            }
-            continue;
-        }
-
-        ch = b64_reverse_t[ch];
+    // Decode the whole input as one stream of digits. Bytes outside the
+    // alphabet are skipped wherever they occur, so a stray '=' does not
+    // end or empty the result. Leftover digits at the end give one byte for
+    // two digits, two bytes for three, and nothing for a single one.
+    while (input_len-- > 0) {
+        ch = b64_reverse_t[*encoded++];
         if (ch < 0) {
             continue;
-        /*} else if (ch == -2) {
-            *aiming_size = 0;
-            return;*/
         }
         switch (i % 4) {
             case 0:
@@ -182,28 +177,13 @@ void Base64::decode_forgiven_engine(unsigned char *plain_text,
         }
         i++;
     }
-    k = j;
-
-    if (ch == b64_pad) {
-        switch (i % 4) {
-            case 1:
-                *aiming_size = 0;
-                return;
-            case 2:
-                k++;
-            case 3:
-                if (plain_text_size != 0) {
-                    plain_text[k] = 0;
-                }
-        }
-    }
 
     if (plain_text_size != 0) {
         plain_text[j] = '\0';
     }
 
     if (plain_text_size == 0) {
-        *aiming_size = k + 1;
+        *aiming_size = j + 1;
     } else {
         *aiming_size = j;
     }
