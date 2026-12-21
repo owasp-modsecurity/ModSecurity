@@ -449,7 +449,7 @@ const char *contentDispositionErrorMessage(int rc) {
         case CD_ERR_FILENAME_STAR_CHARSET:
             return "filename*: missing or invalid charset";
         case CD_ERR_FILENAME_STAR_LANGUAGE:
-            return "filename*: closing quote of language not found";
+            return "filename*: invalid language or closing quote not found";
         case CD_ERR_FILENAME_STAR_PCT_ENCODING:
             return "filename*: invalid percent-encoding";
         case CD_ERR_FILENAME_STAR_CHARACTER:
@@ -595,7 +595,18 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             p++;
             /* Read beyond the charset and the optional language*/
             const char* start_of_language = p;
+            /* RFC 8187 allows only an RFC 5646 language tag here (ASCII
+             * letters, digits and '-') or nothing. Any other byte, such as
+             * a quote, a backslash, ';', '=' or a blank, would let a parser
+             * that does not handle filename* split the header differently,
+             * so it is treated like a missing closing quote.
+             */
             while ((*p != '\0') && (*p != '\'')) {
+                if (!(((*p >= 'A') && (*p <= 'Z')) || ((*p >= 'a') && (*p <= 'z'))
+                    || ((*p >= '0') && (*p <= '9')) || (*p == '-'))) {
+                    m_flag_invalid_quoting = 1;
+                    return CD_ERR_FILENAME_STAR_LANGUAGE; // Invalid character in the language
+                }
                 p++;
             }
             if (*p != '\'') {
