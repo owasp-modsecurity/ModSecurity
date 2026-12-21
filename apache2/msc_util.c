@@ -892,33 +892,46 @@ char *file_dirname(apr_pool_t *p, const char *filename) {
  *
  */
 int sql_hex2bytes_inplace(unsigned char *data, int len) {
-    unsigned char *d, *begin = data;
+    unsigned char *d, *begin = data, *end;
 
     if ((data == NULL)||(len == 0)) return 0;
 
-    for( d = data; *data; *d++ = *data++) {
-        if ( *data != '0' ) continue;
-        if ( tolower(*++data) != 'x' ) {
-            data--;
+    /* The input is length-delimited, and a decoded byte may be NUL
+     * (0x00), so neither the scan nor the result length may depend on
+     * a terminating NUL.
+     */
+    end = data + len;
+    for( d = data; data < end; ) {
+        unsigned char *digits_end;
+
+        /* Keep "0x" if there is no hex digit after it. */
+        if ( (end - data < 3) || (data[0] != '0') || (tolower(data[1]) != 'x')
+            || !VALID_HEX(data[2]) )
+        {
+            *d++ = *data++;
             continue;
         }
 
-        data++;
+        data += 2;
 
-        // Do we need to keep "0x" if no hexa after?
-        if ( !VALID_HEX(data[0]) || !VALID_HEX(data[1]) ) {
-            data-=2;
-            continue;
+        for( digits_end = data; (digits_end < end) && VALID_HEX(*digits_end); digits_end++ );
+
+        /* An odd number of digits has an implied leading 0 (0x93c is
+         * 0x093c, 0x9 is 0x09), so the first digit is a byte of its own.
+         */
+        if ( (digits_end - data) % 2 ) {
+            *d++ = xsingle2c(data);
+            data++;
         }
 
-        while ( VALID_HEX(data[0]) && VALID_HEX(data[1]) )  {
+        while ( data < digits_end )  {
             *d++ = x2c(data);
             data += 2;
         }
     }
 
     *d = '\0';
-    return strlen((char *)begin);
+    return (int)(d - begin);
 }
 
 /**
