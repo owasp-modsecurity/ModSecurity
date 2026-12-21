@@ -2180,7 +2180,7 @@
         "Host": "localhost",
         "User-Agent": "curl/7.38.0",
         "Accept": "*/*",
-        "Content-Length": "133",
+        "Content-Length": "151",
         "Content-Type": "multipart/form-data; boundary=b",
         "Expect": "100-continue"
       },
@@ -2188,7 +2188,7 @@
       "method": "POST",
       "body": [
         "--b\r\n",
-        "Content-Disposition: form-data; name=\"file\"; filename*=UTF-8'de-CH-1996'a.txt\r\n",
+        "Content-Disposition: form-data; name=\"file\"; filename=\"a.txt\"; filename*=UTF-8'de-CH-1996'a.txt\r\n",
         "Content-Type: text/plain\r\n",
         "\r\n",
         "Some content\r\n",
