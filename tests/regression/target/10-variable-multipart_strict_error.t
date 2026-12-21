@@ -1782,7 +1782,7 @@
 	    normalize_raw_request_data(
 		q(
 			--b
-			Content-Disposition: form-data; name="file"; filename*=UTF-8'de-CH-1996'a.txt
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=UTF-8'de-CH-1996'a.txt
 			Content-Type: text/plain
 
 			Some content
