@@ -125,6 +125,23 @@ int RulesSet::evaluate(int phase, Transaction *t) {
 
     const Rules *rules = m_rulesSetPhases[phase];
 
+    /* skip and skipAfter end with the phase of their rule, as in
+     * ModSecurity v2: a marker that no SecMarker of that phase matched, or
+     * a skip count larger than the rules left in it, is dropped here, so
+     * it cannot skip the rules of a later phase.
+     */
+    if (t->isInsideAMarker()) {
+        ms_dbg_a(t, 4, "skipAfter: no SecMarker '" + *t->getCurrentMarker() \
+            + "' after the rule in its phase; the skip ends with that phase.");
+        t->removeMarker();
+    }
+    if (t->m_skip_next > 0) {
+        ms_dbg_a(t, 4, "skip: " + std::to_string(t->m_skip_next) \
+            + " rule(s) left to skip when the phase ended; the skip ends " \
+            "with that phase.");
+        t->m_skip_next = 0;
+    }
+
     ms_dbg_a(t, 9, "This phase consists of " \
         + std::to_string(rules->size()) + " rule(s).");
 
