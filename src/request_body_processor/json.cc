@@ -111,6 +111,19 @@ bool JSON::processChunk(const char *buf, unsigned int size, std::string *err) {
 bool JSON::complete(std::string *err) {
     /* Wrap up the parsing process */
     m_status = yajl_complete_parse(m_handle);
+    if (m_status == yajl_status_ok) {
+        /* yajl_complete_parse() ends the input with a space. A string that
+         * follows the complete top-level value and is never closed, e.g.
+         * {}"abc, takes the space in, so yajl still waits for the rest of
+         * that token and reports success. A newline is whitespace between
+         * tokens but is not allowed inside a string: feeding one reports
+         * such a tail as trailing garbage. With yajl_allow_partial_values
+         * off, success here means the top-level value is complete, so a
+         * well-formed document parses as before.
+         */
+        m_status = yajl_parse(m_handle,
+            reinterpret_cast<const unsigned char *>("\n"), 1);
+    }
     if (m_status  != yajl_status_ok) {
         unsigned char *e = yajl_get_error(m_handle, 0, NULL, 0);
         /* We need to free the yajl error message later, how to do this? */
