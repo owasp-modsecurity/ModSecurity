@@ -152,7 +152,10 @@
 },
 {
 	type => "rule",
-	comment => "SecParseXmlIntoArgs OnlyArgs, attribute default from an ATTLIST declaration reaches ARGS",
+	# An <!ATTLIST> default can only come from an internal subset (the ARGS
+	# parser loads no external DTD), and the internal subset is refused:
+	# the parse stops at the DOCTYPE, so the default never reaches ARGS.
+	comment => "SecParseXmlIntoArgs OnlyArgs, ATTLIST declaration is refused, its default does not reach ARGS",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -162,9 +165,14 @@
 		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500320, \\
 		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
 		SecRule ARGS:xml.r.\@d "\@streq attack" "id:500321,phase:2,t:none,deny,status:403"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500322,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}',chain"
+		        SecRule &ARGS:xml.r.\@d "\@eq 0" "t:none"
 	),
+	match_log => {
+		error => [ qr/id "500322".*msg "XML parsing error: XML: DTD internal subset is not allowed\."/, 1 ],
+	},
 	match_response => {
-		status => qr/^403$/,
+		status => qr/^400$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
