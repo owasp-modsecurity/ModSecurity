@@ -9,6 +9,28 @@ libmaxminddb/1.12.2
 dirent/1.24
 poco/1.14.2
 
+[options]
+# libModSecurity only uses Poco::Glob, from Poco's Foundation module. The
+# other modules are on by default and pull in MySQL, PostgreSQL, SQLite and
+# OpenSSL; libmysqlclient and Poco then have to be built from source, which
+# took about 9 of the 14 minutes of a Windows CI job.
+poco/*:enable_activerecord=False
+poco/*:enable_crypto=False
+poco/*:enable_data=False
+poco/*:enable_data_mysql=False
+poco/*:enable_data_postgresql=False
+poco/*:enable_data_sqlite=False
+poco/*:enable_encodings=False
+poco/*:enable_json=False
+poco/*:enable_jwt=False
+poco/*:enable_mongodb=False
+poco/*:enable_net=False
+poco/*:enable_netssl=False
+poco/*:enable_redis=False
+poco/*:enable_util=False
+poco/*:enable_xml=False
+poco/*:enable_zip=False
+
 [generators]
 CMakeDeps
 CMakeToolchain
