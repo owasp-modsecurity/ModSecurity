@@ -16,6 +16,57 @@
 
 #ifdef WITH_YAJL
 
+/**
+ * Writes the keys of the open containers, separated by '.', to dst and
+ * returns the position after them. At most max bytes are written (the
+ * whole prefix is msr->json->prefix_len bytes).
+ */
+static char *json_copy_prefix(modsec_rec *msr, char *dst, apr_size_t max)
+{
+    const json_container *open =
+        (const json_container *) msr->json->container_stack->elts;
+    int i;
+
+    for (i = 0; (i < msr->json->container_stack->nelts) && (max > 0); i++) {
+        apr_size_t len = open[i].key_len;
+
+        if (i > 0) {
+            *dst++ = '.';
+            max--;
+        }
+        if (len > max) len = max;
+        memcpy(dst, open[i].key, len);
+        dst += len;
+        max -= len;
+    }
+
+    return dst;
+}
+
+/**
+ * Returns 1 if prefix_len + 1 + key_len + 1 (a name with its separator and
+ * NUL) fits in apr_size_t, 0 otherwise. The prefix is not stored, so its
+ * length can grow past what was ever allocated (keys times nesting depth).
+ */
+static int json_name_fits(apr_size_t prefix_len, apr_size_t key_len)
+{
+    const apr_size_t max = ~((apr_size_t) 0);
+
+    return (prefix_len <= max - 2) && (key_len <= max - 2 - prefix_len);
+}
+
+/**
+ * Sets the request body error used when a name would not fit in apr_size_t.
+ */
+static int json_name_too_long(modsec_rec *msr)
+{
+    msr->msc_reqbody_error = 1;
+    msr->json->yajl_error = (unsigned char *) apr_pstrdup(msr->mp,
+        "JSON argument name too long");
+
+    return 0;
+}
+
 const char *base_offset=NULL;
 
 int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
@@ -30,16 +81,30 @@ int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
      */
     if (!msr->json->current_key) {
         msr->json->current_key = "";
+        msr->json->current_key_len = 0;
     }
 
     arg = (msc_arg *) apr_pcalloc(msr->mp, sizeof(msc_arg));
 
     /**
-     * Argument name is 'prefix + current_key'
+     * Argument name is 'prefix + current_key', where the prefix is made of the
+     * keys of the open containers; top-level values have no prefix. The name
+     * is the only place where the prefix is built.
      */
-    if (msr->json->prefix) {
-        arg->name = apr_psprintf(msr->mp, "%s.%s", msr->json->prefix,
-            msr->json->current_key);
+    if (msr->json->container_stack->nelts > 0) {
+        apr_size_t key_len = msr->json->current_key_len;
+        char *name = (char *) NULL;
+        char *end = (char *) NULL;
+
+        if (!json_name_fits(msr->json->prefix_len, key_len)) {
+            return json_name_too_long(msr);
+        }
+        name = apr_palloc(msr->mp, msr->json->prefix_len + 1 + key_len + 1);
+        end = json_copy_prefix(msr, name, msr->json->prefix_len);
+        *end++ = '.';
+        memcpy(end, msr->json->current_key, key_len);
+        end[key_len] = '\0';
+        arg->name = name;
     }
     else {
         arg->name = apr_psprintf(msr->mp, "%s", msr->json->current_key);
@@ -110,6 +175,8 @@ static int yajl_map_key(void *ctx, const unsigned char *key, size_t length)
      * TODO: How do we free the previously string value stored here?
      */
     msr->json->current_key = safe_key;
+    /* not length: the name ends at a NUL that the key may contain */
+    msr->json->current_key_len = strlen((const char *) safe_key);
 
     return 1;
 }
@@ -168,34 +235,92 @@ static int yajl_number(void *ctx, const char *value, size_t length)
     return json_add_argument(msr, value, length);
 }
 
+/**
+ * A new container (hash or array) labeled with the current key is being
+ * created: the current key is pushed on the container stack, together with
+ * the prefix length of the enclosing container, so that the matching end
+ * callback can restore both.
+ *
+ * The prefix itself is not kept as a string: an array inherits the key of
+ * its parent, so a string would repeat a long key once per nesting level and
+ * be copied at every container boundary. Each start or end does a fixed
+ * amount of work (the length of the current key is kept with it), and the
+ * prefix is only written out into the name of an argument
+ * (json_add_argument()). It is never searched for a separator, as
+ * a key may itself contain '.'.
+ */
+static int json_container_start(modsec_rec *msr)
+{
+    json_container *open = (json_container *) NULL;
+    apr_size_t key_len = msr->json->current_key_len;
+
+    /**
+     * Top-level hash keys do not have separators in the variable name
+     */
+    apr_size_t sep = (msr->json->container_stack->nelts > 0) ? 1 : 0;
+
+    if (!json_name_fits(msr->json->prefix_len, key_len)) {
+        return json_name_too_long(msr);
+    }
+
+    open = (json_container *) apr_array_push(msr->json->container_stack);
+    open->key = msr->json->current_key;
+    open->key_len = key_len;
+    open->prefix_len = msr->json->prefix_len;
+    msr->json->prefix_len += sep + key_len;
+
+    msr->json->current_depth++;
+    if (msr->json->current_depth > msr->txcfg->reqbody_json_depth_limit) {
+        msr->json->depth_limit_exceeded = 1;
+        return 0;
+    }
+
+    if (msr->txcfg->debuglog_level >= 9) {
+        /* msr_log() keeps about 1 KB of a message anyway */
+        apr_size_t len = (msr->json->prefix_len < 1024) ? msr->json->prefix_len : 1024;
+        char *prefix = apr_palloc(msr->mp, len + 1);
+        *json_copy_prefix(msr, prefix, len) = '\0';
+        msr_log(msr, 9, "New JSON hash context (prefix '%s')", prefix);
+    }
+
+    return 1;
+}
+
+/**
+ * The current container is being closed: go back to the prefix and the
+ * current key of the enclosing container.
+ */
+static int json_container_end(modsec_rec *msr)
+{
+    json_container *open = (json_container *) apr_array_pop(msr->json->container_stack);
+
+    /**
+     * A top-level hash is not on the stack, so there is nothing to restore
+     */
+    if (open == NULL) return 1;
+
+    msr->json->prefix_len = open->prefix_len;
+    msr->json->current_key = open->key;
+    msr->json->current_key_len = open->key_len;
+    msr->json->current_depth--;
+
+    return 1;
+}
+
 static int yajl_start_array(void *ctx) {
     modsec_rec *msr = (modsec_rec *) ctx;
     assert(msr != NULL);
     assert(msr->json != NULL);
 
-    if (!msr->json->current_key && !msr->json->prefix) {
-        msr->json->prefix = apr_pstrdup(msr->mp, "array");
+    /**
+     * A top-level array has no key; its values are labeled 'array'
+     */
+    if (!msr->json->current_key) {
         msr->json->current_key = apr_pstrdup(msr->mp, "array");
-    }
-    else if (msr->json->prefix) {
-        msr->json->prefix = apr_psprintf(msr->mp, "%s.%s", msr->json->prefix,
-            msr->json->current_key);
-    }
-    else {
-        msr->json->prefix = apr_pstrdup(msr->mp, msr->json->current_key);
-    }
-    msr->json->current_depth++;
-    if (msr->json->current_depth > msr->txcfg->reqbody_json_depth_limit) {
-        msr->json->depth_limit_exceeded = 1;
-	return 0;
+        msr->json->current_key_len = strlen("array");
     }
 
-    if (msr->txcfg->debuglog_level >= 9) {
-        msr_log(msr, 9, "New JSON hash context (prefix '%s')", msr->json->prefix);
-    }
-
-
-    return 1;
+    return json_container_start(msr);
 }
 
 
@@ -203,33 +328,8 @@ static int yajl_end_array(void *ctx) {
     modsec_rec *msr = (modsec_rec *) ctx;
     assert(msr != NULL);
     assert(msr->json != NULL);
-    unsigned char *separator = (unsigned char *) NULL;
 
-    /**
-     * If we have no prefix, then this is the end of a top-level hash and
-     * we don't do anything
-     */
-    if (msr->json->prefix == NULL) return 1;
-
-    /**
-     * Current prefix might or not include a separator character; top-level
-     * hash keys do not have separators in the variable name
-     */
-    separator = strrchr(msr->json->prefix, '.');
-
-    if (separator) {
-        msr->json->prefix = apr_pstrmemdup(msr->mp, msr->json->prefix,
-            separator - msr->json->prefix);
-    }
-    else {
-        /**
-         * TODO: Check if it is safe to do this kind of pointer tricks
-         */
-        msr->json->prefix = (unsigned char *) NULL;
-    }
-    msr->json->current_depth--;
-
-    return 1;
+    return json_container_end(msr);
 }
 
 /**
@@ -248,28 +348,7 @@ static int yajl_start_map(void *ctx)
      */
     if (!msr->json->current_key) return 1;
 
-    /**
-     * Check if we are already inside a hash context, and append or create the
-     * current key name accordingly
-     */
-    if (msr->json->prefix) {
-        msr->json->prefix = apr_psprintf(msr->mp, "%s.%s", msr->json->prefix,
-            msr->json->current_key);
-    }
-    else {
-        msr->json->prefix = apr_pstrdup(msr->mp, msr->json->current_key);
-    }
-    msr->json->current_depth++;
-    if (msr->json->current_depth > msr->txcfg->reqbody_json_depth_limit) {
-        msr->json->depth_limit_exceeded = 1;
-	return 0;
-    }
-
-    if (msr->txcfg->debuglog_level >= 9) {
-        msr_log(msr, 9, "New JSON hash context (prefix '%s')", msr->json->prefix);
-    }
-
-    return 1;
+    return json_container_start(msr);
 }
 
 /**
@@ -281,35 +360,8 @@ static int yajl_end_map(void *ctx)
     modsec_rec *msr = (modsec_rec *) ctx;
     assert(msr != NULL);
     assert(msr->json != NULL);
-    unsigned char *separator = (unsigned char *) NULL;
 
-    /**
-     * If we have no prefix, then this is the end of a top-level hash and
-     * we don't do anything
-     */
-    if (msr->json->prefix == NULL) return 1;
-
-    /**
-     * Current prefix might or not include a separator character; top-level
-     * hash keys do not have separators in the variable name
-     */
-    separator = strrchr(msr->json->prefix, '.');
-
-    if (separator) {
-        msr->json->prefix = apr_pstrmemdup(msr->mp, msr->json->prefix,
-            separator - msr->json->prefix);
-        msr->json->current_key = apr_psprintf(msr->mp, "%s", separator + 1);
-    }
-    else {
-        /**
-         * TODO: Check if it is safe to do this kind of pointer tricks
-         */
-        msr->json->current_key = msr->json->prefix;
-        msr->json->prefix = (unsigned char *) NULL;
-    }
-    msr->json->current_depth--;
-
-    return 1;
+    return json_container_end(msr);
 }
 
 /**
@@ -342,10 +394,13 @@ int json_init(modsec_rec *msr, char **error_msg) {
     if (msr->json == NULL) return -1;
 
     /**
-     * Prefix and current key are initially empty
+     * Prefix and current key are initially empty; no container is open
      */
-    msr->json->prefix = (unsigned char *) NULL;
+    msr->json->prefix_len = 0;
     msr->json->current_key = (unsigned char *) NULL;
+    msr->json->current_key_len = 0;
+    msr->json->container_stack = apr_array_make(msr->mp, 16, sizeof(json_container));
+    if (msr->json->container_stack == NULL) return -1;
 
     msr->json->current_depth = 0;
     msr->json->depth_limit_exceeded = 0;
