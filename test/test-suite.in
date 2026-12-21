@@ -122,6 +122,7 @@ TESTS+=test/test-cases/regression/request-body-parser-argument-budget.json
 TESTS+=test/test-cases/regression/request-body-parser-json.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-boundary-in-line.json
 TESTS+=test/test-cases/regression/request-body-parser-json-trailing-string.json
+TESTS+=test/test-cases/regression/request-body-parser-multipart-arguments-limit.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-crlf.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-filename-star.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-nested.json

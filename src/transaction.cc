@@ -332,6 +332,23 @@ bool Transaction::extractArguments(const std::string &orig,
 
 bool Transaction::addArgument(const std::string& orig, const std::string& key,
     const std::string& value, size_t offset) {
+    // offset is where "key=value" starts; the value follows the '='.
+    return addArgumentWithOffsets(orig, key, value, offset,
+        offset + key.size() + 1);
+}
+
+
+/**
+ * Adds one request argument to ARGS (and to ARGS_GET for orig "GET", or to
+ * ARGS_POST for "POST" and the multipart processor's "BODY"),
+ * applying SecArgumentsLimit and updating ARGS_COMBINED_SIZE. Every body
+ * processor adds its arguments through here, so that the limits apply to
+ * all of them alike. keyOffset and valueOffset are the positions of the
+ * name and the value in the request data.
+ */
+bool Transaction::addArgumentWithOffsets(const std::string& orig,
+    const std::string& key, const std::string& value, size_t keyOffset,
+    size_t valueOffset) {
     ms_dbg(4, "Adding request argument (" + orig + "): name \"" + \
                 key + "\", value \"" + value + "\"");
 
@@ -341,22 +358,21 @@ bool Transaction::addArgument(const std::string& orig, const std::string& key,
         return false;
     }
 
-    offset = offset + key.size() + 1;
-    m_variableArgs.set(key, value, offset);
+    m_variableArgs.set(key, value, valueOffset);
 
     if (orig == "GET") {
-        m_variableArgsGet.set(key, value, offset);
-    } else if (orig == "POST") {
-        m_variableArgsPost.set(key, value, offset);
+        m_variableArgsGet.set(key, value, valueOffset);
+    } else if (orig == "POST" || orig == "BODY") {
+        m_variableArgsPost.set(key, value, valueOffset);
     }
 
     m_ARGScombinedSizeDouble = m_ARGScombinedSizeDouble + \
         key.length() + value.length();
 
     m_variableARGScombinedSize.set(std::to_string(m_ARGScombinedSizeDouble),
-        offset - key.size() - 1, key.size());
+        keyOffset, key.size());
     m_variableARGScombinedSize.set(std::to_string(m_ARGScombinedSizeDouble),
-        offset, value.length());
+        valueOffset, value.length());
 
     return true;
 }
@@ -908,6 +924,7 @@ int Transaction::processRequestBody() {
     } else if (m_requestBodyType == MultiPartRequestBody) {
         std::string error;
         int reqbodyNoFilesLength = 0;
+        bool argumentsLimitExceeded = false;
         if (a != NULL) {
             Multipart m(*a, this);
             if (m.init(&error) == true) {
@@ -915,6 +932,7 @@ int Transaction::processRequestBody() {
             }
             reqbodyNoFilesLength = m.m_reqbody_no_files_length;
             m.multipart_complete(&error);
+            argumentsLimitExceeded = m.m_arguments_limit_exceeded;
         }
         if (error.empty() == false) {
             m_variableReqbodyError.set("1", m_variableOffset);
@@ -930,6 +948,22 @@ int Transaction::processRequestBody() {
             m_variableInboundDataError.set("1", m_variableOffset);
             ms_dbg(5, "Request body excluding files is bigger than the maximum expected. Limit: " \
                 + std::to_string(m_rules->m_requestBodyNoFilesLimit.m_value));
+        } else if (argumentsLimitExceeded) {
+            /*
+             * Form fields over SecArgumentsLimit were left out of ARGS, so
+             * the rules cannot inspect them: report it as a request body
+             * error, with the message of v2 (msc_parsers.c add_argument()),
+             * so that a REQBODY_ERROR rule rejects the request. An earlier
+             * error keeps its message, as in v2.
+             */
+            const std::string msg("SecArgumentsLimit exceeded");
+            ms_dbg(4, "Request body error: " + msg + " (" \
+                + std::to_string(m_rules->m_argumentsLimit.m_value) \
+                + "), multipart form fields were skipped");
+            m_variableReqbodyError.set("1", m_variableOffset);
+            m_variableReqbodyProcessorError.set("1", m_variableOffset);
+            m_variableReqbodyErrorMsg.set(msg, m_variableOffset);
+            m_variableReqbodyProcessorErrorMsg.set(msg, m_variableOffset);
         } else {
             m_variableReqbodyError.set("0", m_variableOffset);
             m_variableReqbodyProcessorError.set("0", m_variableOffset);

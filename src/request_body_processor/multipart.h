@@ -243,6 +243,10 @@ class Multipart {
     void boundary_search_feed(char c);
 
     size_t m_reqbody_no_files_length;
+    /* A form field was not added to ARGS because SecArgumentsLimit was
+     * reached; the transaction reports it in REQBODY_ERROR, as v2 does.
+     */
+    bool m_arguments_limit_exceeded;
     std::list<MultipartPart *> m_parts;
 
     /* Number of parts that are files */
