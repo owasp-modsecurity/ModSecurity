@@ -374,15 +374,15 @@ static int msre_fn_removeComments_execute(apr_pool_t *mptmp, unsigned char *inpu
                 incomment = 1;
                 changed = 1;
                 i += 4;
-            } else if ((input[i] == '-')&&(i + 1 < input_len)&&(input[i + 1] == '-')
-                        && (incomment == 0)) {
+            } else if (((input[i] == '-')&&(i + 1 < input_len)&&(input[i + 1] == '-'))
+                        || (input[i] == '#')) {
+                /* A -- or # comment ends at the line feed. The line feed
+                 * and everything after it are kept.
+                 */
                 changed = 1;
-                input[i] = ' ';
-                break;
-            } else if (input[i] == '#' && (incomment == 0)) {
-                changed = 1;
-                input[i] = ' ';
-               break;
+                while ((i < input_len)&&(input[i] != '\n')) {
+                    i++;
+                }
             } else {
                 input[j] = input[i];
                 i++;
