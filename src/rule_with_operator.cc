@@ -169,8 +169,9 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
         if (std::find_if(trans->m_ruleRemoveTargetById.begin(),
                 trans->m_ruleRemoveTargetById.end(),
                 [&, variable, this](const auto &m) -> bool {
-                    return m.id == m_ruleId &&
-                           m.target.matchesFullName(*variable->m_fullName.get());
+                    return m.id == m_ruleId
+                        && m.target.matchesFullName(
+                            *variable->m_fullName.get());
                 }) != trans->m_ruleRemoveTargetById.end()) {
             continue;
         }
@@ -179,7 +180,8 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                     [&, variable, trans, this](
                         const auto &m) -> bool {
                         return containsTag(m.tag, trans)
-                            && m.target.matchesFullName(*variable->m_fullName.get());
+                            && m.target.matchesFullName(
+                                *variable->m_fullName.get());
                     }) != trans->m_ruleRemoveTargetByTag.end()) {
             continue;
         }
@@ -262,8 +264,9 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 std::find_if(trans->m_ruleRemoveTargetById.begin(),
                     trans->m_ruleRemoveTargetById.end(),
                     [&, v, this](const auto &m) -> bool {
-                        return m.id == m_ruleId &&
-                               m.target.matchesKeyWithCollection(v->getKey(), v->getKeyWithCollection());
+                        return m.id == m_ruleId
+                            && m.target.matchesKeyWithCollection(
+                                v->getKey(), v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetById.end()
             ) {
                 delete v;
@@ -274,8 +277,9 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 std::find_if(trans->m_ruleRemoveTargetByTag.begin(),
                     trans->m_ruleRemoveTargetByTag.end(),
                     [&, v, trans, this](const auto &m) -> bool {
-                        return containsTag(m.tag, trans) &&
-                               m.target.matchesKeyWithCollection(v->getKey(), v->getKeyWithCollection());
+                        return containsTag(m.tag, trans)
+                            && m.target.matchesKeyWithCollection(
+                                v->getKey(), v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetByTag.end()
             ) {
                 delete v;
