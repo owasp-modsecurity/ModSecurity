@@ -493,6 +493,11 @@ struct modsec_rec {
 
     /* phase RESPONSE_HEADERS has run (output_filter_process_headers()) */
     unsigned int         of_headers_processed;
+
+    /* The request whose response the output filter is processing, while
+     * phases 3 and 4 run with msr->r set to the first request
+     * (process_response_phase()); NULL otherwise. */
+    request_rec         *r_response;
 };
 
 struct directory_config {
