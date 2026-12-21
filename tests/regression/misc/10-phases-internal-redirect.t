@@ -91,10 +91,12 @@
 		error => [ qr/Access denied with code 403 \(phase 4\)/, 1 ],
 	},
 	# httpd answers an error raised while it serves an ErrorDocument
-	# with the original status and its own error page
+	# with the original status and its own error page; the status in
+	# its "Additionally, a ... error" sentence depends on the httpd
+	# version (2.4.72: 403, 2.4.52 and 2.4.67: 404)
 	match_response => {
 		status => qr/^404$/,
-		content => qr/Additionally, a 403 Forbidden/,
+		content => qr/error was encountered while trying to use an ErrorDocument/,
 		-content => qr/TEST/,
 	},
 	request => new HTTP::Request(
