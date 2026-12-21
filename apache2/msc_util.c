@@ -59,9 +59,12 @@
 #define S_ISUID 04000
 #endif /* defined(WIN32 || NETWARE) */
 
-/* Base64 tables used in decodeBase64Ext */
-static const char b64_pad = '=';
-
+/* Base64 table used in decode_base64_ext(): the standard alphabet
+ * (RFC 4648, section 4) plus the URL-safe digits '-' (62) and '_' (63) of
+ * section 5, which t:base64DecodeExt reads since 2.9.15. Every other byte,
+ * including '=' and NUL, maps to a negative value and is skipped; the
+ * decoder no longer tells -1 (whitespace) and -2 (other bytes) apart.
+ */
 static const short b64_reverse_t[256] = {
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -451,33 +454,28 @@ int parse_boolean(const char *input) {
     return -1;
 }
 
-/** \brief Decode Base64 data with special chars
+/** \brief Decode Base64 data, skipping every byte outside the alphabet
  *
- * \param plain_text Pointer to plain text data
+ * \param plain_text Pointer to plain text data, at least input_len + 1 bytes
  * \param input Pointer to input data
  * \param input_len Input data length
  *
- * \retval 0 On failure
- * \retval string length On Success
+ * \retval decoded length (plain_text is always NUL-terminated)
  */
 int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)   {
     const unsigned char *encoded = input;
-    int i = 0, j = 0, k = 0;
+    int i = 0, j = 0;
     int ch = 0;
 
-    while ((ch = *encoded++) != '\0' && input_len-- > 0) {
-        if (ch == b64_pad) {
-            if (*encoded != '=' && (i % 4) == 1) {
-                return 0;
-            }
+    /* Decode the whole input as one stream of digits. Bytes outside the
+     * alphabet are skipped wherever they occur, so a stray '=' or NUL does
+     * not end decoding. Leftover digits at the end give one byte for two
+     * digits, two bytes for three, and nothing for a single one.
+     */
+    while (input_len-- > 0) {
+        ch = b64_reverse_t[*encoded++];
+        if (ch < 0) {
             continue;
-        }
-
-        ch = b64_reverse_t[ch];
-        if (ch < 0 || ch == -1) {
-            continue;
-        } else if (ch == -2) {
-            return 0;
         }
         switch(i % 4) {
             case 0:
@@ -496,18 +494,6 @@ int decode_base64_ext(char *plain_text, const unsigned char *input, int input_le
                 break;
         }
         i++;
-    }
-
-    k = j;
-    if (ch == b64_pad) {
-        switch(i % 4) {
-            case 1:
-                return 0;
-            case 2:
-                k++;
-            case 3:
-                plain_text[k] = 0;
-        }
     }
 
     plain_text[j] = '\0';

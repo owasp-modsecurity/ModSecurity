@@ -233,6 +233,48 @@
 	),
 },
 
+### base64DecodeExt: a stray "=" after the first digit of a group is skipped
+{
+	type => "rule",
+	comment => "transformation: none,base64DecodeExt (stray padding)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:120,phase:2,deny,status:403,t:none,t:base64DecodeExt"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64DecodeExt: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=P%3DHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},
+
+### base64DecodeExt: a NUL byte does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64DecodeExt (NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:121,phase:2,deny,status:403,t:none,t:base64DecodeExt"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64DecodeExt: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=PHNjcmlw%00dD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},
+
 ### decode base64 string with '-'
 {
 	type => "rule",
