@@ -24,14 +24,26 @@ typedef struct xml_data xml_data;
 
 /* Structures */
 
+/* one open element: where its text starts in the currval buffer, and
+ * whether it has a child element */
+struct msc_xml_text {
+    size_t               start;
+    int                  has_child;
+};
+
+typedef struct msc_xml_text msc_xml_text;
+
 struct msc_xml_parser_state {
-    apr_array_header_t * has_child_stack;
+    /* one msc_xml_text per open element */
+    apr_array_header_t * text_stack;
     unsigned int         depth;
-    unsigned int         pathlen;
     char               * currpath;
     char               * currval;
     size_t               currpathbufflen;
     size_t               currvalbufflen;
+    /* allocated sizes of the currpath and currval buffers */
+    size_t               currpathbuffsize;
+    size_t               currvalbuffsize;
     apr_pool_t         * mp;
 };
 
@@ -50,10 +62,18 @@ struct xml_data {
     /* error reporting and XML array flag */
     char                   *xml_error;
 
+    /* name (escaped) of the first entity reference the ARGS parser could
+     * not resolve, NULL if none */
+    char                   *unresolved_entity;
+
     /* additional parser context for arguments */
     xmlParserCtxtPtr        parsing_ctx_arg;
     /* parser state for SAX parser */
     msc_xml_parser_state    *xml_parser_state;
+
+    /* the first bytes of the body, for the encoding check */
+    unsigned char           head[4];
+    unsigned int            head_len;
 };
 
 /* Functions */
