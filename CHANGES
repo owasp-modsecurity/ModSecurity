@@ -80,6 +80,13 @@ v3.0.19 - 2026-Dec-21
     [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-44gg-v9jw-j7ch]
       Behaviour change: with SecArgumentsLimit set, multipart form fields over the limit are not added to ARGS /
         ARGS_POST and set REQBODY_ERROR (rule 200002), as urlencoded and JSON arguments already did
+  - [fix: MULTIPART_PART_HEADERS copies a long part name per part header line, so small multipart requests cost
+     hundreds of MB]
+    [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-rhcj-369w-cjx7]
+      Behaviour change: the part name copies of MULTIPART_PART_HEADERS count against SecRequestBodyNoFilesLimit (a
+        form field now counts its name twice); over the limit no further entries are stored and REQBODY_ERROR is set
+        (400 from rule 200002). When SecRequestBodyNoFilesLimit is not set, the name copies alone are bounded by
+        1 MiB; modsecurity.conf-recommended (131072) is not affected by that default
   - [fix: entities declared in the DTD internal subset of an XML request body hide their content from XML rules]
     [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-4mh4-w2xj-wwww,
      GHSA-g946-5f24-9jg5, GHSA-2x73-pmqm-jpgv]
