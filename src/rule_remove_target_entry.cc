@@ -21,9 +21,12 @@
 #include <string>
 
 #include "src/utils/regex.h"
+#include "src/variables/variable.h"
 
 
 namespace modsecurity {
+
+using variables::VariableMonkeyResolution;
 
 static bool collectionPrefixMatches(const std::string &literal,
                                     size_t litColon,
@@ -104,7 +107,9 @@ bool RuleRemoveTargetSpec::matchesKeyWithCollection(
         }
         return regex->search(key) > 0;
     }
-    return literal == keyWithCollection;
+    // Literal keys match case-insensitively, as getFinalVars() does for the
+    // whole-target check (GHSA-q794-hcfq-9599).
+    return VariableMonkeyResolution::compCaseless(literal, keyWithCollection);
 }
 
 
@@ -137,14 +142,7 @@ bool RuleRemoveTargetSpec::matchesFullName(const std::string &fullName) const {
         }
         return regex->search(keyPart) > 0;
     }
-    if (literal.size() != fullName.size()) {
-        return false;
-    }
-    return std::equal(literal.begin(), literal.end(), fullName.begin(),
-        [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) ==
-                   std::tolower(static_cast<unsigned char>(b));
-        });
+    return VariableMonkeyResolution::compCaseless(literal, fullName);
 }
 
 }  // namespace modsecurity
