@@ -461,6 +461,14 @@ static int output_filter_should_run(modsec_rec *msr, request_rec *r, int log_mes
             *p = '\0';
         }
 
+        /* ... or "text/html ; charset=xyz": the media type does not
+         * include the optional whitespace (SP, HTAB) around it.
+         */
+        while ((*content_type == ' ') || (*content_type == '\t')) content_type++;
+        p = content_type + strlen(content_type);
+        while ((p > content_type) && ((*(p - 1) == ' ') || (*(p - 1) == '\t'))) p--;
+        *p = '\0';
+
         strtolower_inplace((unsigned char *)content_type);
 
         if (strcmp(content_type, "text/html") == 0) {
