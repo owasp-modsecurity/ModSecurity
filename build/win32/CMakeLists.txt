@@ -241,6 +241,13 @@ foreach(TEST_FILE ${TEST_FILES})
 
     # test name
     get_filename_component(TEST_NAME ${TEST_FILE} NAME_WE)
+    # a regression file and a unit file can share a base name: prefix the
+    # second one with its directory (unit-..., regression-...)
+    if(TEST ${TEST_NAME})
+      get_filename_component(TEST_DIR ${TEST_FILE} DIRECTORY)
+      get_filename_component(TEST_DIR ${TEST_DIR} NAME)
+      set(TEST_NAME "${TEST_DIR}-${TEST_NAME}")
+    endif()
 
     # determine test runner based on test path prefix
     string(FIND ${TEST_FILE} "test-cases/regression/" is_regression_test)
