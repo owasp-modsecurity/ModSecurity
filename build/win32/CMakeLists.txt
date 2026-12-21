@@ -21,6 +21,10 @@ add_compile_definitions(WIN32 _CRT_SECURE_NO_WARNINGS MBEDTLS_CONFIG_FILE="mbedt
 # (unexpected tokens following preprocessor directive - expected a newline)
 add_compile_options(/Zc:preprocessor /permissive-)
 
+# compile the source files of each target in parallel (the generator only
+# runs targets in parallel, and libModSecurity is one large target)
+add_compile_options(/MP)
+
 if(USE_ASAN)
   add_compile_options(/fsanitize=address)
   add_link_options(/INFERASANLIBS /INCREMENTAL:no)
