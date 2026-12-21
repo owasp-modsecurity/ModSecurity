@@ -145,6 +145,7 @@ struct multipart_data {
     int                      flag_invalid_part;
     int                      flag_invalid_header_folding;
     int                      flag_file_limit_exceeded;
+    int                      flag_nested_multipart;
 };
 
 
