@@ -139,6 +139,7 @@ static inline bool css_decode_inplace(std::string &val) {
                  * nor a newline. */
                     /* Use one character after backslash as is. */
                     *d++ = input[i++];
+                    changed = true;
                 }
             } else {
             /* No characters after backslash. */
