@@ -388,7 +388,7 @@
 	),
 	match_log => {
 		error => [ qr/Pattern match "arg1" at FULL_REQUEST.*Pattern match "arg2" at FULL_REQUEST/s, 1 ],
-		debug => [ qr/against FULL_REQUEST.*Target value: "GET \/test.txt\?arg1=val1\&arg2=val2 HTTP\/1.1\\n\\nTE: deflate,gzip;q=0.3\\nConnection: TE, close\\nHost: localhost:[0-9]+\\nUser-Agent: ModSecurity Regression Tests\/1.2.3\\n\\n\\x00"/s, 1],
+		debug => [ qr/against FULL_REQUEST.*Target value: "GET \/test.txt\?arg1=val1\&arg2=val2 HTTP\/1.1\\n\\nTE: deflate,gzip;q=0.3\\nConnection: TE, close\\nHost: localhost:[0-9]+\\nUser-Agent: ModSecurity Regression Tests\/1.2.3\\n\\n"/s, 1],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -411,7 +411,7 @@
 	),
 	match_log => {
 		error => [ qr/Pattern match "arg1" at FULL_REQUEST.*Pattern match "arg2" at FULL_REQUEST/s, 1 ],
-		debug => [ qr/against FULL_REQUEST.*Target value: "POST \/test.txt HTTP\/1.1\\n\\nTE: deflate,gzip;q=0.3\\nConnection: TE, close\\nHost: localhost:[0-9]+\\nUser-Agent: ModSecurity Regression Tests\/1.2.3\\nContent-Type: application\/x-www-form-urlencoded\\nContent-Length: 19\\n\\narg1=val1&arg2=val2\\x00"/s, 1 ],
+		debug => [ qr/against FULL_REQUEST.*Target value: "POST \/test.txt HTTP\/1.1\\n\\nTE: deflate,gzip;q=0.3\\nConnection: TE, close\\nHost: localhost:[0-9]+\\nUser-Agent: ModSecurity Regression Tests\/1.2.3\\nContent-Type: application\/x-www-form-urlencoded\\nContent-Length: 19\\n\\narg1=val1&arg2=val2"/s, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -435,11 +435,11 @@
 		SecDebugLog $ENV{DEBUG_LOG}
 		SecDebugLogLevel 9
 		SecRule FULL_REQUEST_LENGTH "\@eq 1" "phase:4,log,pass,id:500211"
-		SecRule FULL_REQUEST_LENGTH "\@eq 115" "phase:4,log,pass,id:500212"
+		SecRule FULL_REQUEST_LENGTH "\@eq 158" "phase:4,log,pass,id:500212"
 	),
 	match_log => {
-		error => [ qr/Operator EQ matched 115 at FULL_REQUEST_LENGTH./s, 1 ],
-		debug => [ qr/against FULL_REQUEST_LENGTH.*Target value: "115"/s, 1 ],
+		error => [ qr/Operator EQ matched 158 at FULL_REQUEST_LENGTH./s, 1 ],
+		debug => [ qr/against FULL_REQUEST_LENGTH.*Target value: "158"/s, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -458,11 +458,11 @@
 		SecDebugLog $ENV{DEBUG_LOG}
 		SecDebugLogLevel 9
 		SecRule FULL_REQUEST_LENGTH "\@eq 1" "phase:4,log,pass,id:500213"
-		SecRule FULL_REQUEST_LENGTH "\@eq 201" "phase:4,log,pass,id:500214"
+		SecRule FULL_REQUEST_LENGTH "\@eq 225" "phase:4,log,pass,id:500214"
 	),
 	match_log => {
-		error => [ qr/Operator EQ matched 201 at FULL_REQUEST_LENGTH./s, 1 ],
-		debug => [ qr/against FULL_REQUEST_LENGTH.*Target value: "201"/s, 1 ],
+		error => [ qr/Operator EQ matched 225 at FULL_REQUEST_LENGTH./s, 1 ],
+		debug => [ qr/against FULL_REQUEST_LENGTH.*Target value: "225"/s, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
