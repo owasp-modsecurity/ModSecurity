@@ -23,6 +23,38 @@
 static const char* mime_charset_special = "!#$%&+-^_`{}~";
 static const char* attr_char_special = "!#$&+-.^_`~";
 
+/**
+ * Checks the charset label of filename* and its percent-decoded value
+ * (len bytes, NUL bytes included). The label must be utf-8, iso-8859-1
+ * or us-ascii, matched case-insensitively. Under iso-8859-1 the bytes
+ * 0x80-0x9F are not accepted (the WHATWG Encoding Standard reads that
+ * label as windows-1252, so backends disagree on them), under us-ascii
+ * no byte 0x80 or above is. The value is not converted.
+ * Returns 0 if the label and the value are accepted, 1 if the label is
+ * not, and 2 if a byte of the value is not.
+ */
+static int filename_star_charset_check(const char *charset,
+    const unsigned char *value, int len)
+{
+    int i;
+    unsigned char lo = 0, hi = 0;
+
+    if (strcasecmp(charset, "utf-8") == 0) {
+        return 0;
+    } else if (strcasecmp(charset, "iso-8859-1") == 0) {
+        lo = 0x80; hi = 0x9f;
+    } else if (strcasecmp(charset, "us-ascii") == 0) {
+        lo = 0x80; hi = 0xff;
+    } else {
+        return 1;
+    }
+
+    for (i = 0; i < len; i++) {
+        if ((value[i] >= lo) && (value[i] <= hi)) return 2;
+    }
+    return 0;
+}
+
 void validate_quotes(modsec_rec *msr, char *data, char quote)  {
     assert(msr != NULL);
     int i, len;
@@ -51,6 +83,38 @@ void validate_quotes(modsec_rec *msr, char *data, char quote)  {
             msr->mpd->flag_invalid_quoting = 1;
         }
     }
+}
+
+/**
+ * Returns 1 when the string holds an RFC 2047 encoded-word:
+ * "=?" charset "?" ("B" / "b" / "Q" / "q") "?" encoded-text "?=". The
+ * charset is any text without "?" (so it may be empty or carry an RFC 2231
+ * language, e.g. "utf-8*en"); the encoded-text may be empty.
+ */
+static int contains_rfc2047_encoded_word(const char *s) {
+    const char *p, *last_end = NULL;
+
+    /* An encoded-word needs a "?=" after its "?B?" / "?Q?": the last one is
+     * enough to know whether one follows.
+     */
+    for (p = s; (p = strstr(p, "?=")) != NULL; p++) {
+        last_end = p;
+    }
+    if (last_end == NULL) return 0;
+
+    for (p = s; (p = strstr(p, "=?")) != NULL; p++) {
+        const char *q = p + 2;
+
+        while ((*q != '\0') && (*q != '?')) q++; /* charset */
+        if (*q == '\0') return 0;
+        if (((q[1] == 'B') || (q[1] == 'b') || (q[1] == 'Q') || (q[1] == 'q'))
+            && (q[2] == '?') && (last_end >= q + 3))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 #if 0
@@ -82,9 +146,31 @@ static char *multipart_construct_filename(modsec_rec *msr) {
 #endif
 
 /**
- * Parses the Content-Disposition header value. *filename_param_space is set
- * to 1 when "filename" or "filename*" is followed by whitespace before "=",
- * which crude parsers looking for "filename=" miss.
+ * Returns 1 if a byte in the first len bytes of s is 0x00-0x1F or 0x7F.
+ */
+static int has_control_byte(const char *s, int len) {
+    int i;
+    for (i = 0; i < len; i++) {
+        if ((unsigned char)s[i] < 0x20 || s[i] == 0x7f) return 1;
+    }
+    return 0;
+}
+
+/**
+ * Returns 1 if the part has both filename and filename*, and they differ.
+ */
+int multipart_filenames_differ(const multipart_part *part) {
+    return part->filename != NULL && part->filename_star != NULL
+        && ((int)strlen(part->filename) != part->filename_star_len
+            || memcmp(part->filename, part->filename_star, part->filename_star_len) != 0);
+}
+
+/**
+ * Parses the Content-Disposition header value. *filename_param_space gets
+ * bit 1 when "filename" or "filename*", and bit 2 when "name", has whitespace
+ * before or after "=", which crude parsers looking for "filename=" miss and
+ * parsers that want a token or a quoted string directly after "=" (e.g.
+ * Werkzeug) drop.
  */
 static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
     int *filename_param_space)
@@ -128,12 +214,16 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         if (*p == '\0') return -5;
 
         if (*p != '=') return -13;
-        if (space_before_eq
-            && ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)))
-        {
-            *filename_param_space = 1;
-        }
         p++;
+
+        int space_after_eq = ((*p == '\t') || (*p == ' '));
+        if (space_before_eq || space_after_eq) {
+            if ((strcmp(name, "filename") == 0) || (strcmp(name, "filename*") == 0)) {
+                *filename_param_space |= 1;
+            } else if (strcmp(name, "name") == 0) {
+                *filename_param_space |= 2;
+            }
+        }
 
         while((*p == '\t') || (*p == ' ')) p++;
         if (*p == '\0') return -6;
@@ -173,7 +263,19 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
             p++;
             const char* start_of_language = p;
+            /* RFC 8187 allows only an RFC 5646 language tag here (ASCII
+             * letters, digits and '-') or nothing. Any other byte, such as
+             * a quote, a backslash, ';', '=' or a blank, would let a parser
+             * that does not handle filename* split the header differently,
+             * so it is treated like a missing closing quote.
+             */
             while ((*p != '\0') && (*p != '\'')) {
+                if (!(((*p >= 'A') && (*p <= 'Z')) || ((*p >= 'a') && (*p <= 'z'))
+                    || ((*p >= '0') && (*p <= '9')) || (*p == '-')))
+                {
+                    msr->mpd->flag_invalid_quoting = 1;
+                    return -17; // Invalid character in the language
+                }
                 p++;
             }
             if (*p != '\'') {
@@ -205,7 +307,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                     return -19;
                 }
             }
-            value = apr_pmemdup(msr->mp, start_of_filename, p - start_of_filename);
+            value = apr_pstrmemdup(msr->mp, start_of_filename, p - start_of_filename);
         } else if ((*p == '"') || (*p == '\'')) {
             /* quoted */
             quote = *p; // remember which quote character was used for the value
@@ -230,6 +332,20 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                         /* improper escaping */
                         msr->mpd->flag_invalid_quoting = 1;
                         return -8;
+                    }
+                    /* Backends read a backslash in a field name in
+                     * different ways (as an escape before any character,
+                     * only before a quote, or as a plain character), so
+                     * any backslash in a quoted name is a quoting problem.
+                     * The file name keeps the tolerance below (Windows
+                     * paths sent by old browsers).
+                     */
+                    if (strcmp(name, "name") == 0) {
+                        if (msr->txcfg->debuglog_level >= 4) {
+                            msr_log(msr, 4, "Multipart: Warning: backslash in a quoted "
+                                "Content-Disposition name");
+                        }
+                        msr->mpd->flag_invalid_quoting = 1;
                     }
                     /* only quote and \ can be escaped */
                     if ((*(p + 1) == quote) || (*(p + 1) == '\\')) {
@@ -266,6 +382,20 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             start = p;
             while((*p != '\0') && (is_token_char(*p))) p++;
             value = apr_pstrmemdup(msr->mp, start, (p - start));
+
+            /* "{" and "}" are token characters to RFC 2045 (and so to
+             * is_token_char()) but not to RFC 9110. "*" is an RFC 9110 token
+             * character, but RFC 2231 gives it a meaning in a parameter, and
+             * the backends we measured drop or cut such a value. "'" is
+             * handled by validate_quotes().
+             */
+            if (strpbrk(value, "{}*") != NULL) {
+                if (msr->txcfg->debuglog_level >= 4) {
+                    msr_log(msr, 4, "Multipart: Warning: invalid character in an unquoted "
+                        "Content-Disposition value: %s", log_escape_nq(msr->mp, value));
+                }
+                msr->mpd->flag_invalid_quoting = 1;
+            }
         }
 
         /* evaluate part */
@@ -273,6 +403,21 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         if (strcmp(name, "name") == 0) {
 
             validate_quotes(msr, value, quote);
+
+            /* RFC 2047 does not allow an encoded-word in a quoted string,
+             * but some backends decode one in a field name and read
+             * another name than the rules see. The file name is not
+             * checked: .NET sends a non-ASCII file name that way. An
+             * unquoted value ends at "=" or "?", and the header is
+             * rejected below.
+             */
+            if ((quote != '\0') && contains_rfc2047_encoded_word(value)) {
+                if (msr->txcfg->debuglog_level >= 4) {
+                    msr_log(msr, 4, "Multipart: Warning: RFC 2047 encoded-word in a quoted "
+                        "Content-Disposition name: %s", log_escape_nq(msr->mp, value));
+                }
+                msr->mpd->flag_invalid_quoting = 1;
+            }
 
             if (msr->mpd->mpp->name != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
@@ -289,7 +434,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
         }
         else if (strcmp(name, "filename") == 0) {
             // check if the 'filename' (and not the `filename*`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename != NULL && strlen(msr->mpd->mpp->filename) != 0) {
+            if (msr->mpd->mpp->filename != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4, "Multipart: Warning: Duplicate Content-Disposition filename: %s",
                     log_escape_nq(msr->mp, value));
@@ -307,7 +452,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             }
         } else if (strcmp(name, "filename*") == 0) {
             // check if the 'filename*' (and not the `filename`) is already added from the header, if yes then return error
-            if (msr->mpd->mpp->filename_star != NULL && strlen(msr->mpd->mpp->filename_star) != 0) {
+            if (msr->mpd->mpp->filename_star != NULL) {
                 msr->mpd->flag_duplicate_part_header = 1;
                 msr_log(msr, 4,
                     "Multipart: Warning: Duplicate Content-Disposition filename*: %s.",  log_escape_nq(msr->mp, value));
@@ -317,21 +462,58 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
             int changed = 0;
             char *decoded_value = apr_pstrdup(msr->mp, value);
             int decoded_len = urldecode_nonstrict_inplace_ex_plus((unsigned char *)decoded_value, strlen(decoded_value), 0, &invalid_count, &changed);
+            int charset_check = filename_star_charset_check(msr->mpd->mpp->filename_charset,
+                (const unsigned char *)decoded_value, decoded_len);
+            if (charset_check != 0) {
+                msr->mpd->flag_invalid_part = 1;
+                msr_log(msr, 4, (charset_check == 1)
+                    ? "Multipart: Warning: filename* charset not allowed: %s."
+                    : "Multipart: Warning: filename* byte not allowed under charset %s.",
+                    log_escape_nq(msr->mp, msr->mpd->mpp->filename_charset));
+            }
             if (invalid_count > 0) {
                 msr->mpd->flag_invalid_part = 1;
             }
-            msr->mpd->mpp->filename_star = apr_pstrdup(msr->mp, decoded_value);
+            msr->mpd->mpp->filename_star = apr_pstrmemdup(msr->mp, decoded_value, decoded_len);
+            msr->mpd->mpp->filename_star_len = decoded_len;
             if (msr->txcfg->debuglog_level >= 9) {
                 msr_log(msr, 9, "Multipart: Content-Disposition filename*: %s.",
-                    log_escape_nq(msr->mp, decoded_value));
+                    log_escape_nq_ex(msr->mp, decoded_value, decoded_len));
             }
         }
         else return -11;
 
         if (*p != '\0') {
+            const char *after_value = p;
+            int name_or_filename = (strcmp(name, "name") == 0)
+                || (strcmp(name, "filename") == 0);
+
+            /* Whitespace after an unquoted name value: parsers that read
+             * the value up to the next ";" keep the whitespace in the name
+             * (name=id ; ... becomes "id ").
+             */
+            if ((quote == '\0') && (strcmp(name, "name") == 0)
+                && ((*p == '\t') || (*p == ' ')))
+            {
+                msr_log(msr, 4, "Multipart: Warning: whitespace after the unquoted "
+                    "Content-Disposition name value");
+                msr->mpd->flag_invalid_quoting = 1;
+            }
+
             while((*p == '\t') || (*p == ' ')) p++;
             /* the next character must be a zero or a semi-colon */
-            if (*p == '\0') return 1; /* this is OK */
+            if (*p == '\0') {
+                /* Trailing whitespace after the name or filename value:
+                 * parsers that want the value to end the header or to be
+                 * followed by "; " do not see the parameter.
+                 */
+                if ((p != after_value) && name_or_filename) {
+                    msr_log(msr, 4, "Multipart: Warning: trailing whitespace after the "
+                        "Content-Disposition %s value", name);
+                    msr->mpd->flag_invalid_quoting = 1;
+                }
+                return 1; /* this is OK */
+            }
             if (*p != ';') {
                 p--;
                 /* A quote is a quoting problem both before the bad character
@@ -350,13 +532,55 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value,
                 // p++;
                 return -12;
             }
+            /* Another parameter after the filename value: only "; " right
+             * after the value lets every backend see the end of the value
+             * (some read "a";name=… or "a" ;… as part of it, and some want a
+             * space, not a tab, after the ";").
+             */
+            if ((strcmp(name, "filename") == 0) && (*(p + 1) != '\0')
+                && !((p == after_value) && (*(p + 1) == ' ')))
+            {
+                if (msr->txcfg->debuglog_level >= 4) {
+                    msr_log(msr, 4, "Multipart: Warning: filename value not followed by \"; \"");
+                }
+                msr->mpd->flag_invalid_quoting = 1;
+            }
+
             p++; /* move over the semi-colon */
+
+            /* A semicolon that ends the header after the name or filename
+             * value hides the parameter from the same parsers.
+             */
+            if ((*p == '\0') && name_or_filename) {
+                msr_log(msr, 4, "Multipart: Warning: trailing semicolon after the "
+                    "Content-Disposition %s value", name);
+                msr->mpd->flag_invalid_quoting = 1;
+            }
         }
 
         /* loop will stop when (*p == '\0') */
     }
 
     return 1;
+}
+
+/**
+ * Records the complete value of a folded part header in the part header
+ * line, once the header has ended.
+ */
+static void multipart_finish_folded_header(modsec_rec *msr) {
+    multipart_part *mpp = msr->mpd->mpp;
+
+    if (mpp->folded_value == NULL) return;
+
+    if ((mpp->last_header_line != NULL) && (mpp->last_header_name != NULL)) {
+        mpp->last_header_line = apr_psprintf(msr->mp, "%s: %s",
+            mpp->last_header_name, mpp->folded_value);
+    }
+
+    mpp->folded_value = NULL;
+    mpp->folded_value_len = 0;
+    mpp->folded_value_size = 0;
 }
 
 /**
@@ -391,6 +615,23 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
         msr->mpd->flag_lf_line = 1;
     }
 
+    /* A CR is allowed only in the CRLF that ends the line. Backends that
+     * end a header line at a bare CR read the part headers differently.
+     */
+    {
+        int content_len = len;
+        if ((content_len > 0) && (msr->mpd->buf[content_len - 1] == '\n')) {
+            content_len--;
+            if ((content_len > 0) && (msr->mpd->buf[content_len - 1] == '\r')) {
+                content_len--;
+            }
+        }
+        if ((content_len > 0) && (memchr(msr->mpd->buf, '\r', content_len) != NULL)) {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: CR not followed by LF in a part header line.");
+        }
+    }
+
     /* Is this an empty line? */
     if (   ((msr->mpd->buf[0] == '\r')
                 &&(msr->mpd->buf[1] == '\n')
@@ -400,6 +641,8 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
     { /* Empty line. */
         char *header_value = NULL;
         int filename_param_space = 0;
+
+        multipart_finish_folded_header(msr);
 
         header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Disposition");
         if (header_value == NULL) {
@@ -419,22 +662,122 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
+        /* Backends disagree on which of filename and filename* they use
+         * (PHP takes filename, RFC 2231 decoders take filename*). Both
+         * are inspected; set TX:MSC_MULTIPART_FILENAME_MISMATCH when they
+         * differ. The flag is not part of MULTIPART_STRICT_ERROR; rule
+         * 200005 in modsecurity.conf-recommended blocks on it.
+         */
+        if (multipart_filenames_differ(msr->mpd->mpp)) {
+            msre_op_set_tx_flag(msr, "MSC_MULTIPART_FILENAME_MISMATCH");
+            msr_log(msr, 4, "Multipart: Warning: filename and filename* differ: %s / %s. "
+                "Set TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.",
+                log_escape_nq(msr->mp, msr->mpd->mpp->filename),
+                log_escape_nq_ex(msr->mp, msr->mpd->mpp->filename_star,
+                    msr->mpd->mpp->filename_star_len));
+        }
+
+        /* Strict: an empty filename* next to a non-empty filename, or a
+         * control byte in either value, is an invalid part.
+         */
+        if ((msr->mpd->mpp->filename_star != NULL && msr->mpd->mpp->filename_star_len == 0
+                && msr->mpd->mpp->filename != NULL && msr->mpd->mpp->filename[0] != '\0')
+            || (msr->mpd->mpp->filename != NULL
+                && has_control_byte(msr->mpd->mpp->filename, strlen(msr->mpd->mpp->filename)))
+            || (msr->mpd->mpp->filename_star != NULL
+                && has_control_byte(msr->mpd->mpp->filename_star, msr->mpd->mpp->filename_star_len)))
+        {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: empty filename* or control byte in "
+                "filename/filename* of part \"%s\".", log_escape_nq(msr->mp, msr->mpd->mpp->name));
+        }
+
         /* Some parsers use crude methods to extract the name and filename
          * values from the C-D header. We need to check for the case where they
-         * didn't understand C-D but we did: whitespace between "filename" or
-         * "filename*" and "=". Each parameter is checked on its own, so the
-         * presence of the other one (or of "filename=" somewhere else in the
-         * header, e.g. inside the name value) does not hide it.
+         * didn't understand C-D but we did: whitespace before or after the
+         * "=" of "name", "filename" or "filename*". Each parameter is checked
+         * on its own, so the presence of the other one (or of "filename="
+         * somewhere else in the header, e.g. inside the name value) does not
+         * hide it.
          */
         if (filename_param_space) {
-            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (filename).");
+            *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid Content-Disposition header (%s).",
+                (filename_param_space & 1) ? "filename" : "name");
             return -1;
+        }
+
+        /* RFC 7578 (4.2) does not allow filename* in multipart/form-data:
+         * a part with filename* needs a non-empty filename. A part that
+         * carries filename* (whatever its value) with no filename, or with
+         * an empty one, is flagged as invalid, so that MULTIPART_STRICT_ERROR
+         * catches it: backends which decode filename* treat it as a file
+         * upload. Its type does not change: without filename it stays a form
+         * field (its value goes to ARGS, as backends which only know
+         * filename= read it), with an empty filename it stays a file, so
+         * FILES and @inspectFile keep seeing it. The log names the part, not
+         * the decoded filename* value, which can hold CR/LF.
+         */
+        if (msr->mpd->mpp->filename_star != NULL
+            && (msr->mpd->mpp->filename == NULL || msr->mpd->mpp->filename[0] == '\0'))
+        {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: filename* without a non-empty "
+                "filename in Content-Disposition, part \"%s\".",
+                log_escape_nq(msr->mp, msr->mpd->mpp->name));
         }
 
         if (msr->mpd->mpp->filename != NULL) {
             msr->mpd->mpp->type = MULTIPART_FILE;
         } else {
             msr->mpd->mpp->type = MULTIPART_FORMDATA;
+        }
+
+        /* A part that declares a multipart media type of its own holds a
+         * nested multipart body. It is not parsed (at any depth), so the
+         * files inside it never reach FILES, while some backends unpack
+         * them, whatever the part's filename says. Report every such
+         * part; its body is still passed on as an opaque value (ARGS, or
+         * FILES for a file part), and its headers to
+         * MULTIPART_PART_HEADERS.
+         * MULTIPART_INVALID_PART makes the reason visible in the message
+         * of the recommended strict-validation rule, and level 3 puts
+         * the first such line into the error log. A level 3 line is also
+         * an alert, so the first such part makes the request relevant
+         * for SecAuditEngine RelevantOnly and SecUploadKeepFiles
+         * RelevantOnly, even where the strict-validation rule is not
+         * active.
+         *
+         * This also rejects an ordinary saved web page (.mht), which is
+         * uploaded as a file part with multipart/related; a site that
+         * accepts such uploads needs an exception.
+         */
+        header_value = (char *)apr_table_get(msr->mpd->mpp->headers, "Content-Type");
+        if (header_value != NULL) {
+            const unsigned char *ct = (const unsigned char *)header_value;
+            /* Skip every leading byte up to 0x20 and every leading byte
+             * from 0x80 up: backends trim control characters and
+             * (Unicode) white space from a header value before they read
+             * the media type.
+             */
+            while ((*ct != '\0') && ((*ct <= 0x20) || (*ct >= 0x80))) ct++;
+            /* A multipart media type, matched case-insensitively:
+             * "multipart" followed by '/', by ';', by a skipped byte or
+             * by the end of the value (a bare "multipart"). If the
+             * first 9 bytes match, ct[9] exists: it is the next byte or
+             * the terminating NUL.
+             */
+            if ((strncasecmp((const char *)ct, "multipart", 9) == 0)
+                && ((ct[9] == '/') || (ct[9] == ';')
+                    || (ct[9] <= 0x20) || (ct[9] >= 0x80))) {
+                /* Level 3 reaches the error log: write it once per request. */
+                msr_log(msr, (msr->mpd->flag_nested_multipart == 0) ? 3 : 4,
+                    "Multipart: Invalid part (nested multipart body is not "
+                    "inspected): name \"%s\", Content-Type: %s",
+                    log_escape(msr->mp, msr->mpd->mpp->name),
+                    log_escape(msr->mp, header_value));
+                msr->mpd->flag_nested_multipart = 1;
+                msr->mpd->flag_invalid_part = 1;
+            }
         }
 
         msr->mpd->mpp_state = 1;
@@ -446,11 +789,50 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             *(char **)apr_array_push(msr->mpd->mpp->header_lines) = msr->mpd->mpp->last_header_line;
             msr_log(msr, 9, "Multipart: Added part header line \"%s\"", msr->mpd->mpp->last_header_line);
         }
+
+        /* MULTIPART_PART_HEADERS gives every header line of the part its
+         * own copy of the part name. The lines themselves were counted as
+         * body data above, the name copies were not: count them against
+         * SecRequestBodyNoFilesLimit too. Once the limit is exceeded the
+         * request body is in error (see modsecurity_request_body_store()
+         * and modsecurity_request_body_end()), and the header lines over the
+         * limit are not kept, so the copies stay bounded also for the rules
+         * of phases 3 to 5, which still run on the error response.
+         */
+        {
+            apr_size_t name_len = strlen(msr->mpd->mpp->name);
+            apr_size_t lines = (apr_size_t)msr->mpd->mpp->header_lines->nelts;
+            apr_size_t limit = (apr_size_t)msr->txcfg->reqbody_no_files_limit;
+            apr_size_t fit;
+
+            if (msr->msc_reqbody_no_files_length > limit) {
+                /* Already over the limit: keep no line of this part. */
+                msr->mpd->mpp->header_lines->nelts = 0;
+            } else if ((name_len > 0) && (lines > 0)) {
+                fit = (limit - msr->msc_reqbody_no_files_length) / name_len;
+                if (lines <= fit) {
+                    msr->msc_reqbody_no_files_length += lines * name_len;
+                } else {
+                    /* Keep the lines under the limit, count the first one
+                     * over it, as v3 does.
+                     */
+                    msr->msc_reqbody_no_files_length += (fit + 1) * name_len;
+                    msr->mpd->mpp->header_lines->nelts = (int)fit;
+                    msr_log(msr, 4, "Multipart: MULTIPART_PART_HEADERS reached "
+                        "SecRequestBodyNoFilesLimit (%ld), %" APR_SIZE_T_FMT
+                        " of %" APR_SIZE_T_FMT " part header lines kept.",
+                        msr->txcfg->reqbody_no_files_limit, fit, lines);
+                }
+            }
+        }
     } else {
         /* Header line. */
 
         if (isspace(msr->mpd->buf[0])) {
-            char *header_value, *new_value, *data;
+            multipart_part *mpp = msr->mpd->mpp;
+            const char *header_value = NULL;
+            char *data;
+            apr_size_t data_len, new_len;
 
             /* header folding, add data to the header we are building */
             msr->mpd->flag_header_folding = 1;
@@ -481,34 +863,68 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
                 data++;
             }
 
-            new_value = apr_pstrdup(msr->mp, data);
-            remove_lf_crlf_inplace(new_value);
+            /* the continuation without its line ending */
+            data_len = strlen(data);
+            if ((data_len > 0) && (data[data_len - 1] == '\n')) {
+                data_len--;
+                if ((data_len > 0) && (data[data_len - 1] == '\r')) {
+                    data_len--;
+                }
+            }
 
-            /* update the header value in the table */
-            header_value = (char *)apr_table_get(msr->mpd->mpp->headers, msr->mpd->mpp->last_header_name);
-            new_value = apr_pstrcat(msr->mp, header_value, " ", new_value, NULL);
-            apr_table_set(msr->mpd->mpp->headers, msr->mpd->mpp->last_header_name, new_value);
+            /* The value is built in one buffer per header that grows by
+             * doubling, instead of a new copy of the whole value for every
+             * continuation line. The part header line is recorded once the
+             * header ends (multipart_finish_folded_header()).
+             */
+            if (mpp->folded_value == NULL) {
+                header_value = apr_table_get(mpp->headers, mpp->last_header_name);
+                mpp->folded_value_len = (header_value != NULL) ? strlen(header_value) : 0;
+                mpp->folded_value_size = 0;
+            }
 
             if (msr->txcfg->debuglog_level >= 9) {
                 msr_log(msr, 9, "Multipart: Continued folder header \"%s\" with \"%s\"",
-                    log_escape(msr->mp, msr->mpd->mpp->last_header_name),
+                    log_escape(msr->mp, mpp->last_header_name),
                     log_escape(msr->mp, data));
             }
 
-            if (strlen(new_value) > MULTIPART_BUF_SIZE) {
+            new_len = mpp->folded_value_len + 1 + data_len;
+            if (new_len > MULTIPART_BUF_SIZE) {
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Part header too long.");
                 return -1;
             }
-            if ((msr->mpd->mpp->last_header_line != NULL) && (msr->mpd->mpp->last_header_name != NULL)
-                && (new_value != NULL)) {
-                msr->mpd->mpp->last_header_line = apr_psprintf(msr->mp,
-                    "%s: %s", msr->mpd->mpp->last_header_name, new_value);
+
+            if (new_len + 1 > mpp->folded_value_size) {
+                apr_size_t new_size = mpp->folded_value_size * 2;
+                char *new_buf;
+
+                if (new_size < new_len + 1) new_size = new_len + 1;
+                if (new_size > MULTIPART_BUF_SIZE + 1) new_size = MULTIPART_BUF_SIZE + 1;
+                new_buf = apr_palloc(msr->mp, new_size);
+                if (mpp->folded_value != NULL) {
+                    memcpy(new_buf, mpp->folded_value, mpp->folded_value_len);
+                } else if (mpp->folded_value_len > 0) {
+                    memcpy(new_buf, header_value, mpp->folded_value_len);
+                }
+                mpp->folded_value = new_buf;
+                mpp->folded_value_size = new_size;
+
+                /* the table holds the buffer, which is then updated in place */
+                apr_table_setn(mpp->headers, mpp->last_header_name, mpp->folded_value);
             }
+
+            mpp->folded_value[mpp->folded_value_len] = ' ';
+            memcpy(mpp->folded_value + mpp->folded_value_len + 1, data, data_len);
+            mpp->folded_value_len = new_len;
+            mpp->folded_value[new_len] = '\0';
 
         } else {
             char *header_name, *header_value, *data;
 
             /* new header */
+
+            multipart_finish_folded_header(msr);
 
             /* Record the most recently-seen part header line in the collection */
             if (msr->mpd->mpp->last_header_line != NULL) {
@@ -1048,6 +1464,32 @@ int multipart_init(modsec_rec *msr, char **error_msg) {
             return -1;
         }
 
+        /* An unquoted boundary may hold only letters, digits and
+         * "+", "_", "-", ".". Space, the tspecials "(", ")", ",", "/", ":",
+         * "=", "?" and the apostrophe are allowed only in a quoted boundary:
+         * backends cut an unquoted value at them or remove the apostrophes,
+         * and so use another boundary.
+         */
+        if (msr->mpd->flag_boundary_quoted == 0) {
+            const char *q;
+
+            for (q = msr->mpd->boundary; *q != '\0'; q++) {
+                if (!(   ((*q >= '0') && (*q <= '9'))
+                      || ((*q >= 'A') && (*q <= 'Z'))
+                      || ((*q >= 'a') && (*q <= 'z'))
+                      || (*q == '+') || (*q == '_') || (*q == '-') || (*q == '.')))
+                {
+                    msr->mpd->flag_invalid_quoting = 1;
+                    if (msr->txcfg->debuglog_level >= 4) {
+                        msr_log(msr, 4, "Multipart: Warning: unquoted boundary contains a "
+                            "character that requires quoting: %s",
+                            log_escape_nq(msr->mp, msr->mpd->boundary));
+                    }
+                    break;
+                }
+            }
+        }
+
         if (msr->txcfg->debuglog_level >= 9) {
             msr_log(msr, 9, "Multipart: Boundary%s: %s",
                 (msr->mpd->flag_boundary_quoted ? " (quoted)" : ""),
@@ -1058,6 +1500,28 @@ int multipart_init(modsec_rec *msr, char **error_msg) {
             msr->mpd->flag_error = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: Invalid boundary in C-T (empty).");
             return -1;
+        }
+
+        /* Prepare the search for the delimiter ("--" + boundary) in the
+         * middle of a line (KMP failure table).
+         */
+        {
+            unsigned int i, k = 0;
+
+            msr->mpd->delim = apr_pstrcat(msr->mp, "--", msr->mpd->boundary, NULL);
+            if (msr->mpd->delim == NULL) return -1;
+            msr->mpd->delim_len = strlen(msr->mpd->delim);
+            msr->mpd->delim_fail = apr_pcalloc(msr->mp,
+                msr->mpd->delim_len * sizeof(unsigned int));
+            if (msr->mpd->delim_fail == NULL) return -1;
+
+            for (i = 1; i < msr->mpd->delim_len; i++) {
+                while ((k > 0) && (msr->mpd->delim[i] != msr->mpd->delim[k])) {
+                    k = msr->mpd->delim_fail[k - 1];
+                }
+                if (msr->mpd->delim[i] == msr->mpd->delim[k]) k++;
+                msr->mpd->delim_fail[i] = k;
+            }
         }
     }
     else { /* Could not find boundary in the C-T header. */
@@ -1128,6 +1592,10 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
         if (msr->mpd->flag_invalid_header_folding) {
             msr_log(msr, 4, "Multipart: Warning: invalid header folding used.");
         }
+
+        if (msr->mpd->flag_nested_multipart) {
+            msr_log(msr, 4, "Multipart: Warning: nested multipart part not inspected.");
+        }
     }
 
     if ((msr->mpd->seen_data != 0) && (msr->mpd->is_complete == 0)) {
@@ -1162,22 +1630,69 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
                         return -1;
                     }
 
+                    /* Same transition as in multipart_process_chunk(): the
+                       unmatched line was followed by a valid (final) boundary. */
+                    if ((msr->mpd->flag_unmatched_boundary == 1)
+                        && (msr->mpd->flag_unmatched_boundary_preamble == 0)) {
+                        msr->mpd->flag_unmatched_boundary = 2;
+                    }
+
                     /* The payload is complete after all. */
                     msr->mpd->is_complete = 1;
                 }
             }
 
             if (msr->mpd->is_complete == 0) {
+                /* The body is no longer rejected with a 500 here, so the
+                 * error must also reach MULTIPART_STRICT_ERROR, like the
+                 * other multipart errors.
+                 */
+                msr->mpd->flag_error = 1;
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Final boundary missing.");
                 return -1;
             }
         } else {
+            msr->mpd->flag_error = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: No boundaries found in payload.");
             return -1;
         }
     }
 
     return 1;
+}
+
+/**
+ * Feeds one byte of the body to the search for the delimiter ("--" +
+ * boundary). Records whether the delimiter was completed in the middle of
+ * the current line or at its start.
+ */
+static void multipart_delim_feed(multipart_data *mpd, char c) {
+    if (mpd->delim_fail == NULL) return;
+
+    if (c == '\n') {
+        /* the delimiter holds no LF */
+        mpd->delim_matched = 0;
+        mpd->line_len = 0;
+        return;
+    }
+
+    mpd->line_len++;
+
+    while ((mpd->delim_matched > 0) && (c != mpd->delim[mpd->delim_matched])) {
+        mpd->delim_matched = mpd->delim_fail[mpd->delim_matched - 1];
+    }
+    if (c == mpd->delim[mpd->delim_matched]) {
+        mpd->delim_matched++;
+    }
+
+    if (mpd->delim_matched == mpd->delim_len) {
+        if (mpd->line_len == mpd->delim_len) {
+            mpd->buf_delim_linestart = 1;
+        } else {
+            mpd->buf_delim_midline = 1;
+        }
+        mpd->delim_matched = mpd->delim_fail[mpd->delim_len - 1];
+    }
 }
 
 /**
@@ -1230,6 +1745,8 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
             *(msr->mpd->bufptr) = c;
             msr->mpd->bufptr++;
             msr->mpd->bufleft--;
+
+            multipart_delim_feed(msr->mpd, c);
         }
 
         /* until we either reach the end of the line
@@ -1240,9 +1757,17 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
 
             *(msr->mpd->bufptr) = 0;
 
-            /* Do we have something that looks like a boundary? */
+            /* Do we have something that looks like a boundary? Every
+             * line that starts with "--" is tested, whatever its length:
+             * a short line can be a delimiter to a backend too (e.g. "--"
+             * LF for an empty boundary, or "--a" NUL for the boundary "a").
+             * A line that does not match the boundary, a bare "--" line
+             * included, is no strict error by itself (unless the quote or
+             * whitespace check below rejects it): it sets the
+             * unmatched-boundary flag, as such lines are ordinary data too
+             * (SQL dumps, binary files).
+             */
             if (   msr->mpd->buf_contains_line
-                && (strlen(msr->mpd->buf) > 3)
                 && (*(msr->mpd->buf) == '-')
                 && (*(msr->mpd->buf + 1) == '-') )
             {
@@ -1292,6 +1817,25 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                                 return -1;
                             }
 
+                            /* The line is a valid boundary. If an unmatched
+                               boundary was seen earlier inside a part (flag is 1),
+                               set the flag to 2: the suspicious line was followed
+                               by a valid boundary, so it was most likely part data
+                               starting with "--". An unmatched line seen before
+                               the first boundary (preamble) is not part data, so
+                               the flag stays 1 in that case.
+                               If no unmatched boundary was seen, the flag stays 0.
+                               Rules using "!@eq 0" (strict) catch both 1 and 2,
+                               while "@eq 1" (permissive) catches only unmatched
+                               boundaries that are not followed by a valid one.
+                               The same transition is done in multipart_complete()
+                               for a final boundary without a trailing newline.
+                            */
+                            if ((msr->mpd->flag_unmatched_boundary == 1)
+                                && (msr->mpd->flag_unmatched_boundary_preamble == 0)) {
+                                msr->mpd->flag_unmatched_boundary = 2;
+                            }
+
                             if (is_final) {
                                 msr->mpd->is_complete = 1;
                             }
@@ -1338,26 +1882,43 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                     }
 
                     msr->mpd->flag_unmatched_boundary = 1;
+                    if (msr->mpd->boundary_count == 0) {
+                        /* Seen before the first boundary (preamble): it is not
+                           part data, so it must not be changed to 2 later. */
+                        msr->mpd->flag_unmatched_boundary_preamble = 1;
+                    }
                 }
             } else { /* We do not think the buffer contains a boundary. */
-                /* Look into the buffer to see if there's anything
-                 * there that resembles a boundary.
+                /* The delimiter at the start of a line that the test
+                 * above did not look at.
                  */
-                if (msr->mpd->buf_contains_line) {
-                    int i, len = (MULTIPART_BUF_SIZE - msr->mpd->bufleft);
-                    char *p = msr->mpd->buf;
-
-                    for(i = 0; i < len; i++) {
-                        if ((p[i] == '-') && (i + 1 < len) && (p[i + 1] == '-'))
-                        {
-                            if (strncmp(p + i + 2, msr->mpd->boundary, strlen(msr->mpd->boundary)) == 0) {
-                                msr->mpd->flag_unmatched_boundary = 1;
-                                break;
-                            }
-                        }
+                if (msr->mpd->buf_contains_line && msr->mpd->buf_delim_linestart) {
+                    msr->mpd->flag_unmatched_boundary = 1;
+                    if (msr->mpd->boundary_count == 0) {
+                        /* Preamble, not part data: the flag
+                           must not be changed to 2 later. */
+                        msr->mpd->flag_unmatched_boundary_preamble = 1;
                     }
                 }
             }
+
+            /* "--" + boundary in the middle of a line (anywhere in the line,
+             * also after the first buffer or across two buffers): a backend
+             * that does not require a line break before the delimiter splits
+             * the body there, so it is ambiguous.
+             */
+            if ((processed_as_boundary == 0) && (msr->mpd->buf_delim_midline)) {
+                msr->mpd->flag_unmatched_boundary = 1;
+                if (msr->mpd->boundary_count == 0) {
+                    /* Preamble, not part data: the flag
+                       must not be changed to 2 later. */
+                    msr->mpd->flag_unmatched_boundary_preamble = 1;
+                }
+                msr->mpd->flag_invalid_part = 1;
+                msr_log(msr, 4, "Multipart: Warning: Invalid part (boundary in the middle of a line)");
+            }
+            msr->mpd->buf_delim_midline = 0;
+            msr->mpd->buf_delim_linestart = 0;
 
             /* Process as data if it was not a boundary. */
             if (processed_as_boundary == 0) {
@@ -1458,6 +2019,39 @@ apr_status_t multipart_cleanup(modsec_rec *msr) {
         } else {
             keep_files = 1;
         }
+    }
+
+    /* If the body ended, failed or was cut off inside a file part, that
+     * part never reached multipart_process_boundary(): it is not in the
+     * list of parts, so it was never in FILES or FILES_TMPNAMES and
+     * @inspectFile did not run on it, but its temporary file is open.
+     * Close the file and always delete it, even when SecUploadKeepFiles
+     * is On or RelevantOnly: an upload that was never inspected must not
+     * end up in SecUploadDir next to the inspected ones.
+     */
+    if (   (msr->mpd->mpp != NULL)
+        && (msr->mpd->mpp->type == MULTIPART_FILE)
+        && (msr->mpd->mpp->tmp_file_name != NULL))
+    {
+        if (msr->mpd->mpp->tmp_file_fd > 0) {
+            close(msr->mpd->mpp->tmp_file_fd);
+            msr->mpd->mpp->tmp_file_fd = -1;
+        }
+
+        if (unlink(msr->mpd->mpp->tmp_file_name) < 0) {
+            /* ENOENT: the temporary file was never created (mkstemp failed). */
+            msr_log(msr, (errno == ENOENT) ? 4 : 1,
+                "Multipart: Failed to delete file (unfinished part) \"%s\" because %d(%s)",
+                log_escape(msr->mp, msr->mpd->mpp->tmp_file_name), errno, strerror(errno));
+        } else {
+            if (msr->txcfg->debuglog_level >= 4) {
+                msr_log(msr, 4, "Multipart: Deleted file (unfinished part) \"%s\"",
+                    log_escape(msr->mp, msr->mpd->mpp->tmp_file_name));
+            }
+        }
+
+        msr->mpd->mpp->tmp_file_name = NULL;
+        msr->mpd->mpp = NULL;
     }
 
     /* Loop through the list of parts

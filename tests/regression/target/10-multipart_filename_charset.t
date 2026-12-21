@@ -549,3 +549,984 @@
 },
 
 
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf-8 is allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(133),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=utf-8''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: UTF-8 is allowed (label case-insensitive)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(133),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=UTF-8''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: ISO-8859-1 is allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(138),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=ISO-8859-1''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: Us-Ascii is allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(139),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=Us-Ascii''a%7E.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf-8 with multi-byte characters is allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(153),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="resume.txt"; filename*=utf-8''r%C3%A9sum%C3%A9.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf-8 adds no byte rule",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(145),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=utf-8''a%C2%80%C2%9F.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: iso-8859-1 byte 0xE9 is allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(141),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=iso-8859-1''a%E9.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: iso-8859-1 bytes 0xA0 and 0xFF are allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		error => [ qr/data "RE 0, IP 0, SE 0"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(144),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=iso-8859-1''a%A0%FF.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf8 without hyphen is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: utf8\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(132),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=utf8''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: windows-1252 is not allowed, also next to an equal filename",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: windows-1252\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(148),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="shell.jsp"; filename*=windows-1252''shell.jsp
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf-16 is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: utf-16\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(131),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="x"; filename*=utf-16''%FF%FE
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: IBM037 is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: IBM037\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(160),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="notes.txt"; filename*=IBM037''%A2%88%85%93%93%4B%91%A2%97
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf-7 is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: utf-7\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(145),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="shell.php"; filename*=utf-7''shell.+AHA-hp
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: iso-8859-15 is not allowed (no prefix match)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: iso-8859-15\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(139),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=iso-8859-15''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: utf is not allowed (no prefix match)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: utf\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(131),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=utf''a.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: iso-8859-1 byte 0x80 is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset iso-8859-1\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(141),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=iso-8859-1''a%80.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: ISO-8859-1 byte 0x9F is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset ISO-8859-1\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(141),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=ISO-8859-1''a%9F.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: us-ascii byte 0x80 is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset us-ascii\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(139),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=us-ascii''a%80.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: US-ASCII byte 0xFF is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset US-ASCII\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(139),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=US-ASCII''a%FF.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: us-ascii byte 0xE9 after a NUL byte is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset us-ascii\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(142),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename="a.txt"; filename*=us-ascii''a%00%E9.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: iso-2022-jp without filename is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: iso-2022-jp\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(123),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename*=iso-2022-jp''%1B%28B
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: IBM037 before filename is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* charset not allowed: IBM037\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(160),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename*=IBM037''%A2%88%85%93%93%4B%91%A2%97; filename="notes.txt"
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},
+
+#
+{
+	type => "misc",
+	comment => "MULTIPART_FILENAME_CHARSET allow-list: us-ascii byte 0x80 without filename is not allowed",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyAccess On
+		SecAction "id:990100,phase:2,pass,log,t:none,msg:'PARSER_STATE',logdata:'RE %{REQBODY_ERROR}, IP %{MULTIPART_INVALID_PART}, SE %{MULTIPART_STRICT_ERROR}'"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:990101,phase:2,deny,status:400,log,t:none"
+		SecRule MULTIPART_STRICT_ERROR "!\@eq 0" "id:990102,phase:2,deny,status:400,log,t:none"
+	),
+	match_log => {
+		debug => [ qr/Multipart: Warning: filename\* byte not allowed under charset us-ascii\./s, 1 ],
+		error => [ qr/data "RE 0, IP 1, SE 1"/s, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Host" => q(localhost),
+			"User-Agent" => q(curl/7.38.0),
+			"Accept" => q(*/*),
+			"Content-Length" => q(121),
+			"Content-Type" => q(multipart/form-data; boundary=b),
+			"Expect" => q(100-continue),
+		],
+	    normalize_raw_request_data(
+		q(
+			--b
+			Content-Disposition: form-data; name="file"; filename*=us-ascii''a%80.txt
+			Content-Type: text/plain
+
+			test
+			--b--
+		),
+	    ),
+	),
+},

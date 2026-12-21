@@ -21,6 +21,7 @@
 
 #include "msc_release.h"
 #include "msc_util.h"
+#include "msc_args_budget.h"
 
 #include <apr.h>
 #if APR_HAVE_ARPA_INET_H
@@ -59,9 +60,12 @@
 #define S_ISUID 04000
 #endif /* defined(WIN32 || NETWARE) */
 
-/* Base64 tables used in decodeBase64Ext */
-static const char b64_pad = '=';
-
+/* Base64 table used in decode_base64_ext(): the standard alphabet
+ * (RFC 4648, section 4) plus the URL-safe digits '-' (62) and '_' (63) of
+ * section 5, which t:base64DecodeExt reads since 2.9.15. Every other byte,
+ * including '=' and NUL, maps to a negative value and is skipped; the
+ * decoder no longer tells -1 (whitespace) and -2 (other bytes) apart.
+ */
 static const short b64_reverse_t[256] = {
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -69,6 +73,29 @@ static const short b64_reverse_t[256] = {
   52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -2, -2, -2, -2, -2, -2,
   -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
   15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, 63,
+  -2, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+  41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2
+};
+
+/* Base64 table used in decode_base64_std(): the standard alphabet only
+ * (RFC 4648, section 4). '-' and '_' are skipped like every other byte
+ * outside it.
+ */
+static const short b64_std_reverse_t[256] = {
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -1, -1, -2, -2, -1, -2, -2,
+  -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
+  -1, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 62, -2, -2, -2, 63,
+  52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -2, -2, -2, -2, -2, -2,
+  -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -2, -2, -2, -2, -2,
   -2, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
   41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -2, -2, -2, -2, -2,
   -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2,
@@ -100,27 +127,36 @@ int swap_int32(int x) {
  * \param input Pointer to input data
  * \param input_len Input data length
  * \param changed Set if data is changed
+ * \param out_len Set to the length of the output, which contains no NUL byte
  *
  * \retval rval On Success
+ * \retval NULL If the output size cannot be represented or allocated
  */
-char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed) {
+char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed, apr_size_t *out_len) {
     int unicode_len = 0;
     unsigned int d = 0;
     unsigned char c, *utf;
     char *rval, *data;
-    unsigned int i, len;
-    unsigned int bytes_left = input_len;
+    apr_size_t i, len, bytes_left;
 
     assert(input != NULL);
+    assert(changed != NULL);
+    assert(out_len != NULL);
 
     *changed = 0;
-    /* RFC3629 states that UTF-8 are encoded using sequences of 1 to 4 octets. */
-    /* Max size per character should fit in 4 bytes (%u01020304) */
-    len = input_len * 10 + 1;
+    *out_len = 0;
+    /* The output grows by at most six bytes per input byte: a NUL becomes
+     * "%u0000". Multi-byte sequences produce at most eight bytes
+     * ("%u10ffff") from two to four input bytes, so they grow less per
+     * byte. Sized in apr_size_t so a large value cannot wrap the
+     * allocation; on a 32-bit build a value above about 682 MiB is refused
+     * instead. */
+    if (input_len < 0 || (apr_size_t)input_len > (APR_SIZE_MAX - 1) / 6) return NULL;
+    len = (apr_size_t)input_len * 6 + 1;
     data = rval = apr_palloc(mp, len);
     if (rval == NULL) return NULL;
 
-    for (i = 0; i < input_len;) {
+    for (i = 0; i < (apr_size_t)input_len;) {
         bytes_left = input_len - i;
         unicode_len = 0; d = 0;
         utf = (unsigned char *)&input[i];
@@ -128,10 +164,9 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
 
         /* If first byte begins with binary 0 it may be single byte encoding */
         if ((c & 0x80) == 0) {
-            if (c == 0) {
-                unicode_len = 2;
-                d = (bytes_left >= 2) ? utf[1] : 0;
-            }
+            /* NUL is encoded as %u0000 and advances by one byte, so it never
+             * consumes the byte that follows it */
+            if (c == 0) unicode_len = 1;
         }
         /* If first byte begins with binary 110 it is two byte encoding*/
         else if ((c & 0xE0) == 0xC0) {
@@ -190,7 +225,7 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
 
         if (unicode_len > 0) {
             i += unicode_len;
-            /* code points above U+FFFF need five hex digits */
+            /* code points above U+FFFF need five or six hex digits */
             data += snprintf(data, len - (data - rval), "%%u%04x", d);
             *changed = 1;
         }
@@ -202,6 +237,7 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
     }
 
     *data = '\0';
+    *out_len = (apr_size_t)(data - rval);
     return rval;
 }
 
@@ -451,33 +487,30 @@ int parse_boolean(const char *input) {
     return -1;
 }
 
-/** \brief Decode Base64 data with special chars
+/** \brief Decode Base64 data, skipping every byte outside the alphabet
  *
- * \param plain_text Pointer to plain text data
+ * \param plain_text Pointer to plain text data, at least input_len + 1 bytes
  * \param input Pointer to input data
  * \param input_len Input data length
  *
- * \retval 0 On failure
- * \retval string length On Success
+ * \retval decoded length (plain_text is always NUL-terminated)
  */
-int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)   {
+static int decode_base64_table(char *plain_text, const unsigned char *input,
+    int input_len, const short *table)
+{
     const unsigned char *encoded = input;
-    int i = 0, j = 0, k = 0;
+    int i = 0, j = 0;
     int ch = 0;
 
-    while ((ch = *encoded++) != '\0' && input_len-- > 0) {
-        if (ch == b64_pad) {
-            if (*encoded != '=' && (i % 4) == 1) {
-                return 0;
-            }
+    /* Decode the whole input as one stream of digits. Bytes outside the
+     * alphabet are skipped wherever they occur, so a stray '=' or NUL does
+     * not end decoding. Leftover digits at the end give one byte for two
+     * digits, two bytes for three, and nothing for a single one.
+     */
+    while (input_len-- > 0) {
+        ch = table[*encoded++];
+        if (ch < 0) {
             continue;
-        }
-
-        ch = b64_reverse_t[ch];
-        if (ch < 0 || ch == -1) {
-            continue;
-        } else if (ch == -2) {
-            return 0;
         }
         switch(i % 4) {
             case 0:
@@ -498,21 +531,25 @@ int decode_base64_ext(char *plain_text, const unsigned char *input, int input_le
         i++;
     }
 
-    k = j;
-    if (ch == b64_pad) {
-        switch(i % 4) {
-            case 1:
-                return 0;
-            case 2:
-                k++;
-            case 3:
-                plain_text[k] = 0;
-        }
-    }
-
     plain_text[j] = '\0';
 
     return j;
+}
+
+/** \brief Decode Base64 for t:base64DecodeExt: the standard alphabet plus
+ * the URL-safe digits '-' and '_'. See decode_base64_table().
+ */
+int decode_base64_ext(char *plain_text, const unsigned char *input, int input_len)
+{
+    return decode_base64_table(plain_text, input, input_len, b64_reverse_t);
+}
+
+/** \brief Decode Base64 for t:base64Decode: the standard alphabet only.
+ * See decode_base64_table().
+ */
+int decode_base64_std(char *plain_text, const unsigned char *input, int input_len)
+{
+    return decode_base64_table(plain_text, input, input_len, b64_std_reverse_t);
 }
 
 /** \brief Convert const char to int
@@ -855,33 +892,46 @@ char *file_dirname(apr_pool_t *p, const char *filename) {
  *
  */
 int sql_hex2bytes_inplace(unsigned char *data, int len) {
-    unsigned char *d, *begin = data;
+    unsigned char *d, *begin = data, *end;
 
     if ((data == NULL)||(len == 0)) return 0;
 
-    for( d = data; *data; *d++ = *data++) {
-        if ( *data != '0' ) continue;
-        if ( tolower(*++data) != 'x' ) {
-            data--;
+    /* The input is length-delimited, and a decoded byte may be NUL
+     * (0x00), so neither the scan nor the result length may depend on
+     * a terminating NUL.
+     */
+    end = data + len;
+    for( d = data; data < end; ) {
+        unsigned char *digits_end;
+
+        /* Keep "0x" if there is no hex digit after it. */
+        if ( (end - data < 3) || (data[0] != '0') || (tolower(data[1]) != 'x')
+            || !VALID_HEX(data[2]) )
+        {
+            *d++ = *data++;
             continue;
         }
 
-        data++;
+        data += 2;
 
-        // Do we need to keep "0x" if no hexa after?
-        if ( !VALID_HEX(data[0]) || !VALID_HEX(data[1]) ) {
-            data-=2;
-            continue;
+        for( digits_end = data; (digits_end < end) && VALID_HEX(*digits_end); digits_end++ );
+
+        /* An odd number of digits has an implied leading 0 (0x93c is
+         * 0x093c, 0x9 is 0x09), so the first digit is a byte of its own.
+         */
+        if ( (digits_end - data) % 2 ) {
+            *d++ = xsingle2c(data);
+            data++;
         }
 
-        while ( VALID_HEX(data[0]) && VALID_HEX(data[1]) )  {
+        while ( data < digits_end )  {
             *d++ = x2c(data);
             data += 2;
         }
     }
 
     *d = '\0';
-    return strlen((char *)begin);
+    return (int)(d - begin);
 }
 
 /**
@@ -1743,7 +1793,8 @@ int urldecode_nonstrict_inplace_ex_plus(unsigned char *input, long int input_len
 /* Named-entity table for t:htmlEntityDecode.
  *
  * Compared case-insensitively against the full extracted token; the length
- * must match exactly.  The original implementation only knew
+ * must match exactly unless the name is marked legacy (see below).  The
+ * original implementation only knew
  * quot/amp/lt/gt/nbsp, which let inputs such as
  * "javascript&colon;execute_my_code();" survive htmlEntityDecode and bypass
  * rules matching "javascript:".  See GHSA-cxqf-vgrr-xxrv.
@@ -1758,14 +1809,21 @@ int urldecode_nonstrict_inplace_ex_plus(unsigned char *input, long int input_len
  *
  * NAMED_ENTITY derives the name length from the string literal at compile
  * time so the name and len fields cannot drift out of sync.
+ *
+ * LEGACY_ENTITY marks the names the specification also lists without
+ * the semicolon.  Those end where the name is complete, whatever follows:
+ * HTML decoders read "&ltscript" as "<script".
  */
 #define NAMED_ENTITY(name_lit, character) \
-    { (name_lit), sizeof(name_lit) - 1, (unsigned char)(character) }
+    { (name_lit), sizeof(name_lit) - 1, (unsigned char)(character), 0 }
+#define LEGACY_ENTITY(name_lit, character) \
+    { (name_lit), sizeof(name_lit) - 1, (unsigned char)(character), 1 }
 
 static const struct {
     const char *name;
     size_t len;
     unsigned char ch;
+    unsigned char legacy;
 } msc_html_named_entities[] = {
     /* Generated by tools/gen-html-entities.py from
      * https://html.spec.whatwg.org/entities.json -- do not edit by hand.
@@ -1779,8 +1837,14 @@ static const struct {
      *   &colon; = U+003A wins over &Colon; = U+2237
      *   &verbar; = U+007C wins over &Verbar; = U+2016
      *   &vert; = U+007C wins over &Vert; = U+2016
+     *
+     * Prefix matching of LEGACY_ENTITY names wins over these:
+     *   &gtcc; &gtcir; &gtdot; &gtlpar; &gtquest; &gtrapprox; &gtrarr;
+     *   &gtrdot; &gtreqless; &gtreqqless; &gtrless; &gtrsim; &ltcc; &ltcir;
+     *   &ltdot; &lthree; &ltimes; &ltlarr; &ltquest; &ltri; &ltrie; &ltrif;
+     *   &ltrpar;
      */
-    NAMED_ENTITY("amp",              '&'),
+    LEGACY_ENTITY("amp",             '&'),
     NAMED_ENTITY("apos",             '\''),
     NAMED_ENTITY("ast",              '*'),
     NAMED_ENTITY("bsol",             '\\'),
@@ -1792,7 +1856,7 @@ static const struct {
     NAMED_ENTITY("equals",           '='),
     NAMED_ENTITY("excl",             '!'),
     NAMED_ENTITY("grave",            '`'),
-    NAMED_ENTITY("gt",               '>'),
+    LEGACY_ENTITY("gt",              '>'),
     NAMED_ENTITY("hat",              '^'),
     NAMED_ENTITY("lbrace",           '{'),
     NAMED_ENTITY("lbrack",           '['),
@@ -1800,9 +1864,9 @@ static const struct {
     NAMED_ENTITY("lowbar",           '_'),
     NAMED_ENTITY("lpar",             '('),
     NAMED_ENTITY("lsqb",             '['),
-    NAMED_ENTITY("lt",               '<'),
+    LEGACY_ENTITY("lt",              '<'),
     NAMED_ENTITY("midast",           '*'),
-    NAMED_ENTITY("nbsp",             NBSP),
+    LEGACY_ENTITY("nbsp",            NBSP),
     NAMED_ENTITY("newline",          '\n'),
     NAMED_ENTITY("nonbreakingspace", NBSP),
     NAMED_ENTITY("num",              '#'),
@@ -1810,14 +1874,14 @@ static const struct {
     NAMED_ENTITY("period",           '.'),
     NAMED_ENTITY("plus",             '+'),
     NAMED_ENTITY("quest",            '?'),
-    NAMED_ENTITY("quot",             '\"'),
+    LEGACY_ENTITY("quot",            '\"'),
     NAMED_ENTITY("rbrace",           '}'),
     NAMED_ENTITY("rbrack",           ']'),
     NAMED_ENTITY("rcub",             '}'),
     NAMED_ENTITY("rpar",             ')'),
     NAMED_ENTITY("rsqb",             ']'),
     NAMED_ENTITY("semi",             ';'),
-    NAMED_ENTITY("shy",              0xAD),
+    LEGACY_ENTITY("shy",             0xAD),
     NAMED_ENTITY("sol",              '/'),
     NAMED_ENTITY("tab",              '\t'),
     NAMED_ENTITY("underbar",         '_'),
@@ -1827,19 +1891,28 @@ static const struct {
 };
 
 #undef NAMED_ENTITY
+#undef LEGACY_ENTITY
 
-static int msc_html_named_entity_lookup(const char *name, size_t name_len,
-                                        unsigned char *out) {
+/* Returns the length of the entity name the token starts with, or 0 if there
+ * is none.  Only a legacy name may be followed by more of the token, and the
+ * longest such name wins.  A longer specification name that begins with a
+ * legacy name and is not in the table (&ltimes;) is read as the legacy name.
+ */
+static size_t msc_html_named_entity_lookup(const char *name, size_t name_len,
+                                           unsigned char *out) {
     size_t n = sizeof(msc_html_named_entities) / sizeof(msc_html_named_entities[0]);
-    size_t i;
+    size_t i, found = 0;
     for (i = 0; i < n; i++) {
-        if (name_len == msc_html_named_entities[i].len &&
-            strncasecmp(name, msc_html_named_entities[i].name, name_len) == 0) {
+        size_t len = msc_html_named_entities[i].len;
+        if ((len == name_len ||
+             (len < name_len && msc_html_named_entities[i].legacy)) &&
+            len > found &&
+            strncasecmp(name, msc_html_named_entities[i].name, len) == 0) {
             *out = msc_html_named_entities[i].ch;
-            return 1;
+            found = len;
         }
     }
-    return 0;
+    return found;
 }
 
 /**
@@ -1918,13 +1991,15 @@ int html_entities_decode_inplace(apr_pool_t *mp, unsigned char *input, int input
                 while((j < input_len)&&(isalnum(input[j]))) j++;
                 if (j > k) { /* Do we have at least one character? */
                     unsigned char decoded = 0;
+                    size_t len = msc_html_named_entity_lookup(
+                            (const char *)&input[k], j - k, &decoded);
 
-                    if (!msc_html_named_entity_lookup((const char *)&input[k],
-                                                      j - k, &decoded)) {
+                    if (len == 0) {
                         /* Unknown entity: copy the raw data over. */
                         copy = j - k + 1;
                         goto HTML_ENT_OUT;
                     }
+                    j = k + (int)len; /* The entity ends with its name. */
                     *d++ = decoded;
                     count++;
 
@@ -2309,6 +2384,11 @@ int css_decode_inplace(unsigned char *input, long int input_len) {
 
                     /* We must ignore a single whitespace after a hex escape */
                     if ((i + j < input_len) && isspace(input[i + j])) {
+                        /* CRLF is a single newline in CSS */
+                        if ((input[i + j] == '\r') && (i + j + 1 < input_len)
+                                && (input[i + j + 1] == '\n')) {
+                            j++;
+                        }
                         j++;
                     }
 
@@ -2318,9 +2398,18 @@ int css_decode_inplace(unsigned char *input, long int input_len) {
                 }
 
                 /* No hexadecimal digits after backslash */
-                else if (input[i] == '\n') {
-                    /* A newline character following backslash is ignored. */
+                else if ((input[i] == '\n') || (input[i] == '\f')) {
+                    /* A newline character following backslash is ignored.
+                     * CSS newlines are LF, CR, CRLF and FF. */
                     i++;
+                }
+
+                /* CR, or CRLF as a single newline, after backslash is ignored. */
+                else if (input[i] == '\r') {
+                    i++;
+                    if ((i < input_len) && (input[i] == '\n')) {
+                        i++;
+                    }
                 }
 
                 /* The character after backslash is not a hexadecimal digit, nor a newline. */
@@ -2912,4 +3001,104 @@ const char* id_log(msre_rule* rule) {
     const char* id = rule->actionset->id;
     if (!id || id == NOT_SET_P || !*id) id = apr_psprintf(rule->ruleset->mp, "%s (%d)", rule->filename, rule->line_num);
         return id;
+}
+
+/**
+ * The JSON and XML body processors name every argument after the path of
+ * its parents, so each leaf repeats the keys (or element names) of all its
+ * ancestors, and a short body with long parent keys and many leaves
+ * produces arguments many times its own size. SecArgumentsLimit counts
+ * arguments, not bytes, and does not prevent that.
+ *
+ * The names and values a processor builds may take up at most
+ * max(MSC_ARGS_BUDGET_FACTOR * body, MSC_ARGS_BUDGET_FLOOR) bytes. The body
+ * size is the Content-Length of the request, at most the body and no-files
+ * limits, or the bytes handed to the parser so far if they are more or the
+ * request has no Content-Length. The processors get the body in pieces, so
+ * without the Content-Length (a chunked body) the limit only grows as the
+ * body is parsed and a body whose long names come first may be refused.
+ * The factor bounds what a large body can cost and is the one Coraza's
+ * JSON processor uses. The floor is higher than Coraza's 4096 bytes: every
+ * array element repeats its parent key, so a list of a few hundred small
+ * numbers under an ordinary key already takes more than 8 times the size
+ * of its body. No request is refused while its arguments take up at most
+ * 64 KiB.
+ */
+void msc_args_budget_init(msc_args_budget *budget, apr_off_t content_length,
+    long int body_limit, long int no_files_limit)
+{
+    apr_off_t expected = content_length;
+
+    assert(budget != NULL);
+    budget->body_len = 0;
+    budget->expected_len = 0;
+    budget->used = 0;
+    budget->exceeded = 0;
+    if ((body_limit > 0) && (expected > (apr_off_t)body_limit)) {
+        expected = (apr_off_t)body_limit;
+    }
+    if ((no_files_limit > 0) && (expected > (apr_off_t)no_files_limit)) {
+        expected = (apr_off_t)no_files_limit;
+    }
+    if (expected > 0) {
+        budget->expected_len = (apr_size_t)expected;
+    }
+}
+
+void msc_args_budget_add_body(msc_args_budget *budget, apr_size_t len) {
+    assert(budget != NULL);
+    if (len > ((apr_size_t)-1) - budget->body_len) {
+        budget->body_len = (apr_size_t)-1;
+    } else {
+        budget->body_len += len;
+    }
+}
+
+static apr_size_t msc_args_budget_body(const msc_args_budget *budget) {
+    return (budget->body_len > budget->expected_len)
+        ? budget->body_len : budget->expected_len;
+}
+
+static apr_size_t msc_args_budget_limit(const msc_args_budget *budget) {
+    apr_size_t body = msc_args_budget_body(budget);
+    apr_size_t limit;
+
+    if (body > ((apr_size_t)-1) / MSC_ARGS_BUDGET_FACTOR) {
+        limit = (apr_size_t)-1;
+    } else {
+        limit = body * MSC_ARGS_BUDGET_FACTOR;
+    }
+
+    return (limit < MSC_ARGS_BUDGET_FLOOR) ? MSC_ARGS_BUDGET_FLOOR : limit;
+}
+
+/**
+ * Counts name_len + value_len bytes against the budget. Returns 1, or 0
+ * (counts nothing and marks the budget exceeded) if they do not fit; once
+ * exceeded, it refuses everything.
+ */
+int msc_args_budget_charge(msc_args_budget *budget,
+    apr_size_t name_len, apr_size_t value_len)
+{
+    apr_size_t available;
+
+    assert(budget != NULL);
+    if (budget->exceeded) {
+        return 0;
+    }
+    available = msc_args_budget_limit(budget) - budget->used;
+    if ((name_len > available) || (value_len > available - name_len)) {
+        budget->exceeded = 1;
+        return 0;
+    }
+    budget->used += name_len + value_len;
+
+    return 1;
+}
+
+char *msc_args_budget_message(apr_pool_t *mp, const msc_args_budget *budget) {
+    assert(budget != NULL);
+    return apr_psprintf(mp, "Argument names and values exceed the limit of %"
+        APR_SIZE_T_FMT " bytes for a %" APR_SIZE_T_FMT " byte request body",
+        msc_args_budget_limit(budget), msc_args_budget_body(budget));
 }

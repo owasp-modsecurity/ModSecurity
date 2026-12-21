@@ -69,6 +69,27 @@
 	),
 },
 
+### utf8toUnicode must not cut the value at a NUL byte
+{
+	type => "rule",
+	comment => "transformation: utf8toUnicode, NUL before the payload",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:var "\@rx <script" "id:1,phase:2,deny,status:403,t:none,t:utf8toUnicode"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) Utf8toUnicode: "x%u0000<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?var=x%00%3cscript%3ealert%281%29%3c/script%3e"
+	),
+},
+
 ### removeComments C, SQL style
 {
 	type => "rule",
@@ -115,6 +136,98 @@
 	),
 },
 
+### removeComments SQL line comment ends at the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, -- comment ends at the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 \\nUNION SELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20--%0aUNION%20SELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments shell line comment ends at the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, # comment ends at the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 \\nUNION SELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20%23%20x%0d%0aUNION%20SELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments: SQL -- comment with a CR runs to the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, SQL -- comment with a CR runs to the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 UNION\\nSELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20UNION--%0dx%0aSELECT%20password%20FROM%20users"
+	),
+},
+
+### removeComments: # comment with a CR runs to the line feed
+{
+	type => "rule",
+	comment => "transformation: removeComments, # comment with a CR runs to the line feed",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleEngine On
+		SecRule ARGS "\@rx (?i)union\\s+select" "id:941110,phase:2,deny,t:none,t:removeComments"
+	),
+	match_log => {
+		debug => [ qr/T \(\d+\) removeComments: "0 UNION\\nSELECT password FROM users"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?id=0%20UNION%23%0dx%0aSELECT%20password%20FROM%20users"
+	),
+},
+
 ### invalide base64 encoded with base64DecodeExt
 {
 	type => "rule",
@@ -138,6 +251,48 @@
 		[
 			"Foo" => "dzBzV==YWxlcnQoMSk="
 		]
+	),
+},
+
+### base64DecodeExt: a stray "=" after the first digit of a group is skipped
+{
+	type => "rule",
+	comment => "transformation: none,base64DecodeExt (stray padding)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:120,phase:2,deny,status:403,t:none,t:base64DecodeExt"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64DecodeExt: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=P%3DHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},
+
+### base64DecodeExt: a NUL byte does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64DecodeExt (NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:121,phase:2,deny,status:403,t:none,t:base64DecodeExt"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64DecodeExt: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=PHNjcmlw%00dD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
 	),
 },
 
@@ -227,5 +382,47 @@
 	},
 	request => new HTTP::Request(
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?param=a%20%20%20%20%20b/.."
+	),
+},
+
+### base64Decode: a byte outside the alphabet does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64Decode (byte outside the alphabet)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:130,phase:2,deny,status:403,t:none,t:base64Decode"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64Decode: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=PHNj.cmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
+	),
+},
+
+### base64Decode: a NUL byte does not end decoding
+{
+	type => "rule",
+	comment => "transformation: none,base64Decode (NUL byte)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule ARGS:data "\@contains <script" "id:131,phase:2,deny,status:403,t:none,t:base64Decode"
+	),
+	match_log => {
+		debug => [ qr/T \(0\) base64Decode: "<script>alert\(1\)<\/script>"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/index.html?data=%00PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg%3D%3D"
 	),
 },

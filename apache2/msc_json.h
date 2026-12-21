@@ -22,6 +22,8 @@ typedef struct json_data json_data;
 #include "modsecurity.h"
 
 #include <yajl/yajl_parse.h>
+
+#include "msc_args_budget.h"
 //#ifdef WITH_YAJL
 //#else
 
@@ -36,6 +38,16 @@ typedef struct json_data json_data;
 #define JSON_FEED_SIZE 8192
 
 /* Structures */
+
+/* an open container: the key that labels it (also the current key of the
+ * enclosing container, restored when it ends) and the prefix length of the
+ * enclosing container */
+typedef struct json_container {
+    const unsigned char *key;
+    apr_size_t key_len;
+    apr_size_t prefix_len;
+} json_container;
+
 struct json_data {
     /* yajl configuration and parser state */
     yajl_handle handle;
@@ -44,11 +56,21 @@ struct json_data {
     /* error reporting and JSON array flag */
     unsigned char *yajl_error;
 
-    /* prefix is used to create data hierarchy (i.e., 'parent.child.value') */
-    unsigned char *prefix;
+    /* the prefix creates the data hierarchy (i.e., 'parent.child.value'):
+     * it is the keys of the open containers (container_stack) joined with
+     * '.'; it is not stored, only its length */
+    apr_size_t prefix_len;
     const unsigned char *current_key;
+    apr_size_t current_key_len;    /* strlen(current_key) */
+
+    /* one json_container per open container, in nesting order */
+    apr_array_header_t *container_stack;
+
     long int current_depth;
     int depth_limit_exceeded;
+
+    /* bytes of argument names and values, see msc_args_budget_charge() */
+    msc_args_budget args_budget;
 
     /* input is gathered here before it goes to yajl, see json_process_chunk() */
     char *pending;

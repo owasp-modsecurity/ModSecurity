@@ -53,7 +53,7 @@ int DSOLOCAL swap_int32(int x);
 #endif
 
 
-char DSOLOCAL *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed);
+char DSOLOCAL *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed, apr_size_t *out_len);
 
 char DSOLOCAL *m_strcasestr(const char *haystack, const char *needle);
 
@@ -118,6 +118,8 @@ char DSOLOCAL *log_escape_raw(apr_pool_t *mp, const unsigned char *text, unsigne
 char DSOLOCAL *log_escape_nul(apr_pool_t *mp, const unsigned char *text, unsigned long int text_length);
 
 int DSOLOCAL decode_base64_ext(char *plain_text, const unsigned char *input, int input_len);
+
+int DSOLOCAL decode_base64_std(char *plain_text, const unsigned char *input, int input_len);
 
 int DSOLOCAL convert_to_int(const char c);
 

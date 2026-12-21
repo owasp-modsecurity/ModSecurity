@@ -512,3 +512,27 @@
 	input => "54846050891582162",
 	ret => 0,
 },
+
+### More capture groups than ovector holds (the regex result is 0): the
+### whole match is still verified.
+{
+	type => "op",
+	name => "verifyCC",
+	param => '(\d{16})()()()()()()()()()()()()()()()',
+	input => "4111111111111111",
+	ret => 1,
+},
+{
+	type => "op",
+	name => "verifyCC",
+	param => '(\d{16})()()()()()()()()()()()()()()()',
+	input => "4111111111111112 4111111111111111",
+	ret => 1,
+},
+{
+	type => "op",
+	name => "verifyCC",
+	param => '(\d{16})()()()()()()()()()()()()()()()',
+	input => "4111111111111112",
+	ret => 0,
+},

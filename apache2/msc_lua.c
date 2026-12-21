@@ -254,7 +254,7 @@ static int l_getvar(lua_State *L) {
 
         lua_pushnil(L);
 
-        return 0;
+        return 1;
     }
 
     /* Resolve transformation functions. */
@@ -265,7 +265,7 @@ static int l_getvar(lua_State *L) {
     if (vx == NULL) {
         lua_pushnil(L);
 
-        return 0;
+        return 1;
     }
 
     /* Return variable value. */
@@ -362,39 +362,87 @@ static int l_getvars(lua_State *L) {
 */
 static int l_setvar(lua_State *L) {
     modsec_rec *msr = NULL;
-    msre_rule *rule = NULL;
     const char *var_value = NULL;
     const char *var_name = NULL;
+    size_t value_len = 0;
+    size_t name_len = 0;
     int nargs = lua_gettop(L);
+    char *col_name = NULL;
     char *chr = NULL;
+    apr_table_t *target_col = NULL;
+    msc_string *var = NULL;
 
     lua_getglobal(L, "__msr");
     msr = (modsec_rec *)lua_topointer(L, -1);
 
-    lua_getglobal(L, "__rule");
-    rule = (msre_rule *)lua_topointer(L, -1);
-
     /* A lua_CFunction returns the number of values it pushed, so always
-     * return 0 (the script gets nil), never a negative value or the
-     * status of msre_action_setvar_execute().
+     * return 0 (the script gets nil), never a negative value.
      */
     if(nargs != 2)  {
         msr_log(msr, 8, "m.setvar: Failed m.setvar function must have 2 arguments");
         return 0;
     }
-    var_value = luaL_checkstring (L, 2);
-    var_name = luaL_checkstring (L, 1);
+    var_value = luaL_checklstring (L, 2, &value_len);
+    var_name = luaL_checklstring (L, 1, &name_len);
 
-    lua_pop(L,2);
+    /* The script's strings are stored as given: with their length (they
+     * may contain NUL bytes), and not read as setvar syntax (no macro
+     * expansion, no "+" or "-" relative change, no "!" unset, no escaping
+     * of the name). The value is absolute: unlike a relative setvar
+     * action (setvar:ip.counter=+1), it is not merged with the changes
+     * of concurrent requests when a persistent collection is stored.
+     */
+    if (memchr(var_name, '\0', name_len) != NULL) {
+        if (msr->txcfg->debuglog_level >= 3) {
+            msr_log(msr, 3, "m.setvar: The variable name contains a NUL byte: %s",
+                log_escape_nq_ex(msr->mp, var_name, name_len));
+        }
+        return 0;
+    }
+    col_name = apr_pstrmemdup(msr->mp, var_name, name_len);
+    var = apr_pcalloc(msr->mp, sizeof(msc_string));
+    var->value = apr_pstrmemdup(msr->mp, var_value, value_len);
+    var->value_len = value_len;
 
-    chr = strchr((char *)var_name,0x2e);
+    lua_pop(L,1);
+
+    chr = strchr(col_name,0x2e);
 
     if(chr == NULL) {
         msr_log(msr, 8, "m.setvar: Must specify a collection using dot character - ie m.setvar(tx.myvar,mydata)");
         return 0;
     }
 
-    msre_action_setvar_execute(msr,msr->msc_rule_mptmp,rule,(char *)var_name,(char *)var_value);
+    *chr = '\0';
+    var->name = chr + 1;
+    var->name_len = strlen(var->name);
+
+    if (strcasecmp(col_name, "tx") == 0) {
+        target_col = msr->tx_vars;
+    } else {
+        target_col = (apr_table_t *)apr_table_get(msr->collections, col_name);
+    }
+
+    if (target_col == NULL) {
+        if (msr->txcfg->debuglog_level >= 3) {
+            msr_log(msr, 3, "m.setvar: Could not set variable \"%s.%s\" as the collection does not exist.",
+                log_escape(msr->mp, col_name), log_escape(msr->mp, var->name));
+        }
+        return 0;
+    }
+
+    apr_table_setn(target_col, var->name, (void *)var);
+
+    /* Make note of the change so that the collection is persisted. */
+    apr_table_set(msr->collections_dirty, col_name, "1");
+
+    if (msr->txcfg->debuglog_level >= 9) {
+        msr_log(msr, 9, "m.setvar: Set variable \"%s.%s\" to \"%s\".",
+            log_escape(msr->mp, col_name),
+            log_escape_ex(msr->mp, var->name, var->name_len),
+            log_escape_ex(msr->mp, var->value, var->value_len));
+    }
+
     return 0;
 }
 
@@ -409,7 +457,7 @@ static const struct luaL_Reg mylib[] = {
 /**
  *
  */
-int lua_execute(msc_script *script, char *param, modsec_rec *msr, msre_rule *rule, char **error_msg) {
+int lua_execute(msc_script *script, const char *param, apr_size_t param_len, modsec_rec *msr, msre_rule *rule, char **error_msg) {
     assert(script != NULL);
     assert(msr != NULL);
     assert(error_msg != NULL);
@@ -485,9 +533,10 @@ int lua_execute(msc_script *script, char *param, modsec_rec *msr, msre_rule *rul
     /* Execute main() */
     lua_getglobal(L, "main");
 
-    /* Put the parameter on the stack. */
+    /* Put the parameter on the stack, with its length: it may contain
+     * NUL bytes. */
     if (param != NULL) {
-        lua_pushlstring(L, param, strlen(param));
+        lua_pushlstring(L, param, param_len);
     }
 
     if (lua_pcall(L, ((param != NULL) ? 1 : 0), 1, 0)) {

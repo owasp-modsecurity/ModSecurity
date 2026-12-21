@@ -70,7 +70,7 @@
 			"Host" => q(localhost),
 			"User-Agent" => q(curl/7.38.0),
 			"Accept" => q(*/*),
-			"Content-Length" => q(364),
+			"Content-Length" => q(363),
 			"Content-Type" => q(multipart/form-data; boundary=--------------------------756b6d74fa1a8ee2),
 			"Expect" => q(100-continue),
 		],
@@ -81,7 +81,7 @@
 			
 			test
 			----------------------------756b6d74fa1a8ee2
-			Content-Disposition: form-data; name="filedata"; filename*= ISO-8859-1''ab0-_xy.txt; filename="ab0-_xy.txt"
+			Content-Disposition: form-data; name="filedata"; filename*=ISO-8859-1''ab0-_xy.txt; filename="ab0-_xy.txt"
 			Content-Type: text/plain
 			
 			This is a very small test file..
@@ -323,6 +323,52 @@
 			----------------------------756b6d74fa1a8ee2--
 		),
 	    ),
+	),
+},
+
+{
+	type => "misc",
+	comment => "multipart Content-Disposition filename* value ends where the client ended it",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecRule MULTIPART_FILENAME "\@streq AAAAA" "id:2,phase:2,pass,log,msg:'file name parsed as sent'"
+		SecRule MULTIPART_FILENAME "!\@streq AAAAA" "id:1,phase:2,deny,status:403,msg:'file name is %{MATCHED_VAR}'"
+	),
+	match_log => {
+		error => [ qr/file name parsed as sent/, 1 ],
+		-error => [ qr/file name is/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => q(multipart/form-data; boundary=b),
+		],
+		# This case depends on the APR pool layout. It assumes the stock APR
+		# allocator (8 KiB nodes, no APR_POOL_DEBUG; verified with Debian sid's
+		# APR package) and the apr_psprintf() growth pattern seen there. The
+		# folded header value below is exactly 4096 bytes, the largest value the
+		# "Part header too long" check (strlen > MULTIPART_BUF_SIZE in
+		# msc_multipart.c) accepts. With another pool layout (APR_POOL_DEBUG
+		# gives each allocation its own malloc) the filename* copy is followed
+		# by unrelated heap bytes instead of the "N" bytes, so without the fix
+		# the case may pass, fail or crash; run it under ASan to catch the
+		# over-read there. If that check or MULTIPART_BUF_SIZE changes, the
+		# padding below has to follow: otherwise the part is rejected as "Part
+		# header too long" (REQBODY_ERROR), MULTIPART_FILENAME stays empty and
+		# the case fails.
+		"--b\r\n"
+		# apr_psprintf() of this folded header leaves 4047 bytes of it in the unused part of a pool node
+		. ("N" x 4060) . ": " . ("v" x 10) . "\r\n " . ("d" x 4085) . "\r\n"
+		# fills the node in use, so that the filename* value is allocated in that unused part
+		. "X-Pad: " . ("x" x 4020) . "\r\n"
+		. qq(Content-Disposition: form-data; name="f"; filename*=UTF-8''AAAAA\r\n)
+		. "\r\n"
+		. "x\r\n"
+		. "--b--\r\n",
 	),
 },
 

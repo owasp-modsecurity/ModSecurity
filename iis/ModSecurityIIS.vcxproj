@@ -310,6 +310,7 @@ net start W3SVC /y</Command>
     <ClInclude Include="..\apache2\msc_crypt.h" />
     <ClInclude Include="..\apache2\msc_geo.h" />
     <ClInclude Include="..\apache2\msc_gsb.h" />
+    <ClInclude Include="..\apache2\msc_args_budget.h" />
     <ClInclude Include="..\apache2\msc_json.h" />
     <ClInclude Include="..\apache2\msc_logging.h" />
     <ClInclude Include="..\apache2\msc_lua.h" />
