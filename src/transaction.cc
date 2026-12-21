@@ -578,10 +578,26 @@ static std::string serverNameFromHost(const std::string &value) {
  *
  */
 int Transaction::addRequestHeader(const std::string& key,
-    const std::string& value) {
+    const std::string& rawValue) {
     m_variableRequestHeadersNames.set(key, key, m_variableOffset);
 
     m_variableOffset = m_variableOffset + key.size() + 2;
+
+    /*
+     * Leading and trailing whitespace (SP and HTAB) is not part of a field
+     * value (RFC 9110, section 5.5). Remove it before the value is stored
+     * and used, for example to choose the request body processor. The
+     * offsets still count the value as it was received.
+     */
+    size_t valueStart = rawValue.find_first_not_of(" \t");
+    if (valueStart == std::string::npos) {
+        valueStart = rawValue.size();
+    }
+    const size_t valueEnd = rawValue.find_last_not_of(" \t");
+    const std::string value = (valueEnd == std::string::npos) ? "" :
+        rawValue.substr(valueStart, valueEnd - valueStart + 1);
+    m_variableOffset = m_variableOffset + valueStart;
+
     m_variableRequestHeaders.set(key, value, m_variableOffset);
 
 
@@ -682,7 +698,7 @@ int Transaction::addRequestHeader(const std::string& key,
     if (keyl == "host") {
         m_variableServerName.set(serverNameFromHost(value), m_variableOffset);
     }
-    m_variableOffset = m_variableOffset + value.size() + 1;
+    m_variableOffset = m_variableOffset + (rawValue.size() - valueStart) + 1;
 
     return 1;
 }
