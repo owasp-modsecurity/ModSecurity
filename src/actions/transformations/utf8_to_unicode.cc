@@ -47,7 +47,7 @@ static inline bool encode(std::string &value) {
 
     for (std::string::size_type i = 0; i < bytes_left;)  {
         int unicode_len = 0;
-        unsigned int d = 0;
+        unsigned int d;
         unsigned char c;
         const auto* utf = &input[i];
 

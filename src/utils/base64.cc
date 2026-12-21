@@ -72,14 +72,13 @@ void decodeForgivenTable(unsigned char *plain_text,
         size_t plain_text_size, size_t *aiming_size,
         const unsigned char *encoded, size_t input_len, const int *table) {
     int i = 0, j = 0;
-    int ch = 0;
 
     // Decode the whole input as one stream of digits. Bytes outside the
     // alphabet are skipped wherever they occur, so a stray '=' does not
     // end or empty the result. Leftover digits at the end give one byte for
     // two digits, two bytes for three, and nothing for a single one.
     while (input_len-- > 0) {
-        ch = table[*encoded++];
+        const int ch = table[*encoded++];
         if (ch < 0) {
             continue;
         }

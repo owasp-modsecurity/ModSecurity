@@ -1349,6 +1349,7 @@ int Multipart::process_part_header(std::string *error, int offset) {
                 && ((media_type[9] == '/') || (media_type[9] == ';')
                     || (media_type[9] <= 0x20)
                     || (media_type[9] >= 0x80))) {
+                // cppcheck-suppress unreadVariable ; read by ms_dbg_a(), which is empty with NO_LOGS
                 std::string msg("Multipart: Invalid part (nested " \
                     "multipart body is not inspected): name \""
                     + utils::string::toHexIfNeeded(m_mpp->m_name, true)
