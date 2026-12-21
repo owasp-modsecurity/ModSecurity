@@ -422,7 +422,6 @@ static char *param_remove_escape(msre_rule *rule, char *str, int len)  {
 }
 
 #if !defined(MSC_TEST)
-static int msre_op_set_tx_flag(modsec_rec *msr, const char *name);
 static int msre_op_pcre_limits_exceeded(int rc);
 static int msre_op_pcre_limits_error(modsec_rec *msr, msre_rule *rule, int rc,
         const char *my_error_msg, char **error_msg);
@@ -1041,7 +1040,7 @@ static int msre_op_validateHash_param_init(msre_rule *rule, char **error_msg) {
 }
 
 /* Sets a TX:MSC_* flag to 1, where TX:/^MSC_/ rules see it. */
-static int msre_op_set_tx_flag(modsec_rec *msr, const char *name) {
+int msre_op_set_tx_flag(modsec_rec *msr, const char *name) {
     msc_string *s = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
 
     if (s == NULL) return -1;

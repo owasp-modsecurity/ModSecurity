@@ -1549,7 +1549,7 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
                 if (parts[i]->filename_star != NULL) {
                     rvar->value = parts[i]->filename_star;
-                    rvar->value_len = strlen(rvar->value);
+                    rvar->value_len = parts[i]->filename_star_len;
                 } else if (parts[i]->filename != NULL) {
                     rvar->value = parts[i]->filename;
                     rvar->value_len = strlen(rvar->value);
@@ -1559,6 +1559,19 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
                 apr_table_addn(vartab, rvar->name, (void *)rvar);
 
                 count++;
+
+                /* Also expose filename when it differs from filename*. */
+                if (multipart_filenames_differ(parts[i]))
+                {
+                    rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
+                    rvar->value = parts[i]->filename;
+                    rvar->value_len = strlen(rvar->value);
+                    rvar->name = apr_psprintf(mptmp, "FILES:%s",
+                        log_escape_nq(mptmp, parts[i]->name));
+                    apr_table_addn(vartab, rvar->name, (void *)rvar);
+
+                    count++;
+                }
             }
         }
     }
@@ -1787,7 +1800,7 @@ static int var_multipart_filename_generate(modsec_rec *msr, msre_var *var, msre_
             // check if there is "filename" in the multipart part, if not set it to empty string
             if (parts[i]->filename_star != NULL) {
                 rvar->value = parts[i]->filename_star;
-                rvar->value_len = strlen(rvar->value);
+                rvar->value_len = parts[i]->filename_star_len;
             } else if (parts[i]->filename != NULL) {
                 rvar->value = parts[i]->filename;
                 rvar->value_len = strlen(rvar->value);
@@ -1799,6 +1812,18 @@ static int var_multipart_filename_generate(modsec_rec *msr, msre_var *var, msre_
                 log_escape_nq(mptmp, parts[i]->name));
             apr_table_addn(vartab, rvar->name, (void *)rvar);
             count++;
+
+            /* Also expose filename when it differs from filename*. */
+            if (multipart_filenames_differ(parts[i]))
+            {
+                rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
+                rvar->value = parts[i]->filename;
+                rvar->value_len = strlen(rvar->value);
+                rvar->name = apr_psprintf(mptmp, "MULTIPART_FILENAME:%s",
+                    log_escape_nq(mptmp, parts[i]->name));
+                apr_table_addn(vartab, rvar->name, (void *)rvar);
+                count++;
+            }
         }
     }
 

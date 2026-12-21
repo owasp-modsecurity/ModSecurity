@@ -53,6 +53,8 @@ struct multipart_part {
     /* files only, filename as supplied by the browser */
     char                    *filename;
     char                    *filename_star;
+    /* decoded length of filename_star, which can hold NUL bytes */
+    int                      filename_star_len;
     char                    *filename_charset;
     char                    *filename_language;
 
@@ -160,5 +162,7 @@ apr_status_t DSOLOCAL multipart_cleanup(modsec_rec *msr);
 int DSOLOCAL multipart_get_arguments(modsec_rec *msr, char *origin, apr_table_t *arguments);
 
 char DSOLOCAL *multipart_reconstruct_urlencoded_body_sanitize(modsec_rec *msr);
+
+int DSOLOCAL multipart_filenames_differ(const multipart_part *part);
 
 #endif

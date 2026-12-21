@@ -107,6 +107,8 @@ void DSOLOCAL msre_engine_destroy(msre_engine *engine);
 
 msre_op_metadata DSOLOCAL *msre_engine_op_resolve(msre_engine *engine, const char *name);
 
+int DSOLOCAL msre_op_set_tx_flag(modsec_rec *msr, const char *name);
+
 struct msre_ruleset {
     apr_pool_t              *mp;
     msre_engine             *engine;
