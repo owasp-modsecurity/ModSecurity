@@ -180,6 +180,17 @@ bool InspectFile::evaluate(Transaction *transaction, const std::string &str) {
     if (m_isScript) {
         return m_lua.run(transaction, str);
     } else {
+        /* An external approver gets the value as one program argument,
+         * which ends at the first NUL byte: it would judge only the part
+         * before it. A value that cannot be handed over whole is not
+         * approved. */
+        if (str.find('\0') != std::string::npos) {
+            ms_dbg_a(transaction, 4, "InspectFile: the value contains a NUL "
+                "byte and cannot be passed whole to the approver; treating "
+                "it as rejected.");
+            return true; /* match */
+        }
+
 #ifndef WIN32
         std::array<int, 2> pipefd = {{-1, -1}};
         if (pipe(pipefd.data()) == -1) {

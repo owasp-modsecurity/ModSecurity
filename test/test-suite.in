@@ -106,6 +106,7 @@ TESTS+=test/test-cases/regression/operator-detectxss.json
 TESTS+=test/test-cases/regression/operator-fuzzyhash.json
 TESTS+=test/test-cases/regression/operator-inpectFile.json
 TESTS+=test/test-cases/regression/operator-inspectFile-verdict.json
+TESTS+=test/test-cases/regression/operator-inspectFile-value.json
 TESTS+=test/test-cases/regression/operator-ipMatchFromFile.json
 TESTS+=test/test-cases/regression/operator-ipMatch-nul.json
 TESTS+=test/test-cases/regression/operator-negation-blank.json
