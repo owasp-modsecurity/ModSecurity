@@ -170,12 +170,27 @@ apr_table_t *generate_multi_var(modsec_rec *msr, msre_var *var, apr_array_header
 }
 #endif
 
+static int expand_macros_internal(modsec_rec *msr, msc_string *var, msre_rule *rule,
+        apr_pool_t *mptmp, apr_pool_t *mp,
+        msre_macro_escape_fn escape_text, msre_macro_escape_fn escape_value);
+
 /**
  * Expands macros ("%{NAME}" entities) if present
  * in the given variable.
  */
 int expand_macros(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp) {
-    return expand_macros_ex(msr, var, rule, mptmp, NULL, NULL);
+    assert(msr != NULL);
+    return expand_macros_internal(msr, var, rule, mptmp, msr->mp, NULL, NULL);
+}
+
+/**
+ * As expand_macros(), but the expanded value is also allocated from
+ * mptmp, not from the transaction pool. For values that are only needed
+ * while mptmp lives.
+ */
+int expand_macros_tmp(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp) {
+    assert(msr != NULL);
+    return expand_macros_internal(msr, var, rule, mptmp, mptmp, NULL, NULL);
 }
 
 /**
@@ -188,6 +203,18 @@ int expand_macros(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t 
 int expand_macros_ex(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp,
         msre_macro_escape_fn escape_text, msre_macro_escape_fn escape_value) {
     assert(msr != NULL);
+    return expand_macros_internal(msr, var, rule, mptmp, msr->mp, escape_text, escape_value);
+}
+
+/**
+ * Does the work of the expand_macros*() functions. The expanded value is
+ * allocated from mp, everything else from mptmp.
+ */
+static int expand_macros_internal(modsec_rec *msr, msc_string *var, msre_rule *rule,
+        apr_pool_t *mptmp, apr_pool_t *mp,
+        msre_macro_escape_fn escape_text, msre_macro_escape_fn escape_value) {
+    assert(msr != NULL);
+    assert(mp != NULL);
     assert(msr->txcfg != NULL);
     assert(var != NULL);
     char *data = NULL;
@@ -337,7 +364,7 @@ int expand_macros_ex(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool
         }
 
         /* Allocate the string. */
-        var->value = apr_palloc(msr->mp, var->value_len + 1);
+        var->value = apr_palloc(mp, var->value_len + 1);
         if (var->value == NULL) return -1;
 
         /* Combine the parts. */
