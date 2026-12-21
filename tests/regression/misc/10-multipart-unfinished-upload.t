@@ -1,9 +1,10 @@
 ### A multipart body that ends inside a file part (no closing delimiter).
 #
 # The part never reaches a boundary, so it is not in the list of parts,
-# but its temporary file already exists. The temporary file must not
-# outlive the transaction: it is deleted, or moved to SecUploadDir when
-# the files are kept, like the files of the complete parts.
+# but its temporary file already exists. The part was never in FILES or
+# FILES_TMPNAMES and @inspectFile never ran on it, so its temporary file
+# is always deleted, also when the files are kept (SecUploadKeepFiles):
+# it must not end up in SecUploadDir next to the inspected uploads.
 
 {
 	type => "misc",
@@ -30,13 +31,13 @@
 
 		die "Cleanup did not run\n" unless (defined match_log(debug => qr/Multipart: Cleanup started/, 5));
 		# wait for the line logged after the unlink (missing without the fix)
-		match_log(debug => qr/Multipart: Deleted file \(part\)/, 5);
+		match_log(debug => qr/Multipart: Deleted file \(unfinished part\)/, 5);
 
 		if (-e $fn) {
 			msg("Temporary file still exists after the request: $fn");
 			return 1;
 		}
-		return 0 if (defined match_log(debug => qr/Multipart: Deleted file \(part\)/, 0));
+		return 0 if (defined match_log(debug => qr/Multipart: Deleted file \(unfinished part\)/, 0));
 
 		msg("No \"Deleted file\" line in the debug log");
 		return 1;
@@ -60,7 +61,7 @@
 
 {
 	type => "misc",
-	comment => "multipart parser (unfinished file part, SecUploadKeepFiles On moves it)",
+	comment => "multipart parser (unfinished file part, SecUploadKeepFiles On does not keep it)",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -83,22 +84,31 @@
 		$tmp =~ s/.*: //;
 
 		die "Cleanup did not run\n" unless (defined match_log(debug => qr/Multipart: Cleanup started/, 5));
-		# wait for the line logged after the rename (missing without the fix)
-		match_log(debug => qr/Moved file from .* to ".*"\./, 5);
+		# wait for the line logged after the unlink (missing without the fix)
+		match_log(debug => qr/Multipart: Deleted file \(unfinished part\)/, 5);
 
+		my $rc = 0;
 		if (-e $tmp) {
 			msg("Temporary file still exists after the request: $tmp");
-			return 1;
+			$rc = 1;
 		}
-
-		my $fn = match_log(debug => qr/Moved file from .* to ".*"\./, 0);
-		die "Unfinished file part was not moved\n" unless (defined $fn);
-		$fn =~ s/.*Moved file from .* to "(.*)"\..*/$1/;
-		die "File does not exist: $fn\n" unless (-e $fn);
-
-		my $rc = match_file($fn, qr/^TESTFILE/m) ? 0 : 1;
-		msg("Failed to match contents of the kept file: $fn") if ($rc);
-		unlink($fn);
+		my $moved = match_log(debug => qr/Moved file from .* to ".*"\./, 0);
+		if (defined $moved) {
+			$moved =~ s/.*Moved file from .* to "(.*)"\..*/$1/;
+			msg("Unfinished file part was moved to SecUploadDir: $moved");
+			unlink($moved);
+			$rc = 1;
+		}
+		if (opendir(my $dh, $ENV{UPLOAD_DIR})) {
+			for my $f (grep { -f "$ENV{UPLOAD_DIR}/$_" } readdir($dh)) {
+				if (match_file("$ENV{UPLOAD_DIR}/$f", qr/^UNFINISHED-500502/m)) {
+					msg("Unfinished file part found in SecUploadDir: $f");
+					unlink("$ENV{UPLOAD_DIR}/$f");
+					$rc = 1;
+				}
+			}
+			closedir($dh);
+		}
 		return $rc;
 	},
 	request => new HTTP::Request(
@@ -112,7 +122,7 @@
 				Content-Disposition: form-data; name="upload-file"; filename="test"
 				Content-Type: application/octet-stream
 
-				TESTFILE
+				UNFINISHED-500502
 			),
 		),
 	),
@@ -145,7 +155,7 @@
 
 		die "Cleanup did not run\n" unless (defined match_log(debug => qr/Multipart: Cleanup started/, 5));
 		# wait for the line logged after the unlink (missing without the fix)
-		match_log(debug => qr/Multipart: Deleted file \(part\)/, 5);
+		match_log(debug => qr/Multipart: Deleted file \(unfinished part\)/, 5);
 
 		if (-e $fn) {
 			msg("Temporary file still exists after the request: $fn");
@@ -203,7 +213,7 @@
 
 		die "Cleanup did not run\n" unless (defined match_log(debug => qr/Multipart: Cleanup started/, 5));
 		# wait for the line logged after the unlink (missing without the fix)
-		match_log(debug => qr/Multipart: Deleted file \(part\)/, 5);
+		match_log(debug => qr/Multipart: Deleted file \(unfinished part\)/, 5);
 
 		if (-e $fn) {
 			msg("Temporary file still exists after the request: $fn");
