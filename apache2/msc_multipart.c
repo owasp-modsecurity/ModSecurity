@@ -789,6 +789,42 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
             *(char **)apr_array_push(msr->mpd->mpp->header_lines) = msr->mpd->mpp->last_header_line;
             msr_log(msr, 9, "Multipart: Added part header line \"%s\"", msr->mpd->mpp->last_header_line);
         }
+
+        /* MULTIPART_PART_HEADERS gives every header line of the part its
+         * own copy of the part name. The lines themselves were counted as
+         * body data above, the name copies were not: count them against
+         * SecRequestBodyNoFilesLimit too. Once the limit is exceeded the
+         * request body is in error (see modsecurity_request_body_store()
+         * and modsecurity_request_body_end()), and the header lines over the
+         * limit are not kept, so the copies stay bounded also for the rules
+         * of phases 3 to 5, which still run on the error response.
+         */
+        {
+            apr_size_t name_len = strlen(msr->mpd->mpp->name);
+            apr_size_t lines = (apr_size_t)msr->mpd->mpp->header_lines->nelts;
+            apr_size_t limit = (apr_size_t)msr->txcfg->reqbody_no_files_limit;
+            apr_size_t fit;
+
+            if (msr->msc_reqbody_no_files_length > limit) {
+                /* Already over the limit: keep no line of this part. */
+                msr->mpd->mpp->header_lines->nelts = 0;
+            } else if ((name_len > 0) && (lines > 0)) {
+                fit = (limit - msr->msc_reqbody_no_files_length) / name_len;
+                if (lines <= fit) {
+                    msr->msc_reqbody_no_files_length += lines * name_len;
+                } else {
+                    /* Keep the lines under the limit, count the first one
+                     * over it, as v3 does.
+                     */
+                    msr->msc_reqbody_no_files_length += (fit + 1) * name_len;
+                    msr->mpd->mpp->header_lines->nelts = (int)fit;
+                    msr_log(msr, 4, "Multipart: MULTIPART_PART_HEADERS reached "
+                        "SecRequestBodyNoFilesLimit (%ld), %" APR_SIZE_T_FMT
+                        " of %" APR_SIZE_T_FMT " part header lines kept.",
+                        msr->txcfg->reqbody_no_files_limit, fit, lines);
+                }
+            }
+        }
     } else {
         /* Header line. */
 
