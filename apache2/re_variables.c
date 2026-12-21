@@ -2848,18 +2848,18 @@ static int var_full_request_length_generate(modsec_rec *msr, msre_var *var, msre
     const apr_array_header_t *arr = NULL;
     char *value = NULL;
     int headers_length = 0;
-    int request_line_length = 0;
+    apr_size_t full_request_length = 0;
 
     arr = apr_table_elts(msr->request_headers);
     headers_length = msc_headers_to_buffer(arr, NULL, 0);
     /* The length of FULL_REQUEST: the request line (with \n\n), the
-     * headers and the body, without a terminating NUL.
+     * headers and the body (kept in memory or stored on disk), without a
+     * terminating NUL.
      */
-    request_line_length = strlen(msr->request_line) + /* \n\n: */ 2;
-    msr->msc_full_request_length = request_line_length + headers_length +
-        msr->msc_reqbody_length;
+    full_request_length = strlen(msr->request_line) + /* \n\n: */ 2 +
+        headers_length + msr->msc_reqbody_stored_length;
 
-    value = apr_psprintf(mptmp, "%d", msr->msc_full_request_length);
+    value = apr_psprintf(mptmp, "%" APR_SIZE_T_FMT, full_request_length);
     return var_simple_generate(var, vartab, mptmp, value);
 }
 
@@ -2883,7 +2883,7 @@ static int var_request_body_length_generate(modsec_rec *msr, msre_var *var, msre
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
     assert(msr != NULL);
-    char *value = apr_psprintf(mptmp, "%d", msr->msc_reqbody_length);
+    char *value = apr_psprintf(mptmp, "%" APR_SIZE_T_FMT, msr->msc_reqbody_stored_length);
     return var_simple_generate(var, vartab, mptmp, value);
 }
 

@@ -87,6 +87,7 @@ apr_status_t modsecurity_request_body_start(modsec_rec *msr, char **error_msg) {
     assert(error_msg != NULL);
     *error_msg = NULL;
     msr->msc_reqbody_length = 0;
+    msr->msc_reqbody_stored_length = 0;
     msr->stream_input_length = 0;
 
     /* Create a separate memory pool that will be used
@@ -320,6 +321,7 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 {
     assert(msr != NULL);
     assert(error_msg != NULL);
+    apr_status_t rc;
     *error_msg = NULL;
 
     /* If we have a processor for this request body send
@@ -435,17 +437,27 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 
     /* Store data. */
     if (msr->msc_reqbody_storage == MSC_REQBODY_MEMORY) {
-        return modsecurity_request_body_store_memory(msr, data, length, error_msg);
+        rc = modsecurity_request_body_store_memory(msr, data, length, error_msg);
     }
     else
         if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
-        return modsecurity_request_body_store_disk(msr, data, length, error_msg);
+        rc = modsecurity_request_body_store_disk(msr, data, length, error_msg);
+    }
+    else {
+        /* Should never happen. */
+        *error_msg = apr_psprintf(msr->mp, "Internal error, unknown value for msc_reqbody_storage: %u",
+            msr->msc_reqbody_storage);
+        return -1;
     }
 
-    /* Should never happen. */
-    *error_msg = apr_psprintf(msr->mp, "Internal error, unknown value for msc_reqbody_storage: %u",
-        msr->msc_reqbody_storage);
-    return -1;
+    /* msc_reqbody_length counts only the data kept in memory; this
+     * counts the data written to disk too.
+     */
+    if (rc > 0) {
+        msr->msc_reqbody_stored_length += length;
+    }
+
+    return rc;
 }
 
 /* The next size of the STREAM_INPUT_BODY buffer when it is full (see
@@ -658,6 +670,7 @@ static apr_status_t modsecurity_request_body_end_raw(modsec_rec *msr, char **err
 
     if(msr->txcfg->reqbody_limit > 0 && msr->txcfg->reqbody_limit < msr->msc_reqbody_length)    {
         msr->msc_reqbody_length = msr->txcfg->reqbody_limit;
+        msr->msc_reqbody_stored_length = msr->txcfg->reqbody_limit;
     }
 
     return 1;
@@ -775,7 +788,7 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
         }
         else if (strcmp(msr->msc_reqbody_processor, "JSON") == 0) {
 #ifdef WITH_YAJL
-            if (json_complete(msr, &my_error_msg) < 0 && msr->msc_reqbody_length > 0) {
+            if (json_complete(msr, &my_error_msg) < 0 && msr->msc_reqbody_stored_length > 0) {
                 *error_msg = apr_psprintf(msr->mp, "JSON parser error: %s", my_error_msg);
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;
