@@ -106,6 +106,24 @@ static bool isBlank(const std::string &text) {
     return text.find_first_not_of(" \t\r\n") == std::string::npos;
 }
 
+/*
+ * Charges one argument against the budget of argument bytes. Going over it
+ * stops parsing and is reported as a body processor error (see
+ * ArgumentBudget).
+ */
+static bool chargeArgument(XMLNodes *xml_data, const std::string &name,
+    const std::string &value) {
+    if (xml_data->argument_budget.charge(name.size(), value.size())) {
+        return true;
+    }
+    ms_dbg_a(xml_data->m_transaction, 4, "XML: "
+        + xml_data->argument_budget.exceededMessage());
+    if (xml_data->parsing_ctx_arg != NULL) {
+        xmlStopParser(xml_data->parsing_ctx_arg);
+    }
+    return false;
+}
+
 class MSCSAXHandler {
     public:
         void onStartElement(void * ctx, const xmlChar *localname,
@@ -157,8 +175,12 @@ class MSCSAXHandler {
                     argname.append(":");
                     argname.append(nsprefix);
                 }
+                const std::string argvalue = namespaceValue(nsuri);
+                if (chargeArgument(xml_data, argname, argvalue) == false) {
+                    return;
+                }
                 if (xml_data->m_transaction->addArgument("XML", argname,
-                        namespaceValue(nsuri), 0) == false) {
+                        argvalue, 0) == false) {
                     if (xml_data->parsing_ctx_arg != NULL) {
                         xmlStopParser(xml_data->parsing_ctx_arg);
                     }
@@ -189,8 +211,13 @@ class MSCSAXHandler {
                     argname.append(":");
                 }
                 argname.append(attrname);
+                const std::string argvalue =
+                    attributeValue(value, valueend - value);
+                if (chargeArgument(xml_data, argname, argvalue) == false) {
+                    break;
+                }
                 if (xml_data->m_transaction->addArgument("XML", argname,
-                        attributeValue(value, valueend - value), 0) == false) {
+                        argvalue, 0) == false) {
                     if (xml_data->parsing_ctx_arg != NULL) {
                         xmlStopParser(xml_data->parsing_ctx_arg);
                     }
@@ -207,11 +234,19 @@ class MSCSAXHandler {
             // added too when its own text (mixed content) is more than the
             // white space between the tags
             if (nd->has_child == false || !isBlank(xml_data->currval)) {
-                // check the return value
-                // if false, then stop parsing
-                // this means the number of arguments reached the limit
-                if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
+                // every argument name repeats the names of all its parent
+                // elements; going over the budget stops parsing and is
+                // reported as a body processor error (see ArgumentBudget)
+                if (xml_data->argument_budget.charge(xml_data->currpath.size(),
+                        xml_data->currval.size()) == false) {
+                    ms_dbg_a(xml_data->m_transaction, 4, "XML: "
+                        + xml_data->argument_budget.exceededMessage());
+                    if (xml_data->parsing_ctx_arg != NULL) {
+                        xmlStopParser(xml_data->parsing_ctx_arg);
+                    }
+                } else if (xml_data->m_transaction->addArgument("XML", xml_data->currpath, xml_data->currval, 0) == false
 		        && xml_data->parsing_ctx_arg != NULL) {
+                    // the number of arguments reached the limit: stop parsing
                     xmlStopParser(xml_data->parsing_ctx_arg);
                 }
             }
@@ -655,6 +690,10 @@ bool XML::processChunk(const char *buf, unsigned int size,
         m_data.head_len += n;
     }
 
+    if (m_data.xml_parser_state) {
+        m_data.xml_parser_state->argument_budget.addBodyBytes(size);
+    }
+
     /* We want to initialise our parsing context here, to
      * enable us to pass it the first chunk of data so that
      * it can attempt to auto-detect the encoding.
@@ -886,6 +925,13 @@ bool XML::complete(std::string *error) {
             if (!encodingIsAllowed(m_data, m_data.parsing_ctx_arg)) {
                 error->assign("XML: Unsupported character encoding.");
                 ms_dbg_a(m_transaction, 4, "XML: Unsupported character encoding.");
+                freeArgsParserCtx();
+                return false;
+            }
+            // checked apart from rc: whatever xmlStopParser() makes
+            // libxml2 return, the arguments are incomplete
+            if (m_data.xml_parser_state->argument_budget.exceeded()) {
+                error->assign("XML: " + m_data.xml_parser_state->argument_budget.exceededMessage());
                 freeArgsParserCtx();
                 return false;
             }

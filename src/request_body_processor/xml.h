@@ -24,6 +24,7 @@
 
 #include "modsecurity/transaction.h"
 #include "modsecurity/rules_set.h"
+#include "src/request_body_processor/argument_budget.h"
 
 #ifndef SRC_REQUEST_BODY_PROCESSOR_XML_H_
 #define SRC_REQUEST_BODY_PROCESSOR_XML_H_
@@ -67,6 +68,8 @@ class XMLNodes {
         xmlParserCtxtPtr  parsing_ctx_arg;
         // set when the body has a DTD internal subset (refused)
         bool              dtd_rejected;
+        // bytes of argument names and values, see ArgumentBudget
+        ArgumentBudget    argument_budget;
 
         explicit XMLNodes(Transaction *transaction);
         ~XMLNodes();
