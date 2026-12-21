@@ -60,8 +60,11 @@ int parse_cookies_v0(modsec_rec *msr, char *_cookie_header,
             attr_value++;
         }
 
-        /* we ignore cookies with empty names */
-        if ((attr_name != NULL)&&(strlen(attr_name) != 0)) {
+        /* A cookie with an empty name ("=value") is kept, under the empty
+         * name, as an argument without a name is: its value has to reach
+         * the rules. A piece with neither a name nor "=" carries nothing.
+         */
+        if ((attr_name != NULL)&&((strlen(attr_name) != 0)||(attr_value != NULL))) {
             if (attr_value != NULL) {
                 if (msr->txcfg->debuglog_level >= 5) {
                     msr_log(msr, 5, "Adding request cookie: name \"%s\", value \"%s\"",
@@ -129,6 +132,8 @@ int parse_cookies_v1(modsec_rec *msr, char *_cookie_header,
 
     p = cookie_header;
     while(*p != 0) {
+        int has_equals = 0;
+
         attr_name = NULL;
         attr_value = NULL;
 
@@ -152,6 +157,7 @@ int parse_cookies_v1(modsec_rec *msr, char *_cookie_header,
          * writing over the = character
          */
         *p++ = 0;
+        has_equals = 1;
 
         /* attribute value */
 
@@ -203,8 +209,10 @@ add_cookie:
             while((i-- > 0)&&(isspace(*(--t)))) *t = 0;
         }
 
-        /* add the cookie to the list now */
-        if ((attr_name != NULL)&&(strlen(attr_name) != 0)) {
+        /* add the cookie to the list now; a cookie with an empty name
+         * ("=value") is kept under the empty name, as in parse_cookies_v0()
+         */
+        if ((attr_name != NULL)&&((strlen(attr_name) != 0)||(has_equals != 0))) {
 
             /* handle special attribute names */
             if ((attr_name[0] == '$')&&(prev_attr_name != NULL)) {
