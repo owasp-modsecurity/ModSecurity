@@ -51,7 +51,7 @@
 },
 {
 	type => "rule",
-	comment => "SecParseXmlIntoArgs OnlyArgs, internal entity next to an external identifier is an error",
+	comment => "SecParseXmlIntoArgs OnlyArgs, internal entity next to an external identifier is refused (internal subset)",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -61,7 +61,7 @@
 		SecRule REQBODY_ERROR "!\@eq 0" "id:500342,phase:2,t:none,deny,status:400"
 	),
 	match_log => {
-		error => [ qr/XML parsing error: XML: Unresolved entity reference 'e' in document for ARGS\./, 1 ],
+		error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
 	},
 	match_response => {
 		status => qr/^400$/,
@@ -131,7 +131,7 @@
 },
 {
 	type => "rule",
-	comment => "SecParseXmlIntoArgs OnlyArgs, undeclared entity after a parameter entity reference",
+	comment => "SecParseXmlIntoArgs OnlyArgs, undeclared entity after a parameter entity reference is refused (internal subset)",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
@@ -140,16 +140,13 @@
 		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
 		SecRule REQBODY_ERROR "!\@eq 0" "id:500342,phase:2,t:none,deny,status:400"
 	),
-	# With libxml2 2.13 and later the parameter entity reference (hasPErefs)
-	# turns the undeclared entity into a warning, as an external identifier
-	# does. libxml2 2.9 already fails on the parameter entity reference,
-	# because the ARGS parser does not keep its declaration (500, "Failed to
-	# parse document for ARGS").
+	# The parameter entity is declared in an internal subset, which is
+	# refused before the parser reaches it, with every libxml2 version.
 	match_log => {
-		error => [ qr/XML pars(?:er|ing) error: XML: (?:Unresolved entity reference 'e' in document|Failed to parse document) for ARGS\./, 1 ],
+		error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
 	},
 	match_response => {
-		status => qr/^(?:400|500)$/,
+		status => qr/^400$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
@@ -211,17 +208,21 @@
 },
 {
 	type => "rule",
-	comment => "SecParseXmlIntoArgs OnlyArgs, unused entity declarations are not an error",
+	comment => "SecParseXmlIntoArgs OnlyArgs, unused entity declarations are refused with the internal subset",
 	conf => qq(
 		SecRuleEngine On
 		SecRequestBodyAccess On
 		SecParseXmlIntoArgs OnlyArgs
 		SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" "id:500340, \\
 		        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500342,phase:2,t:none,deny,status:400"
 		SecRule ARGS:xml.order.comment "\@streq attack" "id:500341,phase:2,t:none,deny,status:403"
 	),
+	match_log => {
+		error => [ qr/XML parsing error: XML: DTD internal subset is not allowed\./, 1 ],
+	},
 	match_response => {
-		status => qr/^403$/,
+		status => qr/^400$/,
 	},
 	request => new HTTP::Request(
 		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",

@@ -113,6 +113,9 @@
 			$body,
 		),
 	}
+} grep {;
+	# the ARGS parser reports the undeclared entity: see below
+	!($_->[2] =~ /^undeclared entity reference/ && $_->[1] ne "Off")
 } map {;
 	my $case = $_;
 	map { my $ext = $_; map { [ $ext, $_, @$case ] } qw(Off On OnlyArgs) } qw(Off On)
@@ -128,10 +131,46 @@
 	[ "predefined entities and character references",
 	  q(<r><a>&lt;&amp;&#97;ttack&#x3e;</a></r>) ],
 	# With an external identifier, libxml2 reports a reference to an entity
-	# that is not declared as a warning only; the body is accepted.
+	# that is not declared as a warning only; the body is accepted when
+	# SecParseXmlIntoArgs is Off (the ARGS parser reports it: see below).
 	[ "undeclared entity reference with an external identifier only",
 	  q(<!DOCTYPE r SYSTEM "x.dtd"><r><a>attack&e;</a></r>) ],
 )),
+
+# The same body with the ARGS parser on: the undeclared entity is a request
+# body error (REQBODY_ERROR), not a refusal of the internal subset.
+(map {;
+	my ($ext, $mode) = @$_;
+	+{
+		type => "rule",
+		comment => "XML without internal subset (SecParseXmlIntoArgs $mode, SecXmlExternalEntity $ext): undeclared entity reference with an external identifier only is a request body error",
+		conf => qq(
+			SecRuleEngine On
+			SecRequestBodyAccess On
+			SecParseXmlIntoArgs $mode
+			SecXmlExternalEntity $ext
+			SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\\+|/)|text/)xml" "id:500601, \\
+			        phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML"
+			SecRule REQBODY_ERROR "!\@eq 0" "id:500602,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}'"
+		),
+		match_log => {
+			error => [ qr/id "500602".*msg "XML parsing error: XML: Unresolved entity reference 'e' in document for ARGS\."/, 1 ],
+			-error => [ qr/DTD internal subset/, 1 ],
+		},
+		match_response => {
+			status => qr/^400$/,
+		},
+		request => new HTTP::Request(
+			POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+			[
+				"Content-Type" => "application/xml",
+			],
+			q(<!DOCTYPE r SYSTEM "x.dtd"><r><a>attack&e;</a></r>),
+		),
+	}
+} map {;
+	my $ext = $_; map { [ $ext, $_ ] } qw(On OnlyArgs)
+} qw(Off On)),
 
 # With SecRuleEngine DetectionOnly the refusal is only logged: REQBODY_ERROR
 # is set and the request goes on.
