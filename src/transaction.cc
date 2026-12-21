@@ -1190,7 +1190,15 @@ int Transaction::addResponseHeader(const std::string& key,
         // Content-Type: text/html; charset=UTF-8
         std::vector<std::string> val = utils::string::split(value, ';');
         if (val.size() > 0) {
-            m_variableResponseContentType.set(val[0], 0);
+            // The media type does not include the optional whitespace
+            // (SP, HTAB) around it: "text/html ; charset=UTF-8" is
+            // text/html, for SecResponseBodyMimeType as for the rules.
+            const std::string &type = val[0];
+            const size_t first = type.find_first_not_of(" \t");
+            const size_t last = type.find_last_not_of(" \t");
+            m_variableResponseContentType.set(
+                (first == std::string::npos) ? std::string("")
+                    : type.substr(first, last - first + 1), 0);
         }
     }
     return 1;

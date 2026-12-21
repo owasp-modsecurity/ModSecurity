@@ -222,6 +222,7 @@ TESTS+=test/test-cases/regression/variable-REQUEST_URI_RAW.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_BODY.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_CONTENT_LENGTH.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_CONTENT_TYPE.json
+TESTS+=test/test-cases/regression/variable-RESPONSE_CONTENT_TYPE-whitespace.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_HEADERS.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_HEADERS_NAMES.json
 TESTS+=test/test-cases/regression/variable-RESPONSE_PROTOCOL.json
