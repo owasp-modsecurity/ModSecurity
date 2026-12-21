@@ -37,7 +37,7 @@ bool VerifySVNR::verify(const char *svnrnumber, int len) const {
         // Always true on the original code.
         //if (*svnrnumber != '-' || *svnrnumber != '.')
         {
-            if (i < svnr_len && isdigit(*svnrnumber))
+            if (i < svnr_len && isdigit(static_cast<unsigned char>(*svnrnumber)))
             {
                 s_svnr[i] = *svnrnumber;
                 svnr[i] = convert_to_int(*svnrnumber);

@@ -47,7 +47,7 @@ bool VerifyCPF::verify(const char *cpfnumber, int len) const {
     while ((*cpfnumber != '\0') && (var_len > 0)) {
         // Always true.
         //if (*cpfnumber != '-' || *cpfnumber != '.') {
-            if (i < cpf_len && isdigit(*cpfnumber)) {
+            if (i < cpf_len && isdigit(static_cast<unsigned char>(*cpfnumber))) {
                 s_cpf[i] = *cpfnumber;
                 cpf[i] = convert_to_int(*cpfnumber);
                 i++;

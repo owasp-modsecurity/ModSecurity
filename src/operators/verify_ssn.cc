@@ -52,7 +52,7 @@ bool VerifySSN::verify(const char *ssnumber, int len) {
     std::string str_serial;
 
     for (i = 0; i < len; i++) {
-        if (isdigit(ssnumber[i])) {
+        if (isdigit(static_cast<unsigned char>(ssnumber[i]))) {
             if (digits < 9)
                 num[digits] = convert_to_int(ssnumber[i]);
             digits++;
