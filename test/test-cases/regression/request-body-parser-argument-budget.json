@@ -694,5 +694,101 @@
       "SecRule &ARGS \"@eq 182\" \"id:500712,phase:2,deny,status:403,log\""
     ],
     "resource": "libxml2"
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "XML: attributes on a long element path are bounded",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "3899"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr><e a0=\"1\" a1=\"1\" a2=\"1\" a3=\"1\" a4=\"1\" a5=\"1\" a6=\"1\" a7=\"1\" a8=\"1\" a9=\"1\" a10=\"1\" a11=\"1\" a12=\"1\" a13=\"1\" a14=\"1\" a15=\"1\" a16=\"1\" a17=\"1\" a18=\"1\" a19=\"1\" a20=\"1\" a21=\"1\" a22=\"1\" a23=\"1\" a24=\"1\" a25=\"1\" a26=\"1\" a27=\"1\" a28=\"1\" a29=\"1\" a30=\"1\" a31=\"1\" a32=\"1\" a33=\"1\" a34=\"1\" a35=\"1\" a36=\"1\" a37=\"1\" a38=\"1\" a39=\"1\" a40=\"1\" a41=\"1\" a42=\"1\" a43=\"1\" a44=\"1\" a45=\"1\" a46=\"1\" a47=\"1\" a48=\"1\" a49=\"1\" a50=\"1\" a51=\"1\" a52=\"1\" a53=\"1\" a54=\"1\" a55=\"1\" a56=\"1\" a57=\"1\" a58=\"1\" a59=\"1\" a60=\"1\" a61=\"1\" a62=\"1\" a63=\"1\" a64=\"1\" a65=\"1\" a66=\"1\" a67=\"1\" a68=\"1\" a69=\"1\" a70=\"1\" a71=\"1\" a72=\"1\" a73=\"1\" a74=\"1\" a75=\"1\" a76=\"1\" a77=\"1\" a78=\"1\" a79=\"1\" a80=\"1\" a81=\"1\" a82=\"1\" a83=\"1\" a84=\"1\" a85=\"1\" a86=\"1\" a87=\"1\" a88=\"1\" a89=\"1\" a90=\"1\" a91=\"1\" a92=\"1\" a93=\"1\" a94=\"1\" a95=\"1\" a96=\"1\" a97=\"1\" a98=\"1\" a99=\"1\" a100=\"1\" a101=\"1\" a102=\"1\" a103=\"1\" a104=\"1\" a105=\"1\" a106=\"1\" a107=\"1\" a108=\"1\" a109=\"1\" a110=\"1\" a111=\"1\" a112=\"1\" a113=\"1\" a114=\"1\" a115=\"1\" a116=\"1\" a117=\"1\" a118=\"1\" a119=\"1\" a120=\"1\" a121=\"1\" a122=\"1\" a123=\"1\" a124=\"1\" a125=\"1\" a126=\"1\" a127=\"1\" a128=\"1\" a129=\"1\" a130=\"1\" a131=\"1\" a132=\"1\" a133=\"1\" a134=\"1\" a135=\"1\" a136=\"1\" a137=\"1\" a138=\"1\" a139=\"1\" a140=\"1\" a141=\"1\" a142=\"1\" a143=\"1\" a144=\"1\" a145=\"1\" a146=\"1\" a147=\"1\" a148=\"1\" a149=\"1\" a150=\"1\" a151=\"1\" a152=\"1\" a153=\"1\" a154=\"1\" a155=\"1\" a156=\"1\" a157=\"1\" a158=\"1\" a159=\"1\" a160=\"1\" a161=\"1\" a162=\"1\" a163=\"1\" a164=\"1\" a165=\"1\" a166=\"1\" a167=\"1\" a168=\"1\" a169=\"1\" a170=\"1\" a171=\"1\" a172=\"1\" a173=\"1\" a174=\"1\" a175=\"1\" a176=\"1\" a177=\"1\" a178=\"1\" a179=\"1\" a180=\"1\" a181=\"1\" a182=\"1\" a183=\"1\" a184=\"1\" a185=\"1\" a186=\"1\" a187=\"1\" a188=\"1\" a189=\"1\" a190=\"1\" a191=\"1\" a192=\"1\" a193=\"1\" a194=\"1\" a195=\"1\" a196=\"1\" a197=\"1\" a198=\"1\" a199=\"1\" a200=\"1\" a201=\"1\" a202=\"1\" a203=\"1\" a204=\"1\" a205=\"1\" a206=\"1\" a207=\"1\" a208=\"1\" a209=\"1\" a210=\"1\" a211=\"1\" a212=\"1\" a213=\"1\" a214=\"1\" a215=\"1\" a216=\"1\" a217=\"1\" a218=\"1\" a219=\"1\" a220=\"1\" a221=\"1\" a222=\"1\" a223=\"1\" a224=\"1\" a225=\"1\" a226=\"1\" a227=\"1\" a228=\"1\" a229=\"1\" a230=\"1\" a231=\"1\" a232=\"1\" a233=\"1\" a234=\"1\" a235=\"1\" a236=\"1\" a237=\"1\" a238=\"1\" a239=\"1\" a240=\"1\" a241=\"1\" a242=\"1\" a243=\"1\" a244=\"1\" a245=\"1\" a246=\"1\" a247=\"1\" a248=\"1\" a249=\"1\" a250=\"1\" a251=\"1\" a252=\"1\" a253=\"1\" a254=\"1\" a255=\"1\" a256=\"1\" a257=\"1\" a258=\"1\" a259=\"1\" a260=\"1\" a261=\"1\" a262=\"1\" a263=\"1\" a264=\"1\" a265=\"1\" a266=\"1\" a267=\"1\" a268=\"1\" a269=\"1\" a270=\"1\" a271=\"1\" a272=\"1\" a273=\"1\" a274=\"1\" a275=\"1\" a276=\"1\" a277=\"1\" a278=\"1\" a279=\"1\" a280=\"1\" a281=\"1\" a282=\"1\" a283=\"1\" a284=\"1\" a285=\"1\" a286=\"1\" a287=\"1\" a288=\"1\" a289=\"1\" a290=\"1\" a291=\"1\" a292=\"1\" a293=\"1\" a294=\"1\" a295=\"1\" a296=\"1\" a297=\"1\" a298=\"1\" a299=\"1\" a300=\"1\" a301=\"1\" a302=\"1\" a303=\"1\" a304=\"1\" a305=\"1\" a306=\"1\" a307=\"1\" a308=\"1\" a309=\"1\" a310=\"1\" a311=\"1\" a312=\"1\" a313=\"1\" a314=\"1\" a315=\"1\" a316=\"1\" a317=\"1\" a318=\"1\" a319=\"1\" a320=\"1\" a321=\"1\" a322=\"1\" a323=\"1\" a324=\"1\" a325=\"1\" a326=\"1\" a327=\"1\" a328=\"1\" a329=\"1\" a330=\"1\" a331=\"1\" a332=\"1\" a333=\"1\" a334=\"1\" a335=\"1\" a336=\"1\" a337=\"1\" a338=\"1\" a339=\"1\" a340=\"1\" a341=\"1\" a342=\"1\" a343=\"1\" a344=\"1\" a345=\"1\" a346=\"1\" a347=\"1\" a348=\"1\" a349=\"1\" a350=\"1\" a351=\"1\" a352=\"1\" a353=\"1\" a354=\"1\" a355=\"1\" a356=\"1\" a357=\"1\" a358=\"1\" a359=\"1\" a360=\"1\" a361=\"1\" a362=\"1\" a363=\"1\" a364=\"1\" a365=\"1\" a366=\"1\" a367=\"1\" a368=\"1\" a369=\"1\" a370=\"1\" a371=\"1\" a372=\"1\" a373=\"1\" a374=\"1\" a375=\"1\" a376=\"1\" a377=\"1\" a378=\"1\" a379=\"1\" a380=\"1\" a381=\"1\" a382=\"1\" a383=\"1\" a384=\"1\" a385=\"1\" a386=\"1\" a387=\"1\" a388=\"1\" a389=\"1\" a390=\"1\" a391=\"1\" a392=\"1\" a393=\"1\" a394=\"1\" a395=\"1\" a396=\"1\" a397=\"1\" a398=\"1\" a399=\"1\"/></rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 400,
+      "debug_log": "XML parsing error: XML: Argument names and values exceed the limit of 65536 bytes for a 3899 byte request body"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500710,phase:1,pass,nolog,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500711,phase:2,deny,status:400,log,msg:'%{REQBODY_ERROR_MSG}'\"",
+      "SecRule &ARGS \"@eq 401\" \"id:500712,phase:2,deny,status:403,log\""
+    ],
+    "resource": "libxml2"
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "XML: namespace declarations on a long element path are bounded",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "6299"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr><e xmlns:p0=\"u\" xmlns:p1=\"u\" xmlns:p2=\"u\" xmlns:p3=\"u\" xmlns:p4=\"u\" xmlns:p5=\"u\" xmlns:p6=\"u\" xmlns:p7=\"u\" xmlns:p8=\"u\" xmlns:p9=\"u\" xmlns:p10=\"u\" xmlns:p11=\"u\" xmlns:p12=\"u\" xmlns:p13=\"u\" xmlns:p14=\"u\" xmlns:p15=\"u\" xmlns:p16=\"u\" xmlns:p17=\"u\" xmlns:p18=\"u\" xmlns:p19=\"u\" xmlns:p20=\"u\" xmlns:p21=\"u\" xmlns:p22=\"u\" xmlns:p23=\"u\" xmlns:p24=\"u\" xmlns:p25=\"u\" xmlns:p26=\"u\" xmlns:p27=\"u\" xmlns:p28=\"u\" xmlns:p29=\"u\" xmlns:p30=\"u\" xmlns:p31=\"u\" xmlns:p32=\"u\" xmlns:p33=\"u\" xmlns:p34=\"u\" xmlns:p35=\"u\" xmlns:p36=\"u\" xmlns:p37=\"u\" xmlns:p38=\"u\" xmlns:p39=\"u\" xmlns:p40=\"u\" xmlns:p41=\"u\" xmlns:p42=\"u\" xmlns:p43=\"u\" xmlns:p44=\"u\" xmlns:p45=\"u\" xmlns:p46=\"u\" xmlns:p47=\"u\" xmlns:p48=\"u\" xmlns:p49=\"u\" xmlns:p50=\"u\" xmlns:p51=\"u\" xmlns:p52=\"u\" xmlns:p53=\"u\" xmlns:p54=\"u\" xmlns:p55=\"u\" xmlns:p56=\"u\" xmlns:p57=\"u\" xmlns:p58=\"u\" xmlns:p59=\"u\" xmlns:p60=\"u\" xmlns:p61=\"u\" xmlns:p62=\"u\" xmlns:p63=\"u\" xmlns:p64=\"u\" xmlns:p65=\"u\" xmlns:p66=\"u\" xmlns:p67=\"u\" xmlns:p68=\"u\" xmlns:p69=\"u\" xmlns:p70=\"u\" xmlns:p71=\"u\" xmlns:p72=\"u\" xmlns:p73=\"u\" xmlns:p74=\"u\" xmlns:p75=\"u\" xmlns:p76=\"u\" xmlns:p77=\"u\" xmlns:p78=\"u\" xmlns:p79=\"u\" xmlns:p80=\"u\" xmlns:p81=\"u\" xmlns:p82=\"u\" xmlns:p83=\"u\" xmlns:p84=\"u\" xmlns:p85=\"u\" xmlns:p86=\"u\" xmlns:p87=\"u\" xmlns:p88=\"u\" xmlns:p89=\"u\" xmlns:p90=\"u\" xmlns:p91=\"u\" xmlns:p92=\"u\" xmlns:p93=\"u\" xmlns:p94=\"u\" xmlns:p95=\"u\" xmlns:p96=\"u\" xmlns:p97=\"u\" xmlns:p98=\"u\" xmlns:p99=\"u\" xmlns:p100=\"u\" xmlns:p101=\"u\" xmlns:p102=\"u\" xmlns:p103=\"u\" xmlns:p104=\"u\" xmlns:p105=\"u\" xmlns:p106=\"u\" xmlns:p107=\"u\" xmlns:p108=\"u\" xmlns:p109=\"u\" xmlns:p110=\"u\" xmlns:p111=\"u\" xmlns:p112=\"u\" xmlns:p113=\"u\" xmlns:p114=\"u\" xmlns:p115=\"u\" xmlns:p116=\"u\" xmlns:p117=\"u\" xmlns:p118=\"u\" xmlns:p119=\"u\" xmlns:p120=\"u\" xmlns:p121=\"u\" xmlns:p122=\"u\" xmlns:p123=\"u\" xmlns:p124=\"u\" xmlns:p125=\"u\" xmlns:p126=\"u\" xmlns:p127=\"u\" xmlns:p128=\"u\" xmlns:p129=\"u\" xmlns:p130=\"u\" xmlns:p131=\"u\" xmlns:p132=\"u\" xmlns:p133=\"u\" xmlns:p134=\"u\" xmlns:p135=\"u\" xmlns:p136=\"u\" xmlns:p137=\"u\" xmlns:p138=\"u\" xmlns:p139=\"u\" xmlns:p140=\"u\" xmlns:p141=\"u\" xmlns:p142=\"u\" xmlns:p143=\"u\" xmlns:p144=\"u\" xmlns:p145=\"u\" xmlns:p146=\"u\" xmlns:p147=\"u\" xmlns:p148=\"u\" xmlns:p149=\"u\" xmlns:p150=\"u\" xmlns:p151=\"u\" xmlns:p152=\"u\" xmlns:p153=\"u\" xmlns:p154=\"u\" xmlns:p155=\"u\" xmlns:p156=\"u\" xmlns:p157=\"u\" xmlns:p158=\"u\" xmlns:p159=\"u\" xmlns:p160=\"u\" xmlns:p161=\"u\" xmlns:p162=\"u\" xmlns:p163=\"u\" xmlns:p164=\"u\" xmlns:p165=\"u\" xmlns:p166=\"u\" xmlns:p167=\"u\" xmlns:p168=\"u\" xmlns:p169=\"u\" xmlns:p170=\"u\" xmlns:p171=\"u\" xmlns:p172=\"u\" xmlns:p173=\"u\" xmlns:p174=\"u\" xmlns:p175=\"u\" xmlns:p176=\"u\" xmlns:p177=\"u\" xmlns:p178=\"u\" xmlns:p179=\"u\" xmlns:p180=\"u\" xmlns:p181=\"u\" xmlns:p182=\"u\" xmlns:p183=\"u\" xmlns:p184=\"u\" xmlns:p185=\"u\" xmlns:p186=\"u\" xmlns:p187=\"u\" xmlns:p188=\"u\" xmlns:p189=\"u\" xmlns:p190=\"u\" xmlns:p191=\"u\" xmlns:p192=\"u\" xmlns:p193=\"u\" xmlns:p194=\"u\" xmlns:p195=\"u\" xmlns:p196=\"u\" xmlns:p197=\"u\" xmlns:p198=\"u\" xmlns:p199=\"u\" xmlns:p200=\"u\" xmlns:p201=\"u\" xmlns:p202=\"u\" xmlns:p203=\"u\" xmlns:p204=\"u\" xmlns:p205=\"u\" xmlns:p206=\"u\" xmlns:p207=\"u\" xmlns:p208=\"u\" xmlns:p209=\"u\" xmlns:p210=\"u\" xmlns:p211=\"u\" xmlns:p212=\"u\" xmlns:p213=\"u\" xmlns:p214=\"u\" xmlns:p215=\"u\" xmlns:p216=\"u\" xmlns:p217=\"u\" xmlns:p218=\"u\" xmlns:p219=\"u\" xmlns:p220=\"u\" xmlns:p221=\"u\" xmlns:p222=\"u\" xmlns:p223=\"u\" xmlns:p224=\"u\" xmlns:p225=\"u\" xmlns:p226=\"u\" xmlns:p227=\"u\" xmlns:p228=\"u\" xmlns:p229=\"u\" xmlns:p230=\"u\" xmlns:p231=\"u\" xmlns:p232=\"u\" xmlns:p233=\"u\" xmlns:p234=\"u\" xmlns:p235=\"u\" xmlns:p236=\"u\" xmlns:p237=\"u\" xmlns:p238=\"u\" xmlns:p239=\"u\" xmlns:p240=\"u\" xmlns:p241=\"u\" xmlns:p242=\"u\" xmlns:p243=\"u\" xmlns:p244=\"u\" xmlns:p245=\"u\" xmlns:p246=\"u\" xmlns:p247=\"u\" xmlns:p248=\"u\" xmlns:p249=\"u\" xmlns:p250=\"u\" xmlns:p251=\"u\" xmlns:p252=\"u\" xmlns:p253=\"u\" xmlns:p254=\"u\" xmlns:p255=\"u\" xmlns:p256=\"u\" xmlns:p257=\"u\" xmlns:p258=\"u\" xmlns:p259=\"u\" xmlns:p260=\"u\" xmlns:p261=\"u\" xmlns:p262=\"u\" xmlns:p263=\"u\" xmlns:p264=\"u\" xmlns:p265=\"u\" xmlns:p266=\"u\" xmlns:p267=\"u\" xmlns:p268=\"u\" xmlns:p269=\"u\" xmlns:p270=\"u\" xmlns:p271=\"u\" xmlns:p272=\"u\" xmlns:p273=\"u\" xmlns:p274=\"u\" xmlns:p275=\"u\" xmlns:p276=\"u\" xmlns:p277=\"u\" xmlns:p278=\"u\" xmlns:p279=\"u\" xmlns:p280=\"u\" xmlns:p281=\"u\" xmlns:p282=\"u\" xmlns:p283=\"u\" xmlns:p284=\"u\" xmlns:p285=\"u\" xmlns:p286=\"u\" xmlns:p287=\"u\" xmlns:p288=\"u\" xmlns:p289=\"u\" xmlns:p290=\"u\" xmlns:p291=\"u\" xmlns:p292=\"u\" xmlns:p293=\"u\" xmlns:p294=\"u\" xmlns:p295=\"u\" xmlns:p296=\"u\" xmlns:p297=\"u\" xmlns:p298=\"u\" xmlns:p299=\"u\" xmlns:p300=\"u\" xmlns:p301=\"u\" xmlns:p302=\"u\" xmlns:p303=\"u\" xmlns:p304=\"u\" xmlns:p305=\"u\" xmlns:p306=\"u\" xmlns:p307=\"u\" xmlns:p308=\"u\" xmlns:p309=\"u\" xmlns:p310=\"u\" xmlns:p311=\"u\" xmlns:p312=\"u\" xmlns:p313=\"u\" xmlns:p314=\"u\" xmlns:p315=\"u\" xmlns:p316=\"u\" xmlns:p317=\"u\" xmlns:p318=\"u\" xmlns:p319=\"u\" xmlns:p320=\"u\" xmlns:p321=\"u\" xmlns:p322=\"u\" xmlns:p323=\"u\" xmlns:p324=\"u\" xmlns:p325=\"u\" xmlns:p326=\"u\" xmlns:p327=\"u\" xmlns:p328=\"u\" xmlns:p329=\"u\" xmlns:p330=\"u\" xmlns:p331=\"u\" xmlns:p332=\"u\" xmlns:p333=\"u\" xmlns:p334=\"u\" xmlns:p335=\"u\" xmlns:p336=\"u\" xmlns:p337=\"u\" xmlns:p338=\"u\" xmlns:p339=\"u\" xmlns:p340=\"u\" xmlns:p341=\"u\" xmlns:p342=\"u\" xmlns:p343=\"u\" xmlns:p344=\"u\" xmlns:p345=\"u\" xmlns:p346=\"u\" xmlns:p347=\"u\" xmlns:p348=\"u\" xmlns:p349=\"u\" xmlns:p350=\"u\" xmlns:p351=\"u\" xmlns:p352=\"u\" xmlns:p353=\"u\" xmlns:p354=\"u\" xmlns:p355=\"u\" xmlns:p356=\"u\" xmlns:p357=\"u\" xmlns:p358=\"u\" xmlns:p359=\"u\" xmlns:p360=\"u\" xmlns:p361=\"u\" xmlns:p362=\"u\" xmlns:p363=\"u\" xmlns:p364=\"u\" xmlns:p365=\"u\" xmlns:p366=\"u\" xmlns:p367=\"u\" xmlns:p368=\"u\" xmlns:p369=\"u\" xmlns:p370=\"u\" xmlns:p371=\"u\" xmlns:p372=\"u\" xmlns:p373=\"u\" xmlns:p374=\"u\" xmlns:p375=\"u\" xmlns:p376=\"u\" xmlns:p377=\"u\" xmlns:p378=\"u\" xmlns:p379=\"u\" xmlns:p380=\"u\" xmlns:p381=\"u\" xmlns:p382=\"u\" xmlns:p383=\"u\" xmlns:p384=\"u\" xmlns:p385=\"u\" xmlns:p386=\"u\" xmlns:p387=\"u\" xmlns:p388=\"u\" xmlns:p389=\"u\" xmlns:p390=\"u\" xmlns:p391=\"u\" xmlns:p392=\"u\" xmlns:p393=\"u\" xmlns:p394=\"u\" xmlns:p395=\"u\" xmlns:p396=\"u\" xmlns:p397=\"u\" xmlns:p398=\"u\" xmlns:p399=\"u\"/></rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 400,
+      "debug_log": "XML parsing error: XML: Argument names and values exceed the limit of 65536 bytes for a 6299 byte request body"
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecParseXmlIntoArgs On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500710,phase:1,pass,nolog,ctl:requestBodyProcessor=XML\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500711,phase:2,deny,status:400,log,msg:'%{REQBODY_ERROR_MSG}'\"",
+      "SecRule &ARGS \"@eq 401\" \"id:500712,phase:2,deny,status:403,log\""
+    ],
+    "resource": "libxml2"
   }
 ]
