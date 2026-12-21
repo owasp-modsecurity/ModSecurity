@@ -584,6 +584,23 @@ static int multipart_process_part_header(modsec_rec *msr, char **error_msg) {
         msr->mpd->flag_lf_line = 1;
     }
 
+    /* A CR is allowed only in the CRLF that ends the line. Backends that
+     * end a header line at a bare CR read the part headers differently.
+     */
+    {
+        int content_len = len;
+        if ((content_len > 0) && (msr->mpd->buf[content_len - 1] == '\n')) {
+            content_len--;
+            if ((content_len > 0) && (msr->mpd->buf[content_len - 1] == '\r')) {
+                content_len--;
+            }
+        }
+        if ((content_len > 0) && (memchr(msr->mpd->buf, '\r', content_len) != NULL)) {
+            msr->mpd->flag_invalid_part = 1;
+            msr_log(msr, 4, "Multipart: Warning: CR not followed by LF in a part header line.");
+        }
+    }
+
     /* Is this an empty line? */
     if (   ((msr->mpd->buf[0] == '\r')
                 &&(msr->mpd->buf[1] == '\n')
