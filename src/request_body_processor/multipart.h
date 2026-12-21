@@ -309,6 +309,7 @@ class Multipart {
     int m_flag_invalid_part;
     int m_flag_invalid_header_folding;
     int m_flag_file_limit_exceeded;
+    int m_flag_nested_multipart;
 
  private:
     std::string m_header;

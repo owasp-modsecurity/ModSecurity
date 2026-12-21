@@ -174,6 +174,7 @@ Multipart::Multipart(const std::string &header, Transaction *transaction)
     m_flag_invalid_part(0),
     m_flag_invalid_header_folding(0),
     m_flag_file_limit_exceeded(0),
+    m_flag_nested_multipart(0),
     m_header(header),
     m_transaction(transaction) { }
 
@@ -1071,6 +1072,64 @@ int Multipart::process_part_header(std::string *error, int offset) {
             m_mpp->m_type = MULTIPART_FORMDATA;
         }
 
+        /* A part that declares a multipart media type of its own holds a
+         * nested multipart body. It is not parsed (at any depth), so the
+         * files inside it never reach FILES, while some backends unpack
+         * them, whatever the part's filename says. Report every such
+         * part; its body is still passed on as an opaque value (ARGS, or
+         * FILES for a file part), and its headers to
+         * MULTIPART_PART_HEADERS.
+         * MULTIPART_INVALID_PART makes the reason visible in the message
+         * of the recommended strict-validation rule.
+         *
+         * This also rejects an ordinary saved web page (.mht), which is
+         * uploaded as a file part with multipart/related; a site that
+         * accepts such uploads needs an exception.
+         */
+        if (m_mpp->m_headers.count("Content-Type") > 0) {
+            const std::string &part_ct =
+                m_mpp->m_headers.at("Content-Type").second;
+            /* Skip every leading byte up to 0x20 and every leading byte
+             * from 0x80 up: backends trim control characters and
+             * (Unicode) white space from a header value before they read
+             * the media type.
+             */
+            size_t ct_start = 0;
+            while (ct_start < part_ct.size()
+                && (static_cast<unsigned char>(part_ct[ct_start]) <= 0x20
+                    || static_cast<unsigned char>(part_ct[ct_start])
+                        >= 0x80)) {
+                ct_start++;
+            }
+            /* A multipart media type, matched case-insensitively:
+             * "multipart" followed by '/', by ';', by a skipped byte or
+             * by the end of the value (a bare "multipart"). If the
+             * first 9 bytes match, media_type[9] exists: it is the next
+             * byte or the terminating NUL.
+             */
+            const unsigned char *media_type =
+                reinterpret_cast<const unsigned char *>(part_ct.c_str())
+                + ct_start;
+            if ((strncasecmp(reinterpret_cast<const char *>(media_type),
+                    "multipart", 9) == 0)
+                && ((media_type[9] == '/') || (media_type[9] == ';')
+                    || (media_type[9] <= 0x20)
+                    || (media_type[9] >= 0x80))) {
+                std::string msg("Multipart: Invalid part (nested " \
+                    "multipart body is not inspected): name \""
+                    + utils::string::toHexIfNeeded(m_mpp->m_name, true)
+                    + "\", Content-Type: "
+                    + utils::string::toHexIfNeeded(part_ct, true));
+                if (m_flag_nested_multipart == 0) {
+                    ms_dbg_a(m_transaction, 3, msg);
+                } else {
+                    ms_dbg_a(m_transaction, 4, msg);
+                }
+                m_flag_nested_multipart = 1;
+                m_flag_invalid_part = 1;
+            }
+        }
+
         m_mpp_state = 1;
         m_mpp_substate_part_data_read = 0;
         m_mpp->m_last_header_name.assign("");
@@ -1405,6 +1464,11 @@ int Multipart::multipart_complete(std::string *error) {
             "Multipart: Warning: invalid header folding used.");
     }
 
+    if (m_flag_nested_multipart) {
+        ms_dbg_a(m_transaction, 4,
+            "Multipart: Warning: nested multipart part not inspected.");
+    }
+
     m_transaction->m_variableMultipartStrictError.set(
         std::to_string(m_flag_error || m_flag_boundary_quoted != 0
         || m_flag_boundary_whitespace != 0 || m_flag_data_before != 0
@@ -1412,7 +1476,8 @@ int Multipart::multipart_complete(std::string *error) {
         || m_flag_header_folding != 0  || m_flag_lf_line != 0
         || m_flag_missing_semicolon != 0 || m_flag_invalid_quoting != 0
         || m_flag_invalid_part != 0 || m_flag_invalid_header_folding != 0
-        || m_flag_file_limit_exceeded != 0), m_transaction->m_variableOffset);
+        || m_flag_file_limit_exceeded != 0
+        || m_flag_nested_multipart != 0), m_transaction->m_variableOffset);
 
 
     if ((m_seen_data != 0) && (m_is_complete == 0)) {
