@@ -44,6 +44,9 @@ struct xml_data {
 
     unsigned int            well_formed;
 
+    /* set when the body has a DTD internal subset (refused) */
+    unsigned int            dtd_rejected;
+
     /* error reporting and XML array flag */
     char                   *xml_error;
 

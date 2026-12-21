@@ -150,6 +150,109 @@ xml_unload_external_entity(const char *URI, xmlCharEncoding enc)    {
     return NULL;
 }
 
+/**
+ * A request body with an internal DTD subset is refused: its entity and
+ * attribute-list declarations would make the tree (and the ARGS view) differ
+ * from what the application's parser reads, and expanding them costs memory
+ * and CPU. Every internal subset is refused, an empty one too; a DOCTYPE with
+ * only an external identifier is accepted (the external subset is never
+ * loaded). The parser is stopped at the DOCTYPE, so nothing after it is
+ * parsed.
+ */
+static void xml_reject_internal_subset(modsec_rec *msr, xmlParserCtxtPtr ctxt) {
+    msr->xml->dtd_rejected = 1;
+    if (msr->xml->xml_error == NULL) {
+        msr->xml->xml_error = apr_psprintf(msr->mp,
+            "XML: DTD internal subset is not allowed.");
+    }
+    if (ctxt != NULL) {
+        xmlStopParser(ctxt);
+    }
+}
+
+/**
+ * libxml2 calls internalSubset right after the DOCTYPE name and external
+ * identifier; the next byte is '[' when an internal subset follows.
+ */
+static int xml_doctype_has_internal_subset(xmlParserCtxtPtr ctxt) {
+    return (ctxt != NULL && ctxt->input != NULL && ctxt->input->cur != NULL
+        && *ctxt->input->cur == '[');
+}
+
+/* Tree parser: userData is the parser context, _private is msr. */
+static void xml_tree_on_internal_subset(void *ctx, const xmlChar *name,
+    const xmlChar *ExternalID, const xmlChar *SystemID)
+{
+    xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
+    modsec_rec *msr;
+
+    assert(ctxt != NULL);
+    msr = (modsec_rec *)ctxt->_private;
+    assert(msr != NULL);
+
+    if (xml_doctype_has_internal_subset(ctxt)) {
+        xml_reject_internal_subset(msr, ctxt);
+        return;
+    }
+    xmlSAX2InternalSubset(ctx, name, ExternalID, SystemID);
+}
+
+/* Defence in depth: the parser stops at the DOCTYPE, so no declaration
+ * reaches these handlers; if one ever did, it is refused as well. */
+static void xml_tree_on_entity_decl(void *ctx, const xmlChar *name, int type,
+    const xmlChar *publicId, const xmlChar *systemId, xmlChar *content)
+{
+    xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
+    assert(ctxt != NULL);
+    assert(ctxt->_private != NULL);
+    xml_reject_internal_subset((modsec_rec *)ctxt->_private, ctxt);
+}
+
+static void xml_tree_on_attribute_decl(void *ctx, const xmlChar *elem,
+    const xmlChar *fullname, int type, int def, const xmlChar *defaultValue,
+    xmlEnumerationPtr tree)
+{
+    xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
+    assert(ctxt != NULL);
+    assert(ctxt->_private != NULL);
+    if (tree != NULL) {
+        xmlFreeEnumeration(tree);
+    }
+    xml_reject_internal_subset((modsec_rec *)ctxt->_private, ctxt);
+}
+
+/* ARGS (SAX) parser: userData is msr. */
+static void msc_xml_on_internal_subset(void *ctx, const xmlChar *name,
+    const xmlChar *ExternalID, const xmlChar *SystemID)
+{
+    modsec_rec *msr = (modsec_rec *)ctx;
+
+    assert(msr != NULL);
+    if (xml_doctype_has_internal_subset(msr->xml->parsing_ctx_arg)) {
+        xml_reject_internal_subset(msr, msr->xml->parsing_ctx_arg);
+    }
+}
+
+static void msc_xml_on_entity_decl(void *ctx, const xmlChar *name, int type,
+    const xmlChar *publicId, const xmlChar *systemId, xmlChar *content)
+{
+    modsec_rec *msr = (modsec_rec *)ctx;
+    assert(msr != NULL);
+    xml_reject_internal_subset(msr, msr->xml->parsing_ctx_arg);
+}
+
+static void msc_xml_on_attribute_decl(void *ctx, const xmlChar *elem,
+    const xmlChar *fullname, int type, int def, const xmlChar *defaultValue,
+    xmlEnumerationPtr tree)
+{
+    modsec_rec *msr = (modsec_rec *)ctx;
+    assert(msr != NULL);
+    if (tree != NULL) {
+        xmlFreeEnumeration(tree);
+    }
+    xml_reject_internal_subset(msr, msr->xml->parsing_ctx_arg);
+}
+
 
 /**
  * Initialise XML parser.
@@ -181,6 +284,9 @@ int xml_init(modsec_rec *msr, char **error_msg) {
         msr->xml->sax_handler->startElementNs = msc_xml_on_start_elementns;
         msr->xml->sax_handler->endElementNs = msc_xml_on_end_elementns;
         msr->xml->sax_handler->characters = msc_xml_on_characters;
+        msr->xml->sax_handler->internalSubset = msc_xml_on_internal_subset;
+        msr->xml->sax_handler->entityDecl = msc_xml_on_entity_decl;
+        msr->xml->sax_handler->attributeDecl = msc_xml_on_attribute_decl;
 
         // set the parser state struct
         msr->xml->xml_parser_state                  = apr_pcalloc(msr->mp, sizeof(msc_xml_parser_state));
@@ -252,6 +358,17 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to create parsing context.");
                 return -1;
             }
+            /* The context owns its copy of the default SAX2 handler. */
+            msr->xml->parsing_ctx->_private = msr;
+            msr->xml->parsing_ctx->sax->internalSubset = xml_tree_on_internal_subset;
+            msr->xml->parsing_ctx->sax->entityDecl = xml_tree_on_entity_decl;
+            msr->xml->parsing_ctx->sax->attributeDecl = xml_tree_on_attribute_decl;
+            /* Never load the external subset, validate or substitute
+             * entities, whatever the process-wide libxml2 defaults are (the
+             * options not given are turned off), and never fetch anything
+             * over the network. */
+            msr->xml->parsing_ctx->sax->externalSubset = NULL;
+            xmlCtxtUseOptions(msr->xml->parsing_ctx, XML_PARSE_NONET);
         }
         if (msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_OFF) {
             msr->xml->parsing_ctx_arg = xmlCreatePushParserCtxt(
@@ -264,6 +381,7 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to create parsing context for ARGS.");
                 return -1;
             }
+            xmlCtxtUseOptions(msr->xml->parsing_ctx_arg, XML_PARSE_NONET);
         }
     } else {
 
@@ -272,6 +390,10 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
         if (msr->xml->parsing_ctx != NULL &&
             msr->txcfg->parse_xml_into_args != MSC_XML_ARGS_ONLYARGS) {
             xmlParseChunk(msr->xml->parsing_ctx, buf, size, 0);
+            if (msr->xml->dtd_rejected) {
+                *error_msg = msr->xml->xml_error;
+                return -1;
+            }
             if (msr->xml->parsing_ctx->wellFormed != 1) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
@@ -303,9 +425,10 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
  * Frees the ARGS (SAX) parser context and the document libxml2 may have
  * attached to it. Even in SAX mode libxml2 creates ctxt->myDoc to keep the
  * internal general entity declarations of the DTD in, and
- * xmlFreeParserCtxt() does not free it. libxml2 before 2.13 never frees it
- * itself in a push parse; later versions do, but not after a
- * well-formedness error or xmlStopParser().
+ * xmlFreeParserCtxt() does not free it. A body with an internal subset is
+ * now refused before any declaration is parsed, so this is defensive
+ * cleanup: libxml2 before 2.13 never frees it itself in a push parse; later
+ * versions do, but not after a well-formedness error or xmlStopParser().
  */
 static void xml_free_args_parser(modsec_rec *msr) {
     if (msr->xml->parsing_ctx_arg == NULL) {
@@ -341,9 +464,17 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             /* Clean up everything else. */
             xmlFreeParserCtxt(msr->xml->parsing_ctx);
             msr->xml->parsing_ctx = NULL;
+            if (msr->xml->dtd_rejected) {
+                /* The parser stopped at the DOCTYPE: drop the partial tree. */
+                msr->xml->well_formed = 0;
+                if (msr->xml->doc != NULL) {
+                    xmlFreeDoc(msr->xml->doc);
+                    msr->xml->doc = NULL;
+                }
+            }
             msr_log(msr, 4, "XML: Parsing complete (well_formed %u).", msr->xml->well_formed);
 
-            if (msr->xml->well_formed != 1) {
+            if (!msr->xml->dtd_rejected && msr->xml->well_formed != 1) {
                 *error_msg = apr_psprintf(msr->mp, "XML: Failed to parse document.");
                 return -1;
             }
@@ -355,7 +486,7 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
 
             xml_free_args_parser(msr);
 
-            if (rc != 0) {
+            if (!msr->xml->dtd_rejected && rc != 0) {
                 if (msr->xml->xml_error) {
                     *error_msg = msr->xml->xml_error;
                 }
@@ -366,6 +497,17 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
             }
         }
 
+        /* A refused internal subset is a request body error for the rules
+         * of phase 2 (REQBODY_ERROR, rule 200002), not a failure of the
+         * request: returning -1 here would end the request with 500 before
+         * phase 2, also with SecRuleEngine DetectionOnly. This is also what
+         * happens when the DOCTYPE arrives after the first input chunk. */
+        if (msr->xml->dtd_rejected) {
+            msr->msc_reqbody_error = 1;
+            msr->msc_reqbody_error_msg = apr_psprintf(msr->mp,
+                "XML parsing error: %s", msr->xml->xml_error);
+            msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+        }
     }
 
     return 1;

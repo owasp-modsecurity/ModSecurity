@@ -703,8 +703,14 @@ static int var_xml_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
     /* Is there an XML document tree at all? */
     if ((msr->xml == NULL)||(msr->xml->doc == NULL)) {
-        /* Sorry, we've got nothing to give! */
-        return 0;
+        /* The XML processor ran, but refused the body or failed on it
+         * (REQBODY_ERROR), so there is no tree. XML without an XPath
+         * expression is still given, so that @validateDTD and
+         * @validateSchema see the body and report it as not valid. */
+        if ((var->param != NULL)||(msr->xml == NULL)||(!msr->msc_reqbody_error)) {
+            /* Sorry, we've got nothing to give! */
+            return 0;
+        }
     }
 
     if (var->param == NULL) {
