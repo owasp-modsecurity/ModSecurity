@@ -18,6 +18,7 @@
 #include <list>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #ifndef SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
 #define SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
@@ -30,6 +31,9 @@ namespace RequestBodyProcessor {
 #define MULTIPART_BUF_SIZE 4096
 #define MULTIPART_FORMDATA 1
 #define MULTIPART_FILE 2
+
+#define BOUNDARY_SEARCH_AT_LINE_START 1
+#define BOUNDARY_SEARCH_MID_LINE 2
 
 
 struct MyHash {
@@ -235,6 +239,9 @@ class Multipart {
 
     void validate_quotes(const char *data, char quote);
 
+    void boundary_search_init();
+    void boundary_search_feed(char c);
+
     size_t m_reqbody_no_files_length;
     std::list<MultipartPart *> m_parts;
 
@@ -256,6 +263,21 @@ class Multipart {
     int m_bufleft;
 
     unsigned int m_buf_offset;
+
+    /* Search for "--" followed by the boundary anywhere in the body,
+     * one byte at a time, so that a line longer than the buffer, or a
+     * boundary split across two buffers, is searched too: the pattern,
+     * its failure table (Knuth-Morris-Pratt), the number of pattern
+     * bytes matched so far, the number of bytes of the current line seen
+     * so far, and where in its line a match in the current buffer
+     * started (BOUNDARY_SEARCH_AT_LINE_START and/or
+     * BOUNDARY_SEARCH_MID_LINE).
+     */
+    std::string m_boundary_search_pattern;
+    std::vector<size_t> m_boundary_search_failure;
+    size_t m_boundary_search_matched;
+    size_t m_boundary_search_line_pos;
+    int m_boundary_search_found;
 
     /* line ending status seen immediately before current position.
      * 0 = neither LF nor CR; 1 = prev char CR; 2 = prev char LF alone;

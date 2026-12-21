@@ -150,6 +150,9 @@ Multipart::Multipart(const std::string &header, Transaction *transaction)
     m_bufptr(NULL),
     m_bufleft(0),
     m_buf_offset(0),
+    m_boundary_search_matched(0),
+    m_boundary_search_line_pos(0),
+    m_boundary_search_found(0),
     m_crlf_state(0),
     m_crlf_state_buf_end(0),
     m_mpp(NULL),
@@ -357,6 +360,61 @@ static bool has_control_byte(const std::string &s) {
     return std::any_of(s.begin(), s.end(), [](unsigned char c) {
         return c < 0x20 || c == 0x7f;
     });
+}
+
+
+void Multipart::boundary_search_init() {
+    m_boundary_search_pattern = "--" + m_boundary;
+    m_boundary_search_failure.assign(m_boundary_search_pattern.size(), 0);
+    size_t k = 0;
+    for (size_t i = 1; i < m_boundary_search_pattern.size(); i++) {
+        while ((k > 0) && (m_boundary_search_pattern[i]
+            != m_boundary_search_pattern[k])) {
+            k = m_boundary_search_failure[k - 1];
+        }
+        if (m_boundary_search_pattern[i] == m_boundary_search_pattern[k]) {
+            k++;
+        }
+        m_boundary_search_failure[i] = k;
+    }
+    m_boundary_search_matched = 0;
+    m_boundary_search_line_pos = 0;
+    m_boundary_search_found = 0;
+}
+
+
+void Multipart::boundary_search_feed(char c) {
+    if (m_boundary_search_pattern.empty()) {
+        return;
+    }
+
+    /* the boundary cannot contain a line feed: a new line starts */
+    if (c == '\n') {
+        m_boundary_search_matched = 0;
+        m_boundary_search_line_pos = 0;
+        return;
+    }
+
+    m_boundary_search_line_pos++;
+
+    while ((m_boundary_search_matched > 0)
+        && (c != m_boundary_search_pattern[m_boundary_search_matched])) {
+        m_boundary_search_matched =
+            m_boundary_search_failure[m_boundary_search_matched - 1];
+    }
+    if (c == m_boundary_search_pattern[m_boundary_search_matched]) {
+        m_boundary_search_matched++;
+    }
+
+    if (m_boundary_search_matched == m_boundary_search_pattern.size()) {
+        if (m_boundary_search_line_pos == m_boundary_search_pattern.size()) {
+            m_boundary_search_found |= BOUNDARY_SEARCH_AT_LINE_START;
+        } else {
+            m_boundary_search_found |= BOUNDARY_SEARCH_MID_LINE;
+        }
+        m_boundary_search_matched =
+            m_boundary_search_failure[m_boundary_search_matched - 1];
+    }
 }
 
 
@@ -2006,6 +2064,8 @@ bool Multipart::init(std::string *error) {
             error->assign("Multipart: Invalid boundary in C-T (empty).");
             return false;
         }
+
+        boundary_search_init();
     } else { /* Could not find boundary in the C-T header. */
         m_flag_error = 1;
 
@@ -2076,6 +2136,8 @@ bool Multipart::process(const std::string& data, std::string *error,
             *(m_bufptr) = c;
             m_bufptr++;
             m_bufleft--;
+
+            boundary_search_feed(c);
         }
 
         /* until we either reach the end of the line
@@ -2229,30 +2291,36 @@ bool Multipart::process(const std::string& data, std::string *error,
                     }
                 }
             } else { /* We do not think the buffer contains a boundary. */
-                /* Look into the buffer to see if there's anything
-                 * there that resembles a boundary.
+                /* "--" and the boundary at the start of the line, but the
+                 * line was not tested as a boundary above.
                  */
-                if (m_buf_contains_line) {
-                    int i, len = (MULTIPART_BUF_SIZE - m_bufleft);
-                    char *p = m_buf;
-
-                    for (i = 0; i < len; i++) {
-                        if ((p[i] == '-') && (i + 1 < len)
-                            && (p[i + 1] == '-')) {
-                            if (strncmp(p + i + 2, m_boundary.c_str(),
-                                m_boundary.size()) == 0) {
-                                m_flag_unmatched_boundary = 1;
-                                if (m_boundary_count == 0) {
-                                    /* Preamble, not part data: the flag
-                                       must not be changed to 2 later. */
-                                    m_flag_unmatched_boundary_preamble = 1;
-                                }
-                                break;
-                            }
-                        }
+                if (m_boundary_search_found & BOUNDARY_SEARCH_AT_LINE_START) {
+                    m_flag_unmatched_boundary = 1;
+                    if (m_boundary_count == 0) {
+                        /* Preamble, not part data: the flag
+                           must not be changed to 2 later. */
+                        m_flag_unmatched_boundary_preamble = 1;
                     }
                 }
             }
+
+            /* "--" and the boundary inside a line, wherever the line was
+             * cut into buffers: a backend that does not require a line
+             * break before the boundary splits the part there.
+             */
+            if ((m_boundary_search_found & BOUNDARY_SEARCH_MID_LINE)
+                && (processed_as_boundary == 0)) {
+                m_flag_unmatched_boundary = 1;
+                if (m_boundary_count == 0) {
+                    /* Preamble, not part data: the flag
+                       must not be changed to 2 later. */
+                    m_flag_unmatched_boundary_preamble = 1;
+                }
+                m_flag_invalid_part = 1;
+                ms_dbg_a(m_transaction, 3,
+                    "Multipart: Invalid part (boundary inside a line).");
+            }
+            m_boundary_search_found = 0;
 
             /* Process as data if it was not a boundary. */
             if (processed_as_boundary == 0) {
