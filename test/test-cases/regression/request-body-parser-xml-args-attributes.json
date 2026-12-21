@@ -283,7 +283,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecParseXmlIntoArgs OnlyArgs: attribute default from an ATTLIST declaration reaches ARGS",
+    "title": "SecParseXmlIntoArgs OnlyArgs: ATTLIST declaration is refused, its default does not reach ARGS",
     "resource": "libxml2",
     "client": {
       "ip": "200.249.12.31",
@@ -316,14 +316,17 @@
       ]
     },
     "expected": {
-      "http_code": 403
+      "http_code": 400,
+      "debug_log": "XML parsing error: XML: DTD internal subset is not allowed\\."
     },
     "rules": [
       "SecRuleEngine On",
       "SecRequestBodyAccess On",
       "SecParseXmlIntoArgs OnlyArgs",
       "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500080,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
-      "SecRule ARGS:xml.r.@d \"@streq attack\" \"id:500420,phase:2,t:none,log,deny,status:403\""
+      "SecRule ARGS:xml.r.@d \"@streq attack\" \"id:500420,phase:2,t:none,log,deny,status:403\"",
+      "SecRule REQBODY_ERROR \"!@eq 0\" \"id:500421,phase:2,t:none,log,deny,status:400,msg:'%{REQBODY_ERROR_MSG}',chain\"",
+      "SecRule &ARGS:xml.r.@d \"@eq 0\" \"t:none\""
     ]
   },
   {
