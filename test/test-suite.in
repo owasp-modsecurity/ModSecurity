@@ -180,6 +180,7 @@ TESTS+=test/test-cases/regression/variable-MULTIPART_FILENAME.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_FILENAME-duplicate.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_FILENAME_CHARSET.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_INVALID_HEADER_FOLDING.json
+TESTS+=test/test-cases/regression/variable-MULTIPART_INVALID_PART.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_NAME.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_PART_HEADERS.json
 TESTS+=test/test-cases/regression/variable-MULTIPART_STRICT_ERROR.json

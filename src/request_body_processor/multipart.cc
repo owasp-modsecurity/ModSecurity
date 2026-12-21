@@ -1186,6 +1186,16 @@ int Multipart::process_part_header(std::string *error, int offset) {
         m_flag_lf_line = 1;
     }
 
+    /* A CR is allowed only in the CRLF that ends the line. Backends that
+     * end a header line at a bare CR read the part headers differently.
+     */
+    if ((len_without_termination > 0)
+        && (memchr(m_buf, '\r', len_without_termination) != NULL)) {
+        m_flag_invalid_part = 1;
+        ms_dbg_a(m_transaction, 4, "Multipart: Warning: CR not followed " \
+            "by LF in a part header line.");
+    }
+
     /* Is this an empty line? */
     if (((m_buf[0] == '\r') && (m_buf[1] == '\n') && (m_buf[2] == '\0'))
         || ((m_buf[0] == '\n') && (m_buf[1] == '\0'))) { /* Empty line. */
