@@ -46,6 +46,39 @@ namespace RequestBodyProcessor {
 static const char* mime_charset_special = "!#$%&+-^_`{}~";
 static const char* attr_char_special = "!#$&+-.^_`~";
 
+/**
+ * Checks the charset label of filename* and its percent-decoded value.
+ * The label must be utf-8, iso-8859-1 or us-ascii, matched
+ * case-insensitively. Under iso-8859-1 the bytes 0x80-0x9F are not
+ * accepted (the WHATWG Encoding Standard reads that label as
+ * windows-1252, so backends disagree on them), under us-ascii no byte
+ * 0x80 or above is. The value is not converted.
+ * Returns 0 if the label and the value are accepted, 1 if the label is
+ * not, and 2 if a byte of the value is not.
+ */
+static int filename_star_charset_check(const std::string &charset,
+    const std::string &value) {
+    const std::string label = utils::string::tolower(charset);
+    unsigned char hi;
+
+    if (label == "utf-8") {
+        return 0;
+    } else if (label == "iso-8859-1") {
+        hi = 0x9f;
+    } else if (label == "us-ascii") {
+        hi = 0xff;
+    } else {
+        return 1;
+    }
+
+    for (const unsigned char c : value) {
+        if (c >= 0x80 && c <= hi) {
+            return 2;
+        }
+    }
+    return 0;
+}
+
 MultipartPartTmpFile::~MultipartPartTmpFile() {
     /* make sure it is closed first */
     if (m_tmp_file_fd >= 0) {
@@ -598,6 +631,15 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             int invalid_count;
             std::string decoded_value = value;
             utils::urldecode_nonstrict_inplace_ext(decoded_value, false, invalid_count);
+            const int charset_check = filename_star_charset_check(
+                m_mpp->m_filename_charset, decoded_value);
+            if (charset_check != 0) {
+                m_flag_invalid_part = 1;
+                ms_dbg_a(m_transaction, 4, (charset_check == 1
+                    ? "Multipart: Warning: filename* charset not allowed: "
+                    : "Multipart: Warning: filename* byte not allowed "
+                      "under charset ") + m_mpp->m_filename_charset + ".");
+            }
             if (invalid_count > 0) {
                 m_flag_invalid_part = 1;
             }
