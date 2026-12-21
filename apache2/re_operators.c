@@ -3346,6 +3346,28 @@ static int msre_op_validateSchema_execute(modsec_rec *msr, msre_rule *rule, msre
 
 /* verifyCC */
 
+/* Handles a failed regex execution in the search loop of @verifyCC,
+ * @verifyCPF and @verifySSN the way @rx handles it: a PCRE limit sets
+ * TX:MSC_PCRE_LIMITS_EXCEEDED and ends the search with neither a match nor
+ * a mismatch, so that the rule goes on with its next variable; any other
+ * error sets TX:MSC_PCRE_ERROR and fails the rule. Returns what the
+ * operator returns. */
+static int msre_op_verify_regex_error(modsec_rec *msr, msre_rule *rule, int rc,
+        const char *label, const char *my_error_msg, char **error_msg) {
+    if (msre_op_pcre_limits_exceeded(rc)) {
+        if (msre_op_pcre_limits_error(msr, rule, rc, my_error_msg, error_msg) < 0) return -1;
+
+        /* A regex error is neither a match nor a mismatch: return
+         * what the negation in re.c turns into "no match". */
+        return rule->op_negated;
+    }
+
+    *error_msg = apr_psprintf(msr->mp, "%s regex execution failed (%d)",
+            label, rc);
+    msre_op_set_tx_flag(msr, "MSC_PCRE_ERROR");
+    return -1;
+}
+
 /**
  * Luhn Mod-10 Method (ISO 2894/ANSI 4.13)
  */
@@ -3427,6 +3449,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
     int rc;
     int is_cc = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -3509,17 +3532,25 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
         }
 
         if (rc < -1) {
-            *error_msg = apr_psprintf(msr->mp, "CC# regex execution failed: %s", my_error_msg);
-            return -1;
+            return msre_op_verify_regex_error(msr, rule, rc, "CC#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char *match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2*i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check the Luhn using the match string */
             is_cc = luhn_verify(match, length);
@@ -3527,7 +3558,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
             /* Not a CC number, then try another match where we left off. */
             if (!is_cc) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "CC# Luhn check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "CC# Luhn check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -3542,7 +3573,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for(; i < rc; i++) {
+                for(; i < ncaptures; i++) {
                     msc_string *s = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
@@ -3601,7 +3632,7 @@ static int msre_op_verifyCC_execute(modsec_rec *msr, msre_rule *rule, msre_var *
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "CC# match \"%s\" at %s. [offset \"%d\"]",
-                regex->pattern, var->name, offset);
+                regex->pattern, var->name, match_offset);
 
         return 1;
     }
@@ -3766,6 +3797,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     int rc;
     int is_cpf = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -3847,17 +3879,25 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
         }
 
         if (rc < -1) {
-            *error_msg = apr_psprintf(msr->mp, "CPF# regex execution failed: %s", my_error_msg);
-            return -1;
+            return msre_op_verify_regex_error(msr, rule, rc, "CPF#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char* match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2 * i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check CPF using the match string */
             is_cpf = cpf_verify(match, length);
@@ -3865,7 +3905,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             /* Not a CPF number, then try another match where we left off. */
             if (!is_cpf) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "CPF# check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "CPF# check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -3880,7 +3920,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for (; i < rc; i++) {
+                for (; i < ncaptures; i++) {
                     msc_string* s = (msc_string*)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
@@ -3940,7 +3980,7 @@ static int msre_op_verifyCPF_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "CPF# match \"%s\" at %s. [offset \"%d\"]",
-            regex->pattern, var->name, offset);
+            regex->pattern, var->name, match_offset);
 
         return 1;
     }
@@ -4089,6 +4129,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
     int rc;
     int is_ssn = 0;
     int offset;
+    int match_offset = 0;
     int options = 0;
     int matched_bytes = 0;
     char *qspos = NULL;
@@ -4172,17 +4213,25 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
         }
 
         if (rc < -1) {
-            *error_msg = apr_psprintf(msr->mp, "SSN# regex execution failed: %s", my_error_msg);
-            return -1;
+            return msre_op_verify_regex_error(msr, rule, rc, "SSN#", my_error_msg, error_msg);
         }
 
-        /* Verify a match. */
-        if (rc > 0) {
+        /* Verify a match. rc is 0 when the match sets more capture
+         * groups than ovector holds: the whole match (pair 0) is still
+         * there and is verified too, with only TX.0 as its capture. */
+        if (rc >= 0) {
+            int ncaptures = (rc > 0) ? rc : 1;
             const char *match = target + ovector[0];
             int length = ovector[1] - ovector[0];
             int i = 0;
 
-            offset = ovector[2*i];
+            /* Go on one byte after the start of this match. \K in a
+             * lookbehind (legacy PCRE; PCRE2 up to 10.46 through a
+             * subroutine call) can report a start before the search start:
+             * never move back, or the loop would search from the same
+             * position for ever. */
+            if (ovector[0] > offset) offset = ovector[0];
+            match_offset = ovector[0];
 
             /* Check SSN using the match string */
             is_ssn = ssn_verify(msr, match, length);
@@ -4190,7 +4239,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
             /* Not a SSN number, then try another match where we left off. */
             if (!is_ssn) {
                 if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "SSN# check failed at target offset %d: \"%.*s\"", offset, length, match);
+                    msr_log(msr, 9, "SSN# check failed at target offset %d: \"%.*s\"", match_offset, length, match);
                 }
 
                 continue;
@@ -4205,7 +4254,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
                 matched_bytes = apr_table_get(rule->actionset->actions, "sanitiseMatchedBytes") ? 1 : 0;
 
             if (apr_table_get(rule->actionset->actions, "capture")) {
-                for(; i < rc; i++) {
+                for(; i < ncaptures; i++) {
                     msc_string *s = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
                     if (s == NULL) return -1;
                     s->name = apr_psprintf(msr->mp, "%d", i);
@@ -4264,7 +4313,7 @@ static int msre_op_verifySSN_execute(modsec_rec *msr, msre_rule *rule, msre_var 
 
         /* This message will be logged. */
         *error_msg = apr_psprintf(msr->mp, "SSN# match \"%s\" at %s. [offset \"%d\"]",
-            regex->pattern, var->name, offset);
+            regex->pattern, var->name, match_offset);
 
         return 1;
     }
