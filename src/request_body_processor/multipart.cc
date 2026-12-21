@@ -1822,6 +1822,26 @@ bool Multipart::init(std::string *error) {
             return false;
         }
 
+        /* Unquoted, only letters, digits, '+', '_', '-' and '.' are safe.
+         * The other RFC 2046 bchars (space ' ( ) , / : = ?) are allowed
+         * only inside quotes: a backend that ends an unquoted parameter
+         * value at a tspecial or a blank, or that strips single quotes,
+         * uses another boundary.
+         */
+        if (m_flag_boundary_quoted == 0) {
+            for (const unsigned char c : m_boundary) {
+                if (!(('0' <= c && c <= '9') || ('A' <= c && c <= 'Z')
+                    || ('a' <= c && c <= 'z') || (c == '+') || (c == '_')
+                    || (c == '-') || (c == '.'))) {
+                    m_flag_invalid_quoting = 1;
+                    ms_dbg_a(m_transaction, 4,
+                        "Multipart: Invalid boundary in C-T (character " \
+                        "that needs quoting).");
+                    break;
+                }
+            }
+        }
+
         ms_dbg_a(m_transaction, 9, "Multipart: Boundary" +
             (m_flag_boundary_quoted ?
                 std::string(" (quoted)") : std::string("")) +

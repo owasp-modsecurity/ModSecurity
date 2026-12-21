@@ -118,6 +118,7 @@ TESTS+=test/test-cases/regression/request-body-parser-multipart-filename-star.js
 TESTS+=test/test-cases/regression/request-body-parser-multipart-nested.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-part-header-error.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart.json
+TESTS+=test/test-cases/regression/request-body-parser-multipart-unquoted-boundary.json
 TESTS+=test/test-cases/regression/request-body-parser-multipart-truncated.json
 TESTS+=test/test-cases/regression/request-body-parser-without-library.json
 TESTS+=test/test-cases/regression/request-body-parser-xml.json
