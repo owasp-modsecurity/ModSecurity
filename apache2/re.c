@@ -2534,6 +2534,59 @@ static void msre_perform_disruptive_actions(modsec_rec *msr, msre_rule *rule,
     {
         int log_level;
 
+        /* Bound the messages of one rule in this transaction. A chain
+         * logs with its starter's metadata and shares one limit. The
+         * actions above still run for every match. */
+        if (rule != NULL) {
+            const msre_rule *counted = (rule->chain_starter != NULL)
+                ? rule->chain_starter : rule;
+            unsigned int *count = NULL;
+
+            count = apr_hash_get(msr->rule_message_counts, &counted,
+                sizeof(counted));
+            if (count == NULL) {
+                const msre_rule **key = apr_palloc(msr->mp, sizeof(*key));
+                *key = counted;
+                count = apr_pcalloc(msr->mp, sizeof(*count));
+                apr_hash_set(msr->rule_message_counts, key, sizeof(*key),
+                    count);
+            }
+            if (*count > MSC_RULE_MESSAGE_LIMIT) {
+                return;
+            }
+            (*count)++;
+            if (*count > MSC_RULE_MESSAGE_LIMIT) {
+                /* One more message, with the rule's metadata but nothing
+                 * of this match: logdata goes, and msg and tags are kept
+                 * only when they expand no macro. */
+                msre_actionset *summary = apr_pmemdup(mptmp, actionset,
+                    sizeof(*actionset));
+                tarr = apr_table_elts(actionset->actions);
+                telts = (const apr_table_entry_t *)tarr->elts;
+                summary->actions = apr_table_make(mptmp, 4);
+                for (i = 0; i < tarr->nelts; i++) {
+                    const msre_action *action = (const msre_action *)telts[i].val;
+                    if ((strcmp(telts[i].key, "tag") == 0)
+                        && (action->param != NULL)
+                        && (strstr(action->param, "%{") == NULL))
+                    {
+                        apr_table_addn(summary->actions, telts[i].key,
+                            telts[i].val);
+                    }
+                }
+                if ((summary->msg != NULL)
+                    && (strstr(summary->msg, "%{") != NULL))
+                {
+                    summary->msg = NULL;
+                }
+                summary->logdata = NULL;
+                actionset = summary;
+                message = apr_psprintf(mptmp, "Further matches of this rule "
+                    "are not logged (%d messages per rule).",
+                    MSC_RULE_MESSAGE_LIMIT);
+            }
+        }
+
         /* If "nolog" was used log at a higher level to prevent an "alert". */
         if (actionset->log == 0) {
             log_level = 4;
@@ -2723,8 +2776,16 @@ static int execute_operator(msre_var *var, msre_rule *rule, modsec_rec *msr,
                 log_escape(msr->mp, full_varname));
         }
 
-        /* Save the rules that match */
-        *(const msre_rule **)apr_array_push(msr->matched_rules) = rule;
+        /* Save the rules that match, each rule once: a rule can match
+         * many times in a transaction (the client chooses how many
+         * values match), and the audit log's part K writes the rule
+         * text for every entry. */
+        if (apr_hash_get(msr->matched_rules_seen, &rule, sizeof(rule)) == NULL) {
+            const msre_rule **key = apr_palloc(msr->mp, sizeof(*key));
+            *key = rule;
+            apr_hash_set(msr->matched_rules_seen, key, sizeof(*key), key);
+            *(const msre_rule **)apr_array_push(msr->matched_rules) = rule;
+        }
 
         /* Save the last matched var data */
         if (var != NULL && msr != NULL)   {

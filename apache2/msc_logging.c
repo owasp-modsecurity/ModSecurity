@@ -1499,9 +1499,6 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
                             present = chained_is_matched(matched,next_rule);
 
-                            if (present == 1)   {
-                                i++;
-                            }
                             write_rule_json(msr, next_rule, present, g);
                         }
                     }
@@ -1511,16 +1508,15 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
                 yajl_kv_bool(g, "full_chain_match", present); // if one of the rules didnt match, present is set to 0
                 yajl_gen_map_close(g); // close the map for this chain
-            } else  {
+            } else if ((rule != NULL) && (rule->actionset != NULL) && !rule->actionset->is_chained && (rule->chain_starter == NULL)) {
+                /* chain links are written with their chain starter */
                 yajl_gen_map_open(g);
 
                 yajl_kv_bool(g, "chain", 0);
                 yajl_string(g, "rules"); // this really should be 'rule', but we're keeping in line with other chain maps
 
                 yajl_gen_array_open(g);
-                if ((rule != NULL) && (rule->actionset != NULL) && !rule->actionset->is_chained && (rule->chain_starter == NULL)) {
-                    write_rule_json(msr, rule, 1, g);
-                }
+                write_rule_json(msr, rule, 1, g);
                 yajl_gen_array_close(g);
 
                 yajl_gen_map_close(g);
@@ -2306,7 +2302,6 @@ void sec_audit_logger_native(modsec_rec *msr) {
                                 text = apr_psprintf(msr->mp, "#%s\n",next_rule->unparsed);
                             } else  {
                                 text = apr_psprintf(msr->mp, "%s\n",next_rule->unparsed);
-                                i++;
                             }
                             sec_auditlog_write(msr, text, strlen(text));
                         }

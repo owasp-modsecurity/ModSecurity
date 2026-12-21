@@ -61,6 +61,11 @@ typedef struct msc_parm msc_parm;
 #include "msc_lua.h"
 #endif
 
+/* The client chooses how many values match a rule, so the messages one rule
+ * logs in a transaction are bounded: at most this many, then one more that
+ * says further matches are not logged. */
+#define MSC_RULE_MESSAGE_LIMIT      100
+
 #define PHASE_REQUEST_HEADERS       1
 #define PHASE_REQUEST_BODY          2
 #define PHASE_RESPONSE_HEADERS      3
@@ -498,6 +503,11 @@ struct modsec_rec {
      * phases 3 and 4 run with msr->r set to the first request
      * (process_response_phase()); NULL otherwise. */
     request_rec         *r_response;
+    /* messages logged per rule (chain starter) in this transaction,
+     * see MSC_RULE_MESSAGE_LIMIT */
+    apr_hash_t          *rule_message_counts;
+    /* the rules in matched_rules, so each is saved once */
+    apr_hash_t          *matched_rules_seen;
 };
 
 struct directory_config {
