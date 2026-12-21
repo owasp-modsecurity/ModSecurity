@@ -40,12 +40,16 @@ bool RuleRemoveTargetByTag::init(std::string *error) {
         return false;
     }
     std::string what = m_parser_payload.substr(pos + 1);
-    std::vector<std::string> param = utils::string::split(what, ';');
-
-    if (param.size() < 2) {
+    // Split at the first ';'; extractTarget() then keeps a ';' that is
+    // inside a regex target (ARGS:/^a;b$/) and ends a literal target at
+    // the next ';', as before.
+    size_t sep = what.find(';');
+    if (sep == std::string::npos || sep + 1 >= what.size()) {
         error->assign(what + " is not a valid 'TAG;VARIABLE'");
         return false;
     }
+    std::vector<std::string> param = {what.substr(0, sep),
+        RuleRemoveTargetSpec::extractTarget(what.substr(sep + 1))};
 
     m_tag = param[0];
     m_target = param[1];

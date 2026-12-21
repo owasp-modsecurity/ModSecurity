@@ -44,6 +44,30 @@ static bool collectionPrefixMatches(const std::string &literal,
 }
 
 
+std::string RuleRemoveTargetSpec::extractTarget(const std::string &rest) {
+    size_t colon = rest.find(':');
+    size_t semi = rest.find(';');
+    bool isRegex = colon != std::string::npos &&
+        (semi == std::string::npos || colon < semi) &&
+        colon + 1 < rest.size() && rest[colon + 1] == '/';
+    if (!isRegex) {
+        return rest.substr(0, semi);
+    }
+    // The pattern runs to the last '/' (the body may hold '/' and ';').
+    // Text after it that starts with ';' is ignored, as for a literal.
+    size_t close = rest.rfind('/');
+    if (close > colon + 1) {
+        size_t after = close + 1;
+        if (after == rest.size() || rest[after] == ';') {
+            return rest.substr(0, after);
+        }
+    }
+    // Unclosed, or text after the closing '/': detectAndCompileRegex()
+    // reports it.
+    return rest;
+}
+
+
 bool RuleRemoveTargetSpec::detectAndCompileRegex(
     const std::string &target,
     std::shared_ptr<Utils::Regex> *regex_out,

@@ -43,6 +43,15 @@ struct RuleRemoveTargetSpec {
      * action_name is used in error strings (e.g. "ruleRemoveTargetById").
      * Returns false on unclosed/unsupported, empty, or invalid regex.
      */
+    /**
+     * Take the target from the text after the first ';' of the action.
+     * A literal target ends at the next ';' (as before regex support,
+     * so ARGS:a;ARGS:b and ARGS:a; keep excluding ARGS:a). A regex
+     * target (COLLECTION:/pattern/) ends at its last '/', so the pattern
+     * may hold ';'; text after it that starts with ';' is ignored.
+     */
+    static std::string extractTarget(const std::string &rest);
+
     static bool detectAndCompileRegex(const std::string &target,
                                       std::shared_ptr<Utils::Regex> *regex_out,
                                       const char *action_name,
