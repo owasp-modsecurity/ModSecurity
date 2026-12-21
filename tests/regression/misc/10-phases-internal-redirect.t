@@ -278,7 +278,7 @@
 	},
 	match_response => {
 		status => qr/^404$/,
-		content => qr/Additionally, a 403 Forbidden/,
+		content => qr/error was encountered while trying to use an ErrorDocument/,
 		-content => qr/TEST/,
 	},
 	request => new HTTP::Request(
@@ -308,7 +308,7 @@
 	},
 	match_response => {
 		status => qr/^413$/,
-		content => qr/Additionally, a 403 Forbidden/,
+		content => qr/error was encountered while trying to use an ErrorDocument/,
 		-content => qr/TEST/,
 	},
 	request => new HTTP::Request(
