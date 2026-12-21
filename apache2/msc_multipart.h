@@ -63,6 +63,11 @@ struct multipart_part {
     char                    *last_header_line;
     apr_array_header_t      *header_lines;
 
+    /* value of the header being continued by folding, built in place */
+    char                    *folded_value;
+    apr_size_t               folded_value_len;
+    apr_size_t               folded_value_size;
+
     unsigned int             offset;
     unsigned int             length;
 };
