@@ -2370,6 +2370,11 @@ int css_decode_inplace(unsigned char *input, long int input_len) {
 
                     /* We must ignore a single whitespace after a hex escape */
                     if ((i + j < input_len) && isspace(input[i + j])) {
+                        /* CRLF is a single newline in CSS */
+                        if ((input[i + j] == '\r') && (i + j + 1 < input_len)
+                                && (input[i + j + 1] == '\n')) {
+                            j++;
+                        }
                         j++;
                     }
 
@@ -2379,9 +2384,18 @@ int css_decode_inplace(unsigned char *input, long int input_len) {
                 }
 
                 /* No hexadecimal digits after backslash */
-                else if (input[i] == '\n') {
-                    /* A newline character following backslash is ignored. */
+                else if ((input[i] == '\n') || (input[i] == '\f')) {
+                    /* A newline character following backslash is ignored.
+                     * CSS newlines are LF, CR, CRLF and FF. */
                     i++;
+                }
+
+                /* CR, or CRLF as a single newline, after backslash is ignored. */
+                else if (input[i] == '\r') {
+                    i++;
+                    if ((i < input_len) && (input[i] == '\n')) {
+                        i++;
+                    }
                 }
 
                 /* The character after backslash is not a hexadecimal digit, nor a newline. */
