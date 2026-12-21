@@ -326,7 +326,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "SecParseXmlIntoArgs On: unused entity declarations are not an error",
+    "title": "SecParseXmlIntoArgs On: unused entity declarations are refused with the internal subset",
     "resource": "libxml2",
     "client": {
       "ip": "200.249.12.31",
@@ -359,7 +359,7 @@
       ]
     },
     "expected": {
-      "http_code": 403
+      "http_code": 400
     },
     "rules": [
       "SecRuleEngine On",
