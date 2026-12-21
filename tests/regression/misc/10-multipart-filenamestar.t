@@ -70,7 +70,7 @@
 			"Host" => q(localhost),
 			"User-Agent" => q(curl/7.38.0),
 			"Accept" => q(*/*),
-			"Content-Length" => q(364),
+			"Content-Length" => q(363),
 			"Content-Type" => q(multipart/form-data; boundary=--------------------------756b6d74fa1a8ee2),
 			"Expect" => q(100-continue),
 		],
@@ -81,7 +81,7 @@
 			
 			test
 			----------------------------756b6d74fa1a8ee2
-			Content-Disposition: form-data; name="filedata"; filename*= ISO-8859-1''ab0-_xy.txt; filename="ab0-_xy.txt"
+			Content-Disposition: form-data; name="filedata"; filename*=ISO-8859-1''ab0-_xy.txt; filename="ab0-_xy.txt"
 			Content-Type: text/plain
 			
 			This is a very small test file..
