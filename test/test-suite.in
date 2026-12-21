@@ -102,6 +102,7 @@ TESTS+=test/test-cases/regression/operator-fuzzyhash.json
 TESTS+=test/test-cases/regression/operator-inpectFile.json
 TESTS+=test/test-cases/regression/operator-ipMatchFromFile.json
 TESTS+=test/test-cases/regression/operator-ipMatch-nul.json
+TESTS+=test/test-cases/regression/operator-negation-blank.json
 TESTS+=test/test-cases/regression/operator-pm.json
 TESTS+=test/test-cases/regression/operator-pm-rule-fail-links.json
 TESTS+=test/test-cases/regression/operator-pm-rule-high-bytes.json
