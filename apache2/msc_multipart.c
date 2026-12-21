@@ -1630,16 +1630,29 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
                         return -1;
                     }
 
+                    /* Same transition as in multipart_process_chunk(): the
+                       unmatched line was followed by a valid (final) boundary. */
+                    if ((msr->mpd->flag_unmatched_boundary == 1)
+                        && (msr->mpd->flag_unmatched_boundary_preamble == 0)) {
+                        msr->mpd->flag_unmatched_boundary = 2;
+                    }
+
                     /* The payload is complete after all. */
                     msr->mpd->is_complete = 1;
                 }
             }
 
             if (msr->mpd->is_complete == 0) {
+                /* The body is no longer rejected with a 500 here, so the
+                 * error must also reach MULTIPART_STRICT_ERROR, like the
+                 * other multipart errors.
+                 */
+                msr->mpd->flag_error = 1;
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Final boundary missing.");
                 return -1;
             }
         } else {
+            msr->mpd->flag_error = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: No boundaries found in payload.");
             return -1;
         }
@@ -1804,6 +1817,25 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                                 return -1;
                             }
 
+                            /* The line is a valid boundary. If an unmatched
+                               boundary was seen earlier inside a part (flag is 1),
+                               set the flag to 2: the suspicious line was followed
+                               by a valid boundary, so it was most likely part data
+                               starting with "--". An unmatched line seen before
+                               the first boundary (preamble) is not part data, so
+                               the flag stays 1 in that case.
+                               If no unmatched boundary was seen, the flag stays 0.
+                               Rules using "!@eq 0" (strict) catch both 1 and 2,
+                               while "@eq 1" (permissive) catches only unmatched
+                               boundaries that are not followed by a valid one.
+                               The same transition is done in multipart_complete()
+                               for a final boundary without a trailing newline.
+                            */
+                            if ((msr->mpd->flag_unmatched_boundary == 1)
+                                && (msr->mpd->flag_unmatched_boundary_preamble == 0)) {
+                                msr->mpd->flag_unmatched_boundary = 2;
+                            }
+
                             if (is_final) {
                                 msr->mpd->is_complete = 1;
                             }
@@ -1850,6 +1882,11 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                     }
 
                     msr->mpd->flag_unmatched_boundary = 1;
+                    if (msr->mpd->boundary_count == 0) {
+                        /* Seen before the first boundary (preamble): it is not
+                           part data, so it must not be changed to 2 later. */
+                        msr->mpd->flag_unmatched_boundary_preamble = 1;
+                    }
                 }
             } else { /* We do not think the buffer contains a boundary. */
                 /* The delimiter at the start of a line that the test
@@ -1857,6 +1894,11 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
                  */
                 if (msr->mpd->buf_contains_line && msr->mpd->buf_delim_linestart) {
                     msr->mpd->flag_unmatched_boundary = 1;
+                    if (msr->mpd->boundary_count == 0) {
+                        /* Preamble, not part data: the flag
+                           must not be changed to 2 later. */
+                        msr->mpd->flag_unmatched_boundary_preamble = 1;
+                    }
                 }
             }
 
@@ -1867,6 +1909,11 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
              */
             if ((processed_as_boundary == 0) && (msr->mpd->buf_delim_midline)) {
                 msr->mpd->flag_unmatched_boundary = 1;
+                if (msr->mpd->boundary_count == 0) {
+                    /* Preamble, not part data: the flag
+                       must not be changed to 2 later. */
+                    msr->mpd->flag_unmatched_boundary_preamble = 1;
+                }
                 msr->mpd->flag_invalid_part = 1;
                 msr_log(msr, 4, "Multipart: Warning: Invalid part (boundary in the middle of a line)");
             }
@@ -1972,6 +2019,39 @@ apr_status_t multipart_cleanup(modsec_rec *msr) {
         } else {
             keep_files = 1;
         }
+    }
+
+    /* If the body ended, failed or was cut off inside a file part, that
+     * part never reached multipart_process_boundary(): it is not in the
+     * list of parts, so it was never in FILES or FILES_TMPNAMES and
+     * @inspectFile did not run on it, but its temporary file is open.
+     * Close the file and always delete it, even when SecUploadKeepFiles
+     * is On or RelevantOnly: an upload that was never inspected must not
+     * end up in SecUploadDir next to the inspected ones.
+     */
+    if (   (msr->mpd->mpp != NULL)
+        && (msr->mpd->mpp->type == MULTIPART_FILE)
+        && (msr->mpd->mpp->tmp_file_name != NULL))
+    {
+        if (msr->mpd->mpp->tmp_file_fd > 0) {
+            close(msr->mpd->mpp->tmp_file_fd);
+            msr->mpd->mpp->tmp_file_fd = -1;
+        }
+
+        if (unlink(msr->mpd->mpp->tmp_file_name) < 0) {
+            /* ENOENT: the temporary file was never created (mkstemp failed). */
+            msr_log(msr, (errno == ENOENT) ? 4 : 1,
+                "Multipart: Failed to delete file (unfinished part) \"%s\" because %d(%s)",
+                log_escape(msr->mp, msr->mpd->mpp->tmp_file_name), errno, strerror(errno));
+        } else {
+            if (msr->txcfg->debuglog_level >= 4) {
+                msr_log(msr, 4, "Multipart: Deleted file (unfinished part) \"%s\"",
+                    log_escape(msr->mp, msr->mpd->mpp->tmp_file_name));
+            }
+        }
+
+        msr->mpd->mpp->tmp_file_name = NULL;
+        msr->mpd->mpp = NULL;
     }
 
     /* Loop through the list of parts

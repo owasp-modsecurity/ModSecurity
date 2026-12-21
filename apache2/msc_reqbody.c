@@ -768,22 +768,28 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
         }
         // TODO: All these below need to be registered in the same way as above
         else if (strcmp(msr->msc_reqbody_processor, "MULTIPART") == 0) {
+            /* Neither error aborts the transaction: it is reported through
+             * REQBODY_ERROR and the MULTIPART_* variables, so the rules in
+             * phase REQUEST_BODY decide what to do with it.
+             * The arguments are retrieved even when multipart_complete()
+             * fails (e.g. the final boundary is missing or the body was cut
+             * by ProcessPartial): the list of parts holds only completed
+             * parts, and their fields must stay visible to the ARGS rules.
+             */
             if (multipart_complete(msr, &my_error_msg) < 0) {
                 *error_msg = apr_psprintf(msr->mp, "Multipart parsing error: %s", my_error_msg);
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;
-                if (msr->txcfg->debuglog_level >= 4) {
-                    msr_log(msr, 4, "%s", *error_msg);
-                }
-                return -1;
-            }
-
-            if (multipart_get_arguments(msr, "BODY", msr->arguments) < 0) {
-                *error_msg = "Multipart parsing error: Failed to retrieve arguments.";
-                msr->msc_reqbody_error = 1;
-                msr->msc_reqbody_error_msg = *error_msg;
                 msr_log(msr, 2, "%s", *error_msg);
-                return -1;
+            }
+            if (multipart_get_arguments(msr, "BODY", msr->arguments) < 0) {
+                msr_log(msr, 2, "Multipart parsing error: Failed to retrieve arguments.");
+                if (msr->msc_reqbody_error == 0) {
+                    /* Keep the message of multipart_complete(), if any. */
+                    *error_msg = "Multipart parsing error: Failed to retrieve arguments.";
+                    msr->msc_reqbody_error = 1;
+                    msr->msc_reqbody_error_msg = *error_msg;
+                }
             }
         }
         else if (strcmp(msr->msc_reqbody_processor, "JSON") == 0) {
