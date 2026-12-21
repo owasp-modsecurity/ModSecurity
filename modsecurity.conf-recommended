@@ -129,7 +129,11 @@ FL %{MULTIPART_FILE_LIMIT_EXCEEDED}'"
 #
 # This variable does not detect a broken body by itself: eg. a body that is
 # truncated inside ordinary part data, or has no closing delimiter, leaves
-# it at 0. Use REQBODY_ERROR (rule 200002) to catch those.
+# it at 0. Use REQBODY_ERROR (rule 200002) to catch those; such a body also
+# sets MULTIPART_STRICT_ERROR (rule 200003). When the body is truncated or
+# has no closing delimiter, the fields of the parts that were complete are
+# still in ARGS; the last, unfinished part is in neither ARGS nor FILES, and
+# its file is always deleted, also with SecUploadKeepFiles.
 #
 # From 2.9.17 you can choose between two modes. The rule below uses the
 # 'strict' mode: the request is blocked for any non-zero value.
