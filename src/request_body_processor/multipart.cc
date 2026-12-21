@@ -286,6 +286,13 @@ void Multipart::validate_quotes(const char *data, char quote)  {
 }
 
 
+static bool has_control_byte(const std::string &s) {
+    return std::any_of(s.begin(), s.end(), [](unsigned char c) {
+        return c < 0x20 || c == 0x7f;
+    });
+}
+
+
 const char *contentDispositionErrorMessage(int rc) {
     switch (rc) {
         case CD_ERR_NOT_FORM_DATA:
@@ -560,7 +567,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         } else if (name == "filename") {
             // here we set up the 'm_filename'
             // only if it's not set up already (and not the m_filenameStar)
-            if (!m_mpp->m_filename.empty()) {
+            if (m_mpp->m_hasFilename) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
@@ -569,6 +576,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             }
             else {
                 validate_quotes(value.c_str(), quote);
+                m_mpp->m_hasFilename = true;
                 m_mpp->m_filename.assign(value);
                 m_mpp->m_filenameOffset = offset + ((p - c_d_value) - value.size());
 
@@ -578,7 +586,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
         } else if (name == "filename*") {
             // here we set up the 'm_filenameStar'
             // only if it's not set up already (and not the m_filename)
-            if (!m_mpp->m_filenameStar.empty()) {
+            if (m_mpp->m_hasFilenameStar) {
                 m_flag_duplicate_part_header = 1;
                 ms_dbg_a(m_transaction, 4,
                     "Multipart: Warning: Duplicate Content-Disposition " \
@@ -593,6 +601,7 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             if (invalid_count > 0) {
                 m_flag_invalid_part = 1;
             }
+            m_mpp->m_hasFilenameStar = true;
             m_mpp->m_filenameStar.assign(decoded_value);
             m_mpp->m_filenameStarOffset = offset + ((p - c_d_value) - value.size());
             ms_dbg_a(m_transaction, 9,
@@ -656,7 +665,33 @@ int Multipart::parse_content_disposition(const char *c_d_value, int offset,
             + m_mpp->m_name + "\".");
     }
 
-    // filename* takes precedence over filename, so we set the variable accordingly
+    // A part can carry both filename and filename*. Backends disagree on
+    // which one they use (PHP takes filename, RFC 2231 decoders take
+    // filename*), so expose both, and set TX:MSC_MULTIPART_FILENAME_MISMATCH
+    // when they differ. The flag is not part of MULTIPART_STRICT_ERROR; rule
+    // 200005 in modsecurity.conf-recommended blocks on it.
+    if (m_mpp->m_hasFilenameStar && m_mpp->m_hasFilename
+        && m_mpp->m_filenameStar != m_mpp->m_filename) {
+        m_transaction->m_collections.m_tx_collection->storeOrUpdateFirst(
+            "MSC_MULTIPART_FILENAME_MISMATCH", "1");
+        // The values themselves are logged at level 9 above.
+        ms_dbg_a(m_transaction, 4, "Multipart: Warning: filename and " \
+            "filename* differ in part \"" + m_mpp->m_name + "\". Set " \
+            "TX.MSC_MULTIPART_FILENAME_MISMATCH to 1.");
+        m_transaction->m_variableMultipartFileName.set(m_mpp->m_name,
+            m_mpp->m_filename, m_mpp->m_filenameOffset);
+    }
+    // Strict: an empty filename* next to a non-empty filename, or a control
+    // byte in either value, is an invalid part.
+    if ((m_mpp->m_hasFilenameStar && m_mpp->m_filenameStar.empty()
+            && !m_mpp->m_filename.empty())
+        || has_control_byte(m_mpp->m_filename)
+        || has_control_byte(m_mpp->m_filenameStar)) {
+        m_flag_invalid_part = 1;
+        ms_dbg_a(m_transaction, 4, "Multipart: Warning: empty filename* " \
+            "or control byte in filename/filename* of part \"" \
+            + m_mpp->m_name + "\".");
+    }
     if (!m_mpp->m_filenameStar.empty()) {
         m_transaction->m_variableMultipartFileName.set(m_mpp->m_name, m_mpp->m_filenameStar, \
             m_mpp->m_filenameStarOffset);
@@ -1443,11 +1478,13 @@ int Multipart::multipart_complete(std::string *error) {
                     m->m_tmp_file->getFilename(), m->m_filenameOffset);
             }
 
-            // filename* takes precedence over filename, so we set the variable accordingly
+            // Expose both filename and filename* when they differ, see
+            // parse_content_disposition().
             if (!m->m_filenameStar.empty()) {
                 m_transaction->m_variableFiles.set(m->m_name,
                     m->m_filenameStar, m->m_filenameStarOffset);
-            } else if (!m->m_filename.empty()) {
+            }
+            if (!m->m_filename.empty() && m->m_filename != m->m_filenameStar) {
                 m_transaction->m_variableFiles.set(m->m_name,
                     m->m_filename, m->m_filenameOffset);
             }
