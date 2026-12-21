@@ -998,7 +998,7 @@ static int hook_request_early(request_rec *r) {
         if ((origr == r)&&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
             msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                     "configured limit (%ld).", msr->txcfg->reqbody_limit);
-            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msr->txcfg->if_limit_action != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
+            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msc_reqbody_limit_action(msr) != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
                 /* Rejected by us; a local ErrorDocument must not start phase 2. */
                 msr->phase_request_body_complete = 1;
                 return HTTP_REQUEST_ENTITY_TOO_LARGE;
@@ -1138,16 +1138,16 @@ static int hook_request_late(request_rec *r) {
         if ((apr_table_get(origr->notes, NOTE_MSR_REFUSED) == NULL)
             &&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
 
-            if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
+            if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                 msr->inbound_error = 1;
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld). Deny with status (%d)", msr->txcfg->reqbody_limit, HTTP_REQUEST_ENTITY_TOO_LARGE);
                 return HTTP_REQUEST_ENTITY_TOO_LARGE;
-            } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
+            } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
                 msr->inbound_error = 1;
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld).", msr->txcfg->reqbody_limit);
-            } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
+            } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld).", msr->txcfg->reqbody_limit);
                 msr->inbound_error = 1;
