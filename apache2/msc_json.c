@@ -96,6 +96,10 @@ int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
     assert(msr != NULL);
     assert(msr->json != NULL);
     msc_arg *arg = (msc_arg *) NULL;
+    apr_size_t key_len = 0;
+    apr_size_t name_len = 0;
+    char *name = (char *) NULL;
+    char *end = (char *) NULL;
 
     /**
      * If we do not have a prefix, we cannot create a variable name
@@ -111,32 +115,34 @@ int json_add_argument(modsec_rec *msr, const char *value, unsigned length)
     /**
      * Argument name is 'prefix + current_key', where the prefix is made of the
      * keys of the open containers; top-level values have no prefix. The name
-     * is the only place where the prefix is built.
+     * is the only place where the prefix is built. Its length is known
+     * before it is built, and every name repeats the keys of all its
+     * parents, so it is counted against the budget first.
      */
+    key_len = msr->json->current_key_len;
     if (msr->json->container_stack->nelts > 0) {
-        apr_size_t key_len = msr->json->current_key_len;
-        char *name = (char *) NULL;
-        char *end = (char *) NULL;
-
         if (!json_name_fits(msr->json->prefix_len, key_len)) {
             return json_name_too_long(msr);
         }
-        name = apr_palloc(msr->mp, msr->json->prefix_len + 1 + key_len + 1);
-        end = json_copy_prefix(msr, name, msr->json->prefix_len);
-        *end++ = '.';
-        memcpy(end, msr->json->current_key, key_len);
-        end[key_len] = '\0';
-        arg->name = name;
+        name_len = msr->json->prefix_len + 1 + key_len;
     }
     else {
-        arg->name = apr_psprintf(msr->mp, "%s", msr->json->current_key);
+        name_len = key_len;
     }
-    arg->name_len = strlen(arg->name);
-
-    /* every name repeats the keys of all its parents */
-    if (!json_args_budget_charge(msr, arg->name_len, length)) {
+    if (!json_args_budget_charge(msr, name_len, length)) {
         return 0;
     }
+
+    name = apr_palloc(msr->mp, name_len + 1);
+    end = name;
+    if (msr->json->container_stack->nelts > 0) {
+        end = json_copy_prefix(msr, end, msr->json->prefix_len);
+        *end++ = '.';
+    }
+    memcpy(end, msr->json->current_key, key_len);
+    end[key_len] = '\0';
+    arg->name = name;
+    arg->name_len = name_len;
 
     /**
      * Argument value is copied from the provided string
