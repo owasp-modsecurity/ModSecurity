@@ -119,6 +119,8 @@ char DSOLOCAL *log_escape_nul(apr_pool_t *mp, const unsigned char *text, unsigne
 
 int DSOLOCAL decode_base64_ext(char *plain_text, const unsigned char *input, int input_len);
 
+int DSOLOCAL decode_base64_std(char *plain_text, const unsigned char *input, int input_len);
+
 int DSOLOCAL convert_to_int(const char c);
 
 int DSOLOCAL set_match_to_tx(modsec_rec *msr, int capture, const char *match, int tx_n);
