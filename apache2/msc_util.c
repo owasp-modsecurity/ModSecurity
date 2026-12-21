@@ -126,27 +126,36 @@ int swap_int32(int x) {
  * \param input Pointer to input data
  * \param input_len Input data length
  * \param changed Set if data is changed
+ * \param out_len Set to the length of the output, which contains no NUL byte
  *
  * \retval rval On Success
+ * \retval NULL If the output size cannot be represented or allocated
  */
-char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed) {
+char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed, apr_size_t *out_len) {
     int unicode_len = 0;
     unsigned int d = 0;
     unsigned char c, *utf;
     char *rval, *data;
-    unsigned int i, len;
-    unsigned int bytes_left = input_len;
+    apr_size_t i, len, bytes_left;
 
     assert(input != NULL);
+    assert(changed != NULL);
+    assert(out_len != NULL);
 
     *changed = 0;
-    /* RFC3629 states that UTF-8 are encoded using sequences of 1 to 4 octets. */
-    /* Max size per character should fit in 4 bytes (%u01020304) */
-    len = input_len * 10 + 1;
+    *out_len = 0;
+    /* The output grows by at most six bytes per input byte: a NUL becomes
+     * "%u0000". Multi-byte sequences produce at most eight bytes
+     * ("%u10ffff") from two to four input bytes, so they grow less per
+     * byte. Sized in apr_size_t so a large value cannot wrap the
+     * allocation; on a 32-bit build a value above about 682 MiB is refused
+     * instead. */
+    if (input_len < 0 || (apr_size_t)input_len > (APR_SIZE_MAX - 1) / 6) return NULL;
+    len = (apr_size_t)input_len * 6 + 1;
     data = rval = apr_palloc(mp, len);
     if (rval == NULL) return NULL;
 
-    for (i = 0; i < input_len;) {
+    for (i = 0; i < (apr_size_t)input_len;) {
         bytes_left = input_len - i;
         unicode_len = 0; d = 0;
         utf = (unsigned char *)&input[i];
@@ -154,10 +163,9 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
 
         /* If first byte begins with binary 0 it may be single byte encoding */
         if ((c & 0x80) == 0) {
-            if (c == 0) {
-                unicode_len = 2;
-                d = (bytes_left >= 2) ? utf[1] : 0;
-            }
+            /* NUL is encoded as %u0000 and advances by one byte, so it never
+             * consumes the byte that follows it */
+            if (c == 0) unicode_len = 1;
         }
         /* If first byte begins with binary 110 it is two byte encoding*/
         else if ((c & 0xE0) == 0xC0) {
@@ -216,7 +224,7 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
 
         if (unicode_len > 0) {
             i += unicode_len;
-            /* code points above U+FFFF need five hex digits */
+            /* code points above U+FFFF need five or six hex digits */
             data += snprintf(data, len - (data - rval), "%%u%04x", d);
             *changed = 1;
         }
@@ -228,6 +236,7 @@ char *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int inp
     }
 
     *data = '\0';
+    *out_len = (apr_size_t)(data - rval);
     return rval;
 }
 

@@ -53,7 +53,7 @@ int DSOLOCAL swap_int32(int x);
 #endif
 
 
-char DSOLOCAL *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed);
+char DSOLOCAL *utf8_unicode_inplace_ex(apr_pool_t *mp, unsigned char *input, long int input_len, int *changed, apr_size_t *out_len);
 
 char DSOLOCAL *m_strcasestr(const char *haystack, const char *needle);
 
