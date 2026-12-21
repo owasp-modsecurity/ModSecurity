@@ -751,3 +751,446 @@
 		.encode_chunked($json . (" " x 2000), 1);
 	},
 },
+{
+	type => "rule",
+	comment => "json parser - unterminated string after an object",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule REQBODY_ERROR_MSG "\@contains JSON parser error: parse error: trailing garbage" \\
+		     "id:'200456',phase:5,log,pass,msg:'E=%{REQBODY_ERROR}'"
+	),
+	match_log => {
+		-error => [ qr/id "200444"/, 1 ],
+		error => [ qr/id "200456".*E=1|E=1.*id "200456"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '{}"&q=<script>alert(1)</script>';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - unterminated string after an array, with UTF-8 and %#& in it",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '[1]"a&b=%C3%A9#' . "\xC3\xA9" . ' c=d';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - unterminated string after a number",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '25"bar';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - long unterminated string after an object in one-byte chunks",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	# The string spans the first piece handed to yajl (8192 bytes) and the
+	# rest, which is parsed at the end of the body.
+	request => normalize_raw_request_data(
+		qq(
+			POST /test.txt HTTP/1.1
+			Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+			User-Agent: $ENV{USER_AGENT}
+			Content-Type: application/json
+			Transfer-Encoding: chunked
+
+		),
+	)
+	.encode_chunked('{}"&q=' . ("x" x 10000), 1),
+},
+{
+	type => "rule",
+	comment => "json parser - closed string after an object",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS "\@streq bar" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/JSON parsing error: parse error: trailing garbage/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => do {
+		my $body = '{}"&q=bar"';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - object followed by whitespace",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS:foo "\@streq bar" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/String match "bar" at ARGS:foo\./, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => do {
+		my $body = qq({"foo":"bar"} \t\r\n );
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - top-level string",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS "\@streq bar" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => do {
+		my $body = '"bar"';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - unterminated string with an escaped quote in it after an object",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '{}"a\"&q=<script>alert(1)</script>';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - unterminated string after an object, DetectionOnly",
+	conf => qq(
+		SecRuleEngine DetectionOnly
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '{}"&q=<script>alert(1)</script>';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - well-formed object, DetectionOnly",
+	conf => qq(
+		SecRuleEngine DetectionOnly
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS:foo "\@streq bar" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/String match "bar" at ARGS:foo\./, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => do {
+		my $body = '{"foo":"bar"}';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - unterminated empty string after an object (shortest body)",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+	),
+	match_log => {
+		error => [ qr/JSON parser error: parse error: trailing garbage/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^500$/,
+	},
+	request => do {
+		my $body = '{}"';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - top-level number, nothing after it",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS "\@streq 25" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/String match "25" at ARGS/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => do {
+		my $body = '25';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
+{
+	type => "rule",
+	comment => "json parser - top-level true, nothing after it",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+		     "id:'200001',phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:'200444',phase:2,log,deny,status:400,msg:'Failed to parse request body'"
+		SecRule ARGS "\@streq true" "id:'200445',phase:2,log,deny,status:403"
+	),
+	match_log => {
+		error => [ qr/String match "true" at ARGS/, 1 ],
+		-error => [ qr/id "200444"/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => do {
+		my $body = 'true';
+		normalize_raw_request_data(
+			qq(
+				POST /test.txt HTTP/1.1
+				Host: $ENV{SERVER_NAME}:$ENV{SERVER_PORT}
+				User-Agent: $ENV{USER_AGENT}
+				Content-Type: application/json
+				Content-Length: ${\ length($body)}
+
+			),
+		)
+		.$body;
+	},
+},
