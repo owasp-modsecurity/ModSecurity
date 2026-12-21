@@ -94,6 +94,8 @@ LOG_COMPILER=test/test-suite.sh
 
 TESTS=
 include test/test-suite.in
+# not in test-suite.in: the Windows build reads that list as JSON test files
+TESTS+=test/rules_set/rules_set_load_order_test.cc
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = modsecurity.pc

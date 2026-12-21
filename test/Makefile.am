@@ -145,6 +145,19 @@ regression_tests_CPPFLAGS = \
 	$(LIBXML2_CFLAGS)
 
 
+# rules set load order and merge
+
+noinst_PROGRAMS += rules_set_load_order_tests
+rules_set_load_order_tests_SOURCES = \
+        rules_set/rules_set_load_order_test.cc
+
+rules_set_load_order_tests_LDADD = $(unit_tests_LDADD)
+
+rules_set_load_order_tests_LDFLAGS = $(unit_tests_LDFLAGS)
+
+rules_set_load_order_tests_CPPFLAGS = $(unit_tests_CPPFLAGS)
+
+
 # optimization
 
 

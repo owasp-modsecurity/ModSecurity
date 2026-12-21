@@ -25,6 +25,15 @@ then
         fi
         echo $VALGRIND $PARAM ./regression_tests ../$FILE:$i
     done;
+elif [[ $FILE == *"rules_set/rules_set_load_order_test.cc" ]]
+then
+    $VALGRIND $PARAM ./rules_set_load_order_tests
+    RET=$?
+    if [ $RET -eq 127 ]; then
+        echo ":test-result: SKIP: test utilities are not built. (rules_set/$RET)"
+    elif [ $RET -gt 1 ]; then
+        echo ":test-result: FAIL possible segfault: (rules_set/$RET)"
+    fi
 else
       $VALGRIND $PARAM ./unit_tests ../$FILE
       RET=$?
