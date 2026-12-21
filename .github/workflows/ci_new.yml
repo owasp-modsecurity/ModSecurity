@@ -377,6 +377,9 @@ jobs:
           jq "map(if .title == \"Test match variable (2/n)\" then .enabled = 0 else . end)" issue-2423-msg-in-chain.json > tmp.json && move /Y tmp.json issue-2423-msg-in-chain.json
           jq "map(if .title == \"Test match variable (3/n)\" then .enabled = 0 else . end)" issue-2423-msg-in-chain.json > tmp.json && move /Y tmp.json issue-2423-msg-in-chain.json
           jq "map(if .title == \"Variable offset - FILES_NAMES\" then .enabled = 0 else . end)" offset-variable.json > tmp.json && move /Y tmp.json offset-variable.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" issue-3489-inspectfile-posix.json > tmp.json && move /Y tmp.json issue-3489-inspectfile-posix.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" operator-inspectFile-verdict.json > tmp.json && move /Y tmp.json operator-inspectFile-verdict.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" operator-inspectFile-value.json > tmp.json && move /Y tmp.json operator-inspectFile-value.json
 
       - name: Run tests
         working-directory: build\win32\build
