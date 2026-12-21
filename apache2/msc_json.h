@@ -22,6 +22,8 @@ typedef struct json_data json_data;
 #include "modsecurity.h"
 
 #include <yajl/yajl_parse.h>
+
+#include "msc_args_budget.h"
 //#ifdef WITH_YAJL
 //#else
 
@@ -66,6 +68,9 @@ struct json_data {
 
     long int current_depth;
     int depth_limit_exceeded;
+
+    /* bytes of argument names and values, see msc_args_budget_charge() */
+    msc_args_budget args_budget;
 
     /* input is gathered here before it goes to yajl, see json_process_chunk() */
     char *pending;

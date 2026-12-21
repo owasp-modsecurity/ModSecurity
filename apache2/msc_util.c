@@ -21,6 +21,7 @@
 
 #include "msc_release.h"
 #include "msc_util.h"
+#include "msc_args_budget.h"
 
 #include <apr.h>
 #if APR_HAVE_ARPA_INET_H
@@ -2987,4 +2988,104 @@ const char* id_log(msre_rule* rule) {
     const char* id = rule->actionset->id;
     if (!id || id == NOT_SET_P || !*id) id = apr_psprintf(rule->ruleset->mp, "%s (%d)", rule->filename, rule->line_num);
         return id;
+}
+
+/**
+ * The JSON and XML body processors name every argument after the path of
+ * its parents, so each leaf repeats the keys (or element names) of all its
+ * ancestors, and a short body with long parent keys and many leaves
+ * produces arguments many times its own size. SecArgumentsLimit counts
+ * arguments, not bytes, and does not prevent that.
+ *
+ * The names and values a processor builds may take up at most
+ * max(MSC_ARGS_BUDGET_FACTOR * body, MSC_ARGS_BUDGET_FLOOR) bytes. The body
+ * size is the Content-Length of the request, at most the body and no-files
+ * limits, or the bytes handed to the parser so far if they are more or the
+ * request has no Content-Length. The processors get the body in pieces, so
+ * without the Content-Length (a chunked body) the limit only grows as the
+ * body is parsed and a body whose long names come first may be refused.
+ * The factor bounds what a large body can cost and is the one Coraza's
+ * JSON processor uses. The floor is higher than Coraza's 4096 bytes: every
+ * array element repeats its parent key, so a list of a few hundred small
+ * numbers under an ordinary key already takes more than 8 times the size
+ * of its body. No request is refused while its arguments take up at most
+ * 64 KiB.
+ */
+void msc_args_budget_init(msc_args_budget *budget, apr_off_t content_length,
+    long int body_limit, long int no_files_limit)
+{
+    apr_off_t expected = content_length;
+
+    assert(budget != NULL);
+    budget->body_len = 0;
+    budget->expected_len = 0;
+    budget->used = 0;
+    budget->exceeded = 0;
+    if ((body_limit > 0) && (expected > (apr_off_t)body_limit)) {
+        expected = (apr_off_t)body_limit;
+    }
+    if ((no_files_limit > 0) && (expected > (apr_off_t)no_files_limit)) {
+        expected = (apr_off_t)no_files_limit;
+    }
+    if (expected > 0) {
+        budget->expected_len = (apr_size_t)expected;
+    }
+}
+
+void msc_args_budget_add_body(msc_args_budget *budget, apr_size_t len) {
+    assert(budget != NULL);
+    if (len > ((apr_size_t)-1) - budget->body_len) {
+        budget->body_len = (apr_size_t)-1;
+    } else {
+        budget->body_len += len;
+    }
+}
+
+static apr_size_t msc_args_budget_body(const msc_args_budget *budget) {
+    return (budget->body_len > budget->expected_len)
+        ? budget->body_len : budget->expected_len;
+}
+
+static apr_size_t msc_args_budget_limit(const msc_args_budget *budget) {
+    apr_size_t body = msc_args_budget_body(budget);
+    apr_size_t limit;
+
+    if (body > ((apr_size_t)-1) / MSC_ARGS_BUDGET_FACTOR) {
+        limit = (apr_size_t)-1;
+    } else {
+        limit = body * MSC_ARGS_BUDGET_FACTOR;
+    }
+
+    return (limit < MSC_ARGS_BUDGET_FLOOR) ? MSC_ARGS_BUDGET_FLOOR : limit;
+}
+
+/**
+ * Counts name_len + value_len bytes against the budget. Returns 1, or 0
+ * (counts nothing and marks the budget exceeded) if they do not fit; once
+ * exceeded, it refuses everything.
+ */
+int msc_args_budget_charge(msc_args_budget *budget,
+    apr_size_t name_len, apr_size_t value_len)
+{
+    apr_size_t available;
+
+    assert(budget != NULL);
+    if (budget->exceeded) {
+        return 0;
+    }
+    available = msc_args_budget_limit(budget) - budget->used;
+    if ((name_len > available) || (value_len > available - name_len)) {
+        budget->exceeded = 1;
+        return 0;
+    }
+    budget->used += name_len + value_len;
+
+    return 1;
+}
+
+char *msc_args_budget_message(apr_pool_t *mp, const msc_args_budget *budget) {
+    assert(budget != NULL);
+    return apr_psprintf(mp, "Argument names and values exceed the limit of %"
+        APR_SIZE_T_FMT " bytes for a %" APR_SIZE_T_FMT " byte request body",
+        msc_args_budget_limit(budget), msc_args_budget_body(budget));
 }

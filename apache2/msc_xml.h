@@ -22,6 +22,8 @@ typedef struct xml_data xml_data;
 #include <libxml/xpath.h>
 #include <libxml/SAX2.h>
 
+#include "msc_args_budget.h"
+
 /* Structures */
 
 /* one open element: where its text starts in the currval buffer, and
@@ -74,6 +76,8 @@ struct xml_data {
     /* the first bytes of the body, for the encoding check */
     unsigned char           head[4];
     unsigned int            head_len;
+    /* bytes of argument names and values, see msc_args_budget_charge() */
+    msc_args_budget         args_budget;
 };
 
 /* Functions */

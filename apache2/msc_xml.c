@@ -70,9 +70,9 @@ static int msc_xml_is_blank(const char *text, size_t len) {
 }
 
 /**
- * Adds one XML argument (element text or attribute value), observing
- * SecArgumentsLimit. Returns -1 if the limit was reached; the parser is
- * then stopped.
+ * Adds one XML argument (element text or attribute value), observing the
+ * budget of argument bytes and SecArgumentsLimit. Returns -1 if either was
+ * reached; the parser is then stopped.
  */
 static int msc_xml_add_argument(modsec_rec *msr, char *name, size_t name_len,
     char *value, size_t value_len)
@@ -80,6 +80,22 @@ static int msc_xml_add_argument(modsec_rec *msr, char *name, size_t name_len,
     if (value == NULL) {
         value = apr_pstrndup(msr->mp, "", 0);
         value_len = 0;
+    }
+
+    /* Every argument name repeats the names of all its parent elements;
+     * going over the budget stops parsing and is reported as a request
+     * body error (see msc_args_budget_charge()).
+     */
+    if (!msc_args_budget_charge(&msr->xml->args_budget, name_len, value_len)) {
+        msr->msc_reqbody_error = 1;
+        msr->xml->xml_error = msc_args_budget_message(msr->mp, &msr->xml->args_budget);
+        if (msr->txcfg->debuglog_level >= 4) {
+            msr_log(msr, 4, "XML: %s", msr->xml->xml_error);
+        }
+        if (msr->xml->parsing_ctx_arg != NULL) {
+            xmlStopParser((xmlParserCtxtPtr)msr->xml->parsing_ctx_arg);
+        }
+        return -1;
     }
 
     if (apr_table_elts(msr->arguments)->nelts >= msr->txcfg->arguments_limit) {
@@ -695,6 +711,8 @@ int xml_init(modsec_rec *msr, char **error_msg) {
 
     msr->xml = apr_pcalloc(msr->mp, sizeof(xml_data));
     if (msr->xml == NULL) return -1;
+    msc_args_budget_init(&msr->xml->args_budget, msr->request_content_length,
+        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit);
 
     if(msr->txcfg->xml_external_entity == 0)    {
         entity = xmlParserInputBufferCreateFilenameDefault(xml_unload_external_entity);
@@ -771,6 +789,8 @@ int xml_process_chunk(modsec_rec *msr, const char *buf, unsigned int size, char 
         memcpy(msr->xml->head + msr->xml->head_len, buf, n);
         msr->xml->head_len += n;
     }
+
+    msc_args_budget_add_body(&msr->xml->args_budget, size);
 
     /* We want to initialise our parsing context here, to
      * enable us to pass it the first chunk of data so that
@@ -983,6 +1003,18 @@ int xml_complete(modsec_rec *msr, char **error_msg) {
                 return 1;
             }
 
+            /* checked apart from rc: whatever xmlStopParser() makes libxml2
+             * return, the arguments are incomplete. Reported as a request
+             * body error for the rules to act on, as when it is found
+             * while a chunk is parsed, not as a failure of the body.
+             */
+            if (msr->xml->args_budget.exceeded) {
+                msr->msc_reqbody_error = 1;
+                msr->msc_reqbody_error_msg = apr_psprintf(msr->mp, "XML parsing error: %s",
+                    msr->xml->xml_error);
+                msr_log(msr, 2, "%s", msr->msc_reqbody_error_msg);
+                return 1;
+            }
             if (!msr->xml->dtd_rejected && (rc != 0 || msr->xml->xml_error != NULL)) {
                 if (msr->xml->xml_error) {
                     *error_msg = msr->xml->xml_error;
