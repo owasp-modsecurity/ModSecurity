@@ -676,6 +676,7 @@ void sec_audit_logger_json(modsec_rec *msr) {
     int been_opened = 0; // helper flag for conditionally opening maps
     const unsigned char *final_buf;
     size_t len;
+    apr_pool_t *mptmp = NULL, *mplog = NULL;
 
 
     /* Return silently if we don't have a request line. This
@@ -1170,10 +1171,21 @@ void sec_audit_logger_json(modsec_rec *msr) {
             yajl_gen_array_open(g);
             been_opened = 1;
         }
+        /* The number of messages is not bounded and yajl copies the string,
+         * so format each one in a pool that is emptied straight away rather
+         * than in msr->mp, where they would all pile up.
+         */
+        mplog = (apr_pool_create(&mptmp, msr->mp) == APR_SUCCESS) ? mptmp : msr->mp;
         for(i = 0; i < msr->error_messages->nelts; i++) {
             error_message_t *em = (((error_message_t **)msr->error_messages->elts)[i]);
-            yajl_string(g, format_error_log_message(msr->mp, em));
+            /* Format once: yajl_string() evaluates its argument twice. */
+            text = format_error_log_message(mplog, em);
+            if (text != NULL) {
+                yajl_string(g, text);
+            }
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
+        if (mptmp != NULL) apr_pool_destroy(mptmp);
         if (been_opened == 1) {
             yajl_gen_array_close(g);
         }
@@ -1566,6 +1578,7 @@ void sec_audit_logger_native(modsec_rec *msr) {
     char *buf = NULL, *pat = NULL;
     msc_parm *mparm = NULL;
     int arg_min, arg_max, sanitize_matched;
+    apr_pool_t *mptmp = NULL, *mplog = NULL;
 
     /* the boundary is used by both audit log types */
     msr->new_auditlog_boundary = create_auditlog_boundary(msr->r);
@@ -1992,19 +2005,30 @@ void sec_audit_logger_native(modsec_rec *msr) {
         text = apr_psprintf(msr->mp, "\n--%s-%c--\n", msr->new_auditlog_boundary, AUDITLOG_PART_TRAILER);
         sec_auditlog_write(msr, text, strlen(text));
 
+        /* The number of messages is not bounded and a line is not needed
+         * once it has been written, so format each one in a pool that is
+         * emptied straight away rather than in msr->mp, where they would
+         * all pile up.
+         */
+        mplog = (apr_pool_create(&mptmp, msr->mp) == APR_SUCCESS) ? mptmp : msr->mp;
+
         /* Messages */
         for(i = 0; i < msr->alerts->nelts; i++) {
-            text = apr_psprintf(msr->mp, "Message: %s\n", ((char **)msr->alerts->elts)[i]);
+            text = apr_psprintf(mplog, "Message: %s\n", ((char **)msr->alerts->elts)[i]);
             sec_auditlog_write(msr, text, strlen(text));
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
 
         /* Apache error messages */
         for(i = 0; i < msr->error_messages->nelts; i++) {
             error_message_t *em = (((error_message_t **)msr->error_messages->elts)[i]);
-            text = apr_psprintf(msr->mp, "Apache-Error: %s\n",
-                format_error_log_message(msr->mp, em));
+            text = apr_psprintf(mplog, "Apache-Error: %s\n",
+                format_error_log_message(mplog, em));
             sec_auditlog_write(msr, text, strlen(text));
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
+
+        if (mptmp != NULL) apr_pool_destroy(mptmp);
 
         /* Action */
         if (msr->was_intercepted) {
