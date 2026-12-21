@@ -1560,8 +1560,10 @@ static int var_files_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
 
                 count++;
 
-                /* Also expose filename when it differs from filename*. */
-                if (multipart_filenames_differ(parts[i]))
+                /* Also expose a non-empty filename when it differs from
+                 * filename*. */
+                if (multipart_filenames_differ(parts[i])
+                    && parts[i]->filename[0] != '\0')
                 {
                     rvar = apr_pmemdup(mptmp, var, sizeof(msre_var));
                     rvar->value = parts[i]->filename;
