@@ -1430,9 +1430,17 @@ int multipart_process_chunk(modsec_rec *msr, const char *buf,
 
             *(msr->mpd->bufptr) = 0;
 
-            /* Do we have something that looks like a boundary? */
+            /* Do we have something that looks like a boundary? Every
+             * line that starts with "--" is tested, whatever its length:
+             * a short line can be a delimiter to a backend too (e.g. "--"
+             * LF for an empty boundary, or "--a" NUL for the boundary "a").
+             * A line that does not match the boundary, a bare "--" line
+             * included, is no strict error by itself (unless the quote or
+             * whitespace check below rejects it): it sets the
+             * unmatched-boundary flag, as such lines are ordinary data too
+             * (SQL dumps, binary files).
+             */
             if (   msr->mpd->buf_contains_line
-                && (strlen(msr->mpd->buf) > 3)
                 && (*(msr->mpd->buf) == '-')
                 && (*(msr->mpd->buf + 1) == '-') )
             {
