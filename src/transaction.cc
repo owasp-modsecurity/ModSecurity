@@ -60,6 +60,7 @@
 
 using modsecurity::actions::Action;
 using modsecurity::RequestBodyProcessor::Multipart;
+using modsecurity::RequestBodyProcessor::kRequestBodyNoFilesDefaultLimit;
 using modsecurity::RequestBodyProcessor::XML;
 
 namespace modsecurity {
@@ -988,14 +989,20 @@ int Transaction::processRequestBody() {
         std::string error;
         int reqbodyNoFilesLength = 0;
         bool argumentsLimitExceeded = false;
+        bool partHeadersLimitExceeded = false;
         if (a != NULL) {
             Multipart m(*a, this);
             if (m.init(&error) == true) {
                 m.process(m_requestBody.str(), &error, m_variableOffset);
             }
-            reqbodyNoFilesLength = m.m_reqbody_no_files_length;
+            /* After multipart_complete(): it can still finish the last part
+             * (a final boundary at the very end of the body), and that adds
+             * to the no-files length too.
+             */
             m.multipart_complete(&error);
+            reqbodyNoFilesLength = m.m_reqbody_no_files_length;
             argumentsLimitExceeded = m.m_arguments_limit_exceeded;
+            partHeadersLimitExceeded = m.m_part_headers_limit_exceeded;
         }
         if (error.empty() == false) {
             m_variableReqbodyError.set("1", m_variableOffset);
@@ -1011,6 +1018,17 @@ int Transaction::processRequestBody() {
             m_variableInboundDataError.set("1", m_variableOffset);
             ms_dbg(5, "Request body excluding files is bigger than the maximum expected. Limit: " \
                 + std::to_string(m_rules->m_requestBodyNoFilesLimit.m_value));
+        } else if (partHeadersLimitExceeded) {
+            /* No SecRequestBodyNoFilesLimit: the MULTIPART_PART_HEADERS
+             * name copies went over kRequestBodyNoFilesDefaultLimit and
+             * the remaining part header lines were not stored (see
+             * Multipart::process_boundary()).
+             */
+            m_variableReqbodyError.set("1", 0);
+            m_variableReqbodyErrorMsg.set("Request body excluding files is bigger than the maximum expected.", 0);
+            m_variableInboundDataError.set("1", m_variableOffset);
+            ms_dbg(5, "MULTIPART_PART_HEADERS part-name copies are bigger than the default SecRequestBodyNoFilesLimit. Limit: " \
+                + std::to_string(kRequestBodyNoFilesDefaultLimit));
         } else if (argumentsLimitExceeded) {
             /*
              * Form fields over SecArgumentsLimit were left out of ARGS, so

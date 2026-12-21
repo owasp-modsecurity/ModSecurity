@@ -144,6 +144,8 @@ void MultipartPartTmpFile::Close() {
 Multipart::Multipart(const std::string &header, Transaction *transaction)
     : m_reqbody_no_files_length(0),
     m_arguments_limit_exceeded(false),
+    m_part_headers_name_length(0),
+    m_part_headers_limit_exceeded(false),
     m_nfiles(0),
     m_boundary_count(0),
     m_buf{0},
@@ -1524,7 +1526,40 @@ int Multipart::process_boundary(int last_part) {
     /* if there was a part being built finish it */
     if (m_mpp != NULL) {
         /* record all the part header lines from the part into the transaction collection */
+        const auto &noFilesLimitConfig =
+            m_transaction->m_rules->m_requestBodyNoFilesLimit;
+        /* Without SecRequestBodyNoFilesLimit the other no-files data has
+         * no limit, as before; only the name copies are bounded then, on
+         * their own, by kRequestBodyNoFilesDefaultLimit.
+         */
+        const uint64_t noFilesLimit = noFilesLimitConfig.m_set
+            ? noFilesLimitConfig.m_value : kRequestBodyNoFilesDefaultLimit;
+        size_t &counted = noFilesLimitConfig.m_set
+            ? m_reqbody_no_files_length : m_part_headers_name_length;
         for (const auto& header_line : m_mpp->m_header_lines) {
+            /* Every entry stores its own copy of the part name. The header
+             * line itself was already counted as body data (see
+             * process_part_header()), but the name copies were not, so they
+             * count against SecRequestBodyNoFilesLimit too (or, without it,
+             * on their own against kRequestBodyNoFilesDefaultLimit). Once
+             * the limit is exceeded the request body is in error (see
+             * Transaction::processRequestBody()), and no more lines are
+             * stored.
+             */
+            if (counted > noFilesLimit) {
+                break;
+            }
+            counted += m_mpp->m_name.size();
+            if (counted > noFilesLimit) {
+                m_part_headers_limit_exceeded = !noFilesLimitConfig.m_set;
+                ms_dbg_a(m_transaction, 4, "Multipart: " \
+                    "MULTIPART_PART_HEADERS reached " \
+                    + std::string(noFilesLimitConfig.m_set ? "" : "the default ") \
+                    + "SecRequestBodyNoFilesLimit " \
+                    "(" + std::to_string(noFilesLimit) + "), " \
+                    "remaining part header lines are not stored.");
+                break;
+            }
             m_transaction->m_variableMultipartPartHeaders.set(m_mpp->m_name,
                 header_line.second, header_line.first);
             ms_dbg_a(m_transaction, 9, "Multipart: Added part header line:" + header_line.second );

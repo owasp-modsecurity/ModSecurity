@@ -19,6 +19,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <cstdint>
 
 #ifndef SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
 #define SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
@@ -34,6 +35,10 @@ namespace RequestBodyProcessor {
 
 #define BOUNDARY_SEARCH_AT_LINE_START 1
 #define BOUNDARY_SEARCH_MID_LINE 2
+/* SecRequestBodyNoFilesLimit when the directive is not set: 1 MiB, the
+ * default of ModSecurity v2.
+ */
+constexpr uint64_t kRequestBodyNoFilesDefaultLimit = 1048576;
 
 
 struct MyHash {
@@ -247,6 +252,14 @@ class Multipart {
      * reached; the transaction reports it in REQBODY_ERROR, as v2 does.
      */
     bool m_arguments_limit_exceeded;
+
+    /* Without SecRequestBodyNoFilesLimit: the bytes of the
+     * MULTIPART_PART_HEADERS name copies, and whether they went over
+     * kRequestBodyNoFilesDefaultLimit.
+     */
+    size_t m_part_headers_name_length;
+    bool m_part_headers_limit_exceeded;
+
     std::list<MultipartPart *> m_parts;
 
     /* Number of parts that are files */
