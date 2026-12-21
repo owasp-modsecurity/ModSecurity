@@ -124,7 +124,7 @@ v3.0.19 - 2026-Dec-21
     [PR from private repo - Anthropic's OSS Scanner, @airween, @tomsommer, @fzipi; fixed GHSA-9cv2-877h-9hmm]
   - [fix: t:base64DecodeExt: incomplete fix for GHSA-4j47-8qcr-jf59, a stray '=' still empties the decoded value]
     [PR from private repo - Anthropic's OSS Scanner, @Rieee-delrey, @andypitcher, @superbot-helper, @airween,
-     @tomsommer, @fzipi; fixed GHSA-wwwj-74pc-mqg6, GHSA-9mfh-vw7f-9rjg]
+     @tomsommer, @fzipi; fixed GHSA-wwwj-74pc-mqg6]
       Behaviour change: for malformed input only, t:base64DecodeExt returns the decoded payload where it returned an
         empty value (stray '=', trailing '9'); '-' and '_' keep their URL-safe meaning
   - [fix: t:base64Decode truncates or skips Base64 with a stray byte, missing padding or a NUL, allowing rule bypass]
