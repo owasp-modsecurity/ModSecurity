@@ -1175,10 +1175,16 @@ int multipart_complete(modsec_rec *msr, char **error_msg) {
             }
 
             if (msr->mpd->is_complete == 0) {
+                /* The body is no longer rejected with a 500 here, so the
+                 * error must also reach MULTIPART_STRICT_ERROR, like the
+                 * other multipart errors.
+                 */
+                msr->mpd->flag_error = 1;
                 *error_msg = apr_psprintf(msr->mp, "Multipart: Final boundary missing.");
                 return -1;
             }
         } else {
+            msr->mpd->flag_error = 1;
             *error_msg = apr_psprintf(msr->mp, "Multipart: No boundaries found in payload.");
             return -1;
         }
