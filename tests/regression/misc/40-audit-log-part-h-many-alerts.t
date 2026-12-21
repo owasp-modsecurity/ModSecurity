@@ -3,6 +3,9 @@
 # Every alert line carries the escaped Host header. Part H formats each
 # stored line again when the entry is written; these cases check that every
 # line still reaches the entry, in both formats, with the Host intact.
+# A rule logs at most 100 messages per transaction plus one that says
+# further matches are not logged (GHSA-wmv5-gp2j-p998), so 300 matches give
+# 101 lines of each kind.
 
 {
 	type => "misc",
@@ -48,8 +51,8 @@
 		}
 		my $messages = () = $entry =~ /^Message: .*\[id "501701"\]/mg;
 		my $errors = () = $entry =~ /^Apache-Error: .*\[id "501701"\].*\[hostname "\Q$host\E"\]/mg;
-		return 0 if ($messages == 300 and $errors == 300);
-		msg("part H has $messages Message and $errors Apache-Error lines for rule 501701, expected 300 each");
+		return 0 if ($messages == 101 and $errors == 101);
+		msg("part H has $messages Message and $errors Apache-Error lines for rule 501701, expected 101 each");
 		return 1;
 	},
 },
@@ -101,8 +104,8 @@
 		my $msgs = $entry->{audit_data}{messages} || [];
 		my $errors = grep { /\[id "501702"\]/ and /\[hostname "\Q$host\E"\]/ } @$em;
 		my $messages = grep { /\[id "501702"\]/ } @$msgs;
-		return 0 if ($messages == 300 and $errors == 300);
-		msg("part H has $messages messages and $errors error_messages for rule 501702, expected 300 each");
+		return 0 if ($messages == 101 and $errors == 101);
+		msg("part H has $messages messages and $errors error_messages for rule 501702, expected 101 each");
 		return 1;
 	},
 },

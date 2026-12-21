@@ -1,8 +1,9 @@
 ### Audit log part K of a transaction with many matches and chains
 
-# Rules that match many variables put one element per match into the list
-# of matched rules. Part K must still mark chain members as matched or not
-# matched as before, in both formats.
+# Rules that match many variables are put into the list of matched rules
+# once (GHSA-wmv5-gp2j-p998), so part K lists each rule once however many
+# variables it matched, and still marks chain members as matched or not
+# matched, in both formats.
 
 {
 	type => "misc",
@@ -60,10 +61,9 @@
 			single => $c->(qr/^SecRule "ARGS:a" "\@streq x" ".*id:501713,/),
 		);
 		my %want = (
-			starter_1 => 50, member_1_unmatched => 50, member_1_matched => 0,
-			# a matched member also skips the next element of the list
-			starter_2 => 25, member_2_matched => 25, member_2_unmatched => 0,
-			single => 50,
+			starter_1 => 1, member_1_unmatched => 1, member_1_matched => 0,
+			starter_2 => 1, member_2_matched => 1, member_2_unmatched => 0,
+			single => 1,
 		);
 		my @bad = grep { $got{$_} != $want{$_} } sort keys %want;
 		return 0 unless (@bad);
@@ -129,9 +129,9 @@
 			$got{$key}++;
 		}
 		my %want = (
-			"501714:chain:full=0:1:0" => 50,
-			"501715:chain:full=1:1:1" => 25,
-			"501716:single:full=0:1" => 50,
+			"501714:chain:full=0:1:0" => 1,
+			"501715:chain:full=1:1:1" => 1,
+			"501716:single:full=0:1" => 1,
 		);
 		my @keys = sort(keys %want, grep { !exists $want{$_} } keys %got);
 		my @bad = grep { ($got{$_} // 0) != ($want{$_} // 0) } @keys;
