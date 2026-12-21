@@ -59,6 +59,8 @@ class XMLNodes {
         // need to store context - this is the same as in xml_data
         // need to stop parsing if the number of arguments reached the limit
         xmlParserCtxtPtr  parsing_ctx_arg;
+        // set when the body has a DTD internal subset (refused)
+        bool              dtd_rejected;
 
         explicit XMLNodes(Transaction *transaction);
         ~XMLNodes();
@@ -70,6 +72,9 @@ struct xml_data {
     xmlDocPtr doc;
 
     unsigned int well_formed = 0;
+
+    /* set when the body has a DTD internal subset (refused) */
+    bool dtd_rejected = false;
 
     /* error reporting and XML array flag */
     std::string               xml_error;
