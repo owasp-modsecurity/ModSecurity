@@ -1733,7 +1733,7 @@ int Multipart::multipart_complete(std::string *error) {
 
         if (m->m_type == MULTIPART_FILE) {
             if (m->m_tmp_file && !m->m_tmp_file->getFilename().empty()) {
-                m_transaction->m_variableFilesTmpNames.set(m->m_tmp_file->getFilename(),
+                m_transaction->m_variableFilesTmpNames.set(m->m_name,
                     m->m_tmp_file->getFilename(), m->m_filenameOffset);
             }
 
