@@ -1934,8 +1934,17 @@ bool Multipart::process(const std::string& data, std::string *error,
 
             *(m_bufptr) = 0;
 
-            /* Do we have something that looks like a boundary? */
-            if (m_buf_contains_line && (strlen(m_buf) > 3) && (*(m_buf) == '-')
+            /* Do we have something that looks like a boundary? No minimum
+             * line length: a short line such as "--" LF, or "--a" NUL CRLF
+             * for the boundary "a" (strlen() stops at the NUL), must be
+             * tested too. The tests below only read up to the terminating
+             * NUL of m_buf. A line that does not match the boundary, a bare
+             * "--" line included, is no strict error by itself (unless the
+             * quote or whitespace check below rejects it): it sets the
+             * unmatched-boundary flag, as such lines are ordinary data too
+             * (SQL dumps, binary files).
+             */
+            if (m_buf_contains_line && (*(m_buf) == '-')
                 && (*(m_buf + 1) == '-')) {
                 /* Does it match our boundary? */
                 if ((strlen(m_buf) >= m_boundary.size() + 2)
