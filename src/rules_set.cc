@@ -185,8 +185,7 @@ int RulesSet::evaluate(int phase, Transaction *t) {
             ms_dbg_a(t, 9, "Skipped rule id '" + rule->getReference() \
                 + "' as request trough the utilization of an `allow' action.");
         } else {
-            Rule *base = rule.get();
-            RuleWithActions *ruleWithActions = dynamic_cast<RuleWithActions *>(base);
+            RuleWithActions *ruleWithActions = rule->asRuleWithActions();
             // FIXME: Those should be treated inside the rule itself
             if (ruleWithActions && m_exceptions.contains(ruleWithActions->m_ruleId)) {
                 ms_dbg_a(t, 9, "Skipped rule id '" + rule->getReference() \
