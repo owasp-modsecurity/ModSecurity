@@ -118,6 +118,7 @@ enum AllowType : int;
 namespace RequestBodyProcessor {
 class XML;
 class JSON;
+class Multipart;
 class MultipartPartTmpFile;
 }
 namespace operators {
@@ -659,9 +660,14 @@ class Transaction : public TransactionAnchoredVariables, public TransactionSecMa
     std::vector<std::shared_ptr<RequestBodyProcessor::MultipartPartTmpFile>> m_multipartPartTmpFiles;
 
  private:
+    friend class RequestBodyProcessor::Multipart;
 
     Transaction(ModSecurity *ms, RulesSet *rules, const char *id,
         void *logCbData, const time_t timestamp);
+
+    bool addArgumentWithOffsets(const std::string& orig,
+        const std::string& key, const std::string& value, size_t keyOffset,
+        size_t valueOffset);
 
     /**
      * Pointer to the callback function that will be called to fill
