@@ -602,9 +602,19 @@ int collection_store(modsec_rec *msr, apr_table_t *col) {
 
     rc = apr_sdbm_store(dbm, key, value, APR_SDBM_REPLACE);
     if (rc != APR_SUCCESS) {
-        msr_log(msr, 1, "collection_store: Failed to write to DBM file \"%s\": %s (key=%s, length=%d)", dbm_filename,
-                get_apr_error(msr->mp, rc), key.dptr, key.dsize + value.dsize);
-        if ((key.dsize + value.dsize) > 1008) msr_log(msr, 1, "collection_store: key too long (name + value > 1008)");
+        apr_size_t pair_size = (apr_size_t)key.dsize + (apr_size_t)value.dsize;
+        int key_size = key.dsize > 0 ? key.dsize - 1 : 0;
+
+        msr_log(msr, 1, "collection_store: Failed to write to DBM file \"%s\": %s "
+            "(key=\"%s\", key_length=%d, value_length=%d, total_length=%" APR_SIZE_T_FMT "%s)",
+            log_escape(msr->mp, dbm_filename),
+            get_apr_error(msr->mp, rc),
+            log_escape_ex(msr->mp, key.dptr, key_size),
+            key_size,
+            value.dsize,
+            pair_size,
+            rc == APR_EINVAL && pair_size > 1008
+                ? ", APR-SDBM PAIRMAX=1008 exceeded" : "");
         if (dbm != NULL) {
 #ifdef GLOBAL_COLLECTION_LOCK
             apr_sdbm_close(dbm);
