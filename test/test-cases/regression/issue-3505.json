@@ -672,7 +672,7 @@
     "expected": {
       "http_code": 200
     },
-    "title": "Chain-child ById-control: only skip present → excluded (200)",
+    "title": "Chain ById-control: ctl excludes skip on the chain parent (200)",
     "rules": [
       "SecRuleEngine On",
       "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:100,phase:1,pass,nolog,ctl:ruleRemoveTargetById=1;ARGS:/^skip$/\"",
@@ -1065,6 +1065,92 @@
       "SecRuleEngine On",
       "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:100,phase:1,pass,nolog,ctl:ruleRemoveTargetById=1;ARGS:/^a$/;ARGS:b\"",
       "SecRule ARGS \"@contains attack\" \"id:1,phase:2,deny,status:403,tag:'test'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Chain-child ByTag: tagged child skips excluded key (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?skip=attack",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:100,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=chaintest;ARGS:/^skip$/\"",
+      "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:1,phase:2,deny,status:403,chain\"",
+      "SecRule ARGS \"@contains attack\" \"t:none,tag:chaintest\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Chain-child ByTag: tagged child still sees sibling other (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Length": "0"
+      },
+      "uri": "/?skip=attack&other=attack",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:100,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=chaintest;ARGS:/^skip$/\"",
+      "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:1,phase:2,deny,status:403,chain\"",
+      "SecRule ARGS \"@contains attack\" \"t:none,tag:chaintest\""
     ]
   }
 ]
