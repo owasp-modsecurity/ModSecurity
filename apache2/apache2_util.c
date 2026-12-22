@@ -30,9 +30,12 @@ apr_status_t send_error_bucket(modsec_rec *msr, ap_filter_t *f, int status) {
     apr_bucket_brigade *brigade = NULL;
     apr_bucket *bucket = NULL;
 
-    /* Set the status line explicitly for the error document */
+    /* Set the status line explicitly for the error document.
+     * ap_die() expects r->status to indicate whether this is a recursive
+     * error; HTTP_OK makes Apache process a matching ErrorDocument.
+     */
     f->r->status_line = ap_get_status_line(status);
-    f->r->status = 200;
+    f->r->status = HTTP_OK;
 
     brigade = apr_brigade_create(f->r->pool, f->r->connection->bucket_alloc);
     if (brigade == NULL) return APR_EGENERAL;
