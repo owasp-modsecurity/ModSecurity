@@ -155,7 +155,7 @@ bool Pm::init(const std::string &file, std::string *error) {
     std::istringstream iss{op_parm};
     std::for_each(std::istream_iterator<std::string>(iss),
         std::istream_iterator<std::string>(),
-        [this](const auto &a) {
+        [this, &acmp_add_pattern_success](const auto &a) {
             if (acmp_add_pattern_success) {
                 acmp_add_pattern_success = acmp_add_pattern(m_p, a.c_str(), NULL, NULL, a.length()) > 0;
             }
