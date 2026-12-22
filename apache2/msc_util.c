@@ -2733,7 +2733,6 @@ char* get_username(apr_pool_t* mp) {
 const char* id_log(const msre_rule* rule, apr_pool_t* pool) {
 	assert(rule != NULL);
 	assert(rule->actionset != NULL);
-	assert(rule->ruleset != NULL);
 	const char* id = rule->actionset->id;
 	if (!id || id == NOT_SET_P || !*id) id = apr_psprintf(pool, "%s (%d)", rule->filename, rule->line_num);
 	return id;

@@ -987,7 +987,7 @@ static const char *add_rule(cmd_parms *cmd, directory_config *dcfg, int type,
 
     #ifdef DEBUG_CONF
     if (rule->actionset) ap_log_perror(APLOG_MARK, APLOG_STARTUP|APLOG_NOERRNO, 0, cmd->pool,
-        "Adding rule %pp phase=%d id=\"%s\", file \"%s\", line %d.", rule, rule->actionset->phase, id_log_ifnotempty(rule->action), rule->filename, rule->line_num);
+        "Adding rule %pp phase=%d id=\"%s\", file \"%s\", line %d.", rule, rule->actionset->phase, id_log_ifnotempty(rule->actionset), rule->filename, rule->line_num);
     #endif
 
     /* Add rule to the recipe. */

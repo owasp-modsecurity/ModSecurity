@@ -167,6 +167,7 @@ int ip_tree_from_uri(TreeRoot **rtree, char *uri,
 
 char DSOLOCAL *get_username(apr_pool_t* mp);
 const char* id_log(const msre_rule* rule, apr_pool_t* pool);
+const char* id_log_ifnotempty(const msre_actionset* actionset);
 
 int read_line(char *buff, int size, FILE *fp);
 
