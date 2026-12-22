@@ -75,14 +75,17 @@ bool PmFromFile::init(const std::string &config, std::string *error) {
         }
         for (std::string line; std::getline(*iss, line); ) {
             if (isComment(line) == false) {
-                acmp_add_pattern(m_p, line.c_str(), NULL, NULL, line.length());
+                if (acmp_add_pattern(m_p, line.c_str(), NULL, NULL, line.length()) < 1) {
+                    error->assign("Failure on line parsing: " + line);
+                    return false;
+                }
             }
         }
     }
 
     while (m_p->is_failtree_done == 0) {
         if (acmp_prepare(m_p) != 1) {
-            error->assign("Failed to prepare pattern matcher.");
+            if (error) error->assign("Failed to prepare pattern matcher: out of memory.");
             return false;
         }
     }

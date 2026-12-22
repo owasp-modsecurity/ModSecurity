@@ -164,11 +164,6 @@ static bool acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
         if (!(node->left)) {
             return false;
         }
-        node->left->node = NULL;
-        node->left->right = NULL;
-        node->left->left = NULL;
-        node->left->letter = 0;
-        /* ENH: Check alloc succeded */
         node->left->node = nodes[left];
         node->left->letter = nodes[left]->letter;
 #ifdef DEBUG_ACMP
@@ -181,11 +176,6 @@ static bool acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
         if (!(node->right)) {
             return false;
         }
-        node->right->node = NULL;
-        node->right->right = NULL;
-        node->right->left = NULL;
-        node->right->letter = 0;
-        /* ENH: Check alloc succeded */
         node->right->node = nodes[right];
         node->right->letter = nodes[right]->letter;
 #ifdef DEBUG_ACMP
@@ -351,10 +341,10 @@ ACMP *acmp_create(int flags) {
     ACMP *parser;
 
     parser = reinterpret_cast<ACMP *>(calloc(1, sizeof(ACMP)));
-    /* ENH: Check alloc succeded */
-    parser->is_case_sensitive = (flags & ACMP_FLAG_CASE_SENSITIVE) == 0 ? 0 : 1;
-    parser->root_node = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
-    /* ENH: Check alloc succeded */
+    if (parser) {
+        parser->is_case_sensitive = (flags & ACMP_FLAG_CASE_SENSITIVE) == 0 ? 0 : 1;
+        parser->root_node = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
+    }
     return parser;
 }
 
@@ -385,6 +375,8 @@ int acmp_prepare(ACMP *parser) {
  * data - pointer to data that will be passed to callback function, only used if callback
  *   is supplied
  * len - Length of pattern in characters, if zero string length is used.
+ *
+ *  return value:     greater than zero if success
  */
 int acmp_add_pattern(ACMP *parser, const char *pattern,
         acmp_callback_t callback, void *data, size_t len)
@@ -393,10 +385,10 @@ int acmp_add_pattern(ACMP *parser, const char *pattern,
     long *ucs_chars;
     acmp_node_t *parent, *child;
 
-if (parser->is_active != 0) return -1;
+    if (parser->is_active != 0) return -1;
     length = (len == 0) ? acmp_strlen(parser, pattern) : len;
     ucs_chars = (long *)calloc(1, length * sizeof(long));
-    /* ENH: Check alloc succeded */
+    if (!ucs_chars) return -1;
 
     parent = parser->root_node;
     acmp_strtoucs(parser, pattern, ucs_chars, length);
@@ -409,19 +401,22 @@ if (parser->is_active != 0) return -1;
         child = acmp_child_for_code(parent, letter);
         if (child == NULL) {
             child = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
-            /* ENH: Check alloc succeded */
+            if (!child) return -1;
             child->pattern = (char *)"";
             child->letter = letter;
             child->depth = i;
         }
         if (i == length - 1) {
             if (child->is_last == 0) {
-                parser->dict_count++;
-                child->is_last = 1;
                 child->pattern = (char *)calloc(1, length + 1);
-                /* ENH: Check alloc succeded */
-                memcpy(child->pattern, pattern, length);
-                child->pattern[length] = '\0';
+                if (child->pattern) {
+                    parser->dict_count++;
+                    child->is_last = 1;
+                    memcpy(child->pattern, pattern, length);
+                    child->pattern[length] = '\0';
+                } else {
+                    return -1;
+                }
             }
             child->callback = callback;
             child->callback_data = data;
