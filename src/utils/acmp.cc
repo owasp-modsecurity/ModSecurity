@@ -139,21 +139,31 @@ static inline acmp_node_t *acmp_goto(acmp_node_t *node, long letter) {
     return acmp_btree_find(node, letter);
 }
 
+void acmp_btree_free(acmp_btree_node_t *node) {
+    if (node == nullptr) {
+        return;
+    }
+
+    acmp_btree_free(node->right);
+    acmp_btree_free(node->left);
+
+    free(node);
+}
+
 /**
+
  * Adds leaves to binary tree, working from sorted array of keyword tree nodes
  */
-static void acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
+static bool acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
         int pos, int lb, int rb) {
 
     int left = 0, right = 0;
     if ((pos - lb) > 1) {
         left = lb + (pos - lb) / 2;
         node->left = reinterpret_cast<acmp_btree_node_t *>(calloc(1, sizeof(acmp_btree_node_t)));
-        node->left->node = NULL;
-        node->left->right = NULL;
-        node->left->left = NULL;
-        node->left->letter = 0;
-        /* ENH: Check alloc succeded */
+        if (!(node->left)) {
+            return false;
+        }
         node->left->node = nodes[left];
         node->left->letter = nodes[left]->letter;
 #ifdef DEBUG_ACMP
@@ -163,29 +173,29 @@ static void acmp_add_btree_leaves(acmp_btree_node_t *node, acmp_node_t *nodes[],
     if ((rb - pos) > 1) {
         right = pos + (rb - pos) / 2;
         node->right = reinterpret_cast<acmp_btree_node_t *>(calloc(1, sizeof(acmp_btree_node_t)));
-        node->right->node = NULL;
-        node->right->right = NULL;
-        node->right->left = NULL;
-        node->right->letter = 0;
-        /* ENH: Check alloc succeded */
+        if (!(node->right)) {
+            return false;
+        }
         node->right->node = nodes[right];
         node->right->letter = nodes[right]->letter;
 #ifdef DEBUG_ACMP
         fprintf(stderr, "%lc ->right %lc\n", (wint_t)node->node->letter, (wint_t)node->right->node->letter);
 #endif
     }
-    if (node->right != NULL) {
-        acmp_add_btree_leaves(node->right, nodes, right, pos, rb);
+    if ((node->right != nullptr) && !acmp_add_btree_leaves(node->right, nodes, right, pos, rb)) {
+        return false;
     }
-    if (node->left != NULL) {
-        acmp_add_btree_leaves(node->left, nodes, left, lb, pos);
+    if ((node->left != nullptr) && !acmp_add_btree_leaves(node->left, nodes, left, lb, pos)) {
+        return false;
     }
+
+    return true;
 }
 
 /**
  * Builds balanced binary tree from children nodes of given node.
  */
-static void acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
+static bool acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
     size_t count, i, j;
     acmp_node_t *child = node->child;
     acmp_node_t **nodes;
@@ -194,7 +204,7 @@ static void acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
     /* Build an array big enough */
     for (count = 0; child != NULL; child = child->sibling) count++;
     nodes = (acmp_node_t **)calloc(1, count * sizeof(acmp_node_t *));
-    /* ENH: Check alloc succeded */
+    if (!nodes) return false;
 
     /* ENH: Combine this in the loop below - we do not need two loops */
     child = node->child;
@@ -215,24 +225,34 @@ static void acmp_build_binary_tree(ACMP *parser, acmp_node_t *node) {
             nodes[i] = nodes[j];
             nodes[j] = tmp;
         }
-    }       
-    if (node->btree != NULL) {
-        free(node->btree);
-        node->btree = NULL;
+    }
+    if (node->btree != nullptr) {
+        acmp_btree_free(node->btree);
+        node->btree = nullptr;
     }
     node->btree = reinterpret_cast<acmp_btree_node_t *>(calloc(1, sizeof(acmp_btree_node_t)));
+    if (!(node->btree)) {
+        free(nodes);
+        return false;
+    }
 
-    /* ENH: Check alloc succeded */
     pos = count / 2;
     node->btree->node = nodes[pos];
     node->btree->letter = nodes[pos]->letter;
-    acmp_add_btree_leaves(node->btree, nodes, pos, -1, count);
-    for (i = 0; i < count; i++) {
-        if (nodes[i]->child != NULL) acmp_build_binary_tree(parser, nodes[i]);
-    }
-    if (nodes != NULL) {
+    if (!acmp_add_btree_leaves(node->btree, nodes, pos, -1, count)){
         free(nodes);
+        return false;
     }
+    for (i = 0; i < count; i++) {
+        if ((nodes[i]->child != nullptr) && !acmp_build_binary_tree(parser, nodes[i])) {
+            free(nodes);
+            return false;
+        }
+    }
+
+    free(nodes);
+    return true;
+
 }
 
 /**
@@ -297,7 +317,11 @@ static int acmp_connect_fail_branches(ACMP *parser) {
         arr.swap(arr2);
     }
 
-    if (parser->root_node->child != NULL) acmp_build_binary_tree(parser, parser->root_node);
+
+    if ((parser->root_node->child != nullptr) && !acmp_build_binary_tree(parser, parser->root_node)) {
+        return 0;
+    }
+
     parser->is_failtree_done = 1;
 
     return 1;
@@ -317,10 +341,14 @@ ACMP *acmp_create(int flags) {
     ACMP *parser;
 
     parser = reinterpret_cast<ACMP *>(calloc(1, sizeof(ACMP)));
-    /* ENH: Check alloc succeded */
-    parser->is_case_sensitive = (flags & ACMP_FLAG_CASE_SENSITIVE) == 0 ? 0 : 1;
-    parser->root_node = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
-    /* ENH: Check alloc succeded */
+    if (parser) {
+        parser->is_case_sensitive = (flags & ACMP_FLAG_CASE_SENSITIVE) == 0 ? 0 : 1;
+        parser->root_node = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
+        if (!parser->root_node) {
+            free(parser);
+            parser = nullptr;
+        }
+    }
     return parser;
 }
 
@@ -351,6 +379,8 @@ int acmp_prepare(ACMP *parser) {
  * data - pointer to data that will be passed to callback function, only used if callback
  *   is supplied
  * len - Length of pattern in characters, if zero string length is used.
+ *
+ *  return value:     greater than zero if success
  */
 int acmp_add_pattern(ACMP *parser, const char *pattern,
         acmp_callback_t callback, void *data, size_t len)
@@ -359,10 +389,10 @@ int acmp_add_pattern(ACMP *parser, const char *pattern,
     long *ucs_chars;
     acmp_node_t *parent, *child;
 
-if (parser->is_active != 0) return -1;
+    if (parser->is_active != 0) return -1;
     length = (len == 0) ? acmp_strlen(parser, pattern) : len;
     ucs_chars = (long *)calloc(1, length * sizeof(long));
-    /* ENH: Check alloc succeded */
+    if (!ucs_chars) return -1;
 
     parent = parser->root_node;
     acmp_strtoucs(parser, pattern, ucs_chars, length);
@@ -375,19 +405,22 @@ if (parser->is_active != 0) return -1;
         child = acmp_child_for_code(parent, letter);
         if (child == NULL) {
             child = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
-            /* ENH: Check alloc succeded */
+            if (!child) return -1;
             child->pattern = (char *)"";
             child->letter = letter;
             child->depth = i;
         }
         if (i == length - 1) {
             if (child->is_last == 0) {
-                parser->dict_count++;
-                child->is_last = 1;
                 child->pattern = (char *)calloc(1, length + 1);
-                /* ENH: Check alloc succeded */
-                memcpy(child->pattern, pattern, length);
-                child->pattern[length] = '\0';
+                if (child->pattern) {
+                    parser->dict_count++;
+                    child->is_last = 1;
+                    memcpy(child->pattern, pattern, length);
+                    child->pattern[length] = '\0';
+                } else {
+                    return -1;
+                }
             }
             child->callback = callback;
             child->callback_data = data;

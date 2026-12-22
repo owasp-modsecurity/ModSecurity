@@ -111,7 +111,7 @@ void Pm::cleanup(acmp_node_t *n) {
     cleanup(n->sibling);
     cleanup(n->child);
 
-    postOrderTraversal(n->btree);
+    acmp_btree_free(n->btree);
 
     if (n->pattern && strlen(n->pattern) > 0) {
         free(n->pattern);
@@ -119,18 +119,6 @@ void Pm::cleanup(acmp_node_t *n) {
     }
 
     free(n);
-}
-
-
-void Pm::postOrderTraversal(acmp_btree_node_t *node) {
-    if (node == NULL) {
-        return;
-    }
-
-    postOrderTraversal(node->right);
-    postOrderTraversal(node->left);
-
-    free(node);
 }
 
 
@@ -163,15 +151,26 @@ bool Pm::evaluate(Transaction *transaction, RuleWithActions *rule,
 bool Pm::init(const std::string &file, std::string *error) {
     const auto op_parm = parse_pm_content(m_param);
 
+    bool acmp_add_pattern_success = true;
     std::istringstream iss{op_parm};
     std::for_each(std::istream_iterator<std::string>(iss),
         std::istream_iterator<std::string>(),
-        [this](const auto &a) {
-            acmp_add_pattern(m_p, a.c_str(), NULL, NULL, a.length());
+        [this, &acmp_add_pattern_success](const auto &a) {
+            if (acmp_add_pattern_success) {
+                acmp_add_pattern_success = acmp_add_pattern(m_p, a.c_str(), NULL, NULL, a.length()) > 0;
+            }
         });
 
+    if (!acmp_add_pattern_success)  {
+        if (error) error->assign("Failed to prepare pattern matcher (acmp_add_pattern failure).");
+        return false;
+    }
+
     while (m_p->is_failtree_done == 0) {
-        acmp_prepare(m_p);
+        if (acmp_prepare(m_p) != 1) {
+            if (error) error->assign("Failed to prepare pattern matcher: out of memory.");
+            return false;
+        }
     }
 
     return true;
