@@ -870,14 +870,9 @@ int Transaction::processRequestBody() {
             "action");
     }
 
-    /*
-     * Process the request body even if there is nothing to be done.
-     *
-     * if (m_requestBody.tellp() <= 0) {
-     *     return true;
-     * }
-     *
-     */
+    // Materialize the request body
+    std::string body = m_requestBody.str();
+
     std::unique_ptr<std::string> a = m_variableRequestHeaders.resolveFirst(
         "Content-Type");
 
@@ -886,7 +881,7 @@ int Transaction::processRequestBody() {
         (m_requestBodyProcessor == JSONRequestBody) ||
         (m_requestBodyProcessor == XMLRequestBody)) {
         if ((m_rules->m_requestBodyNoFilesLimit.m_set)
-            && (m_requestBody.str().size() > m_rules->m_requestBodyNoFilesLimit.m_value)) {
+            && (body.size() > m_rules->m_requestBodyNoFilesLimit.m_value)) {
             m_variableReqbodyError.set("1", 0);
             m_variableReqbodyErrorMsg.set("Request body excluding files is bigger than the maximum expected.", 0);
             m_variableInboundDataError.set("1", m_variableOffset);
@@ -905,13 +900,13 @@ int Transaction::processRequestBody() {
      * rejects it, the JSON branch ignores the parser's error on it.
      */
 #if !defined(WITH_LIBXML2) || !defined(WITH_YAJL)
-    auto processorNotAvailable = [this, requestBodyNoFilesLimitExceeded](
+    auto processorNotAvailable = [this, requestBodyNoFilesLimitExceeded, &body](
         const std::string &name, bool emptyBodyIsValid) {
         if (requestBodyNoFilesLimitExceeded) {
             /* REQBODY_ERROR is already set, and the parser is skipped */
             return;
         }
-        if (emptyBodyIsValid && m_requestBody.str().empty()) {
+        if (emptyBodyIsValid && body.empty()) {
             m_variableReqbodyError.set("0", m_variableOffset);
             m_variableReqbodyProcessorError.set("0", m_variableOffset);
             return;
@@ -936,8 +931,8 @@ int Transaction::processRequestBody() {
         if (!requestBodyNoFilesLimitExceeded) {
             std::string error;
             if (m_xml->init() == true) {
-                m_xml->processChunk(m_requestBody.str().c_str(),
-                    m_requestBody.str().size(),
+                m_xml->processChunk(body.c_str(),
+                    body.size(),
                     &error);
                 m_xml->complete(&error);
             }
@@ -965,12 +960,12 @@ int Transaction::processRequestBody() {
                 m_json->setMaxDepth(m_rules->m_requestBodyJsonDepthLimit.m_value);
             }
             if (m_json->init() == true) {
-                m_json->processChunk(m_requestBody.str().c_str(),
-                    m_requestBody.str().size(),
+                m_json->processChunk(body.c_str(),
+                    body.size(),
                     &error);
                 m_json->complete(&error);
             }
-            if (error.empty() == false && m_requestBody.str().size() > 0) {
+            if (error.empty() == false && body.size() > 0) {
                 m_variableReqbodyError.set("1", m_variableOffset);
                 m_variableReqbodyProcessorError.set("1", m_variableOffset);
                 m_variableReqbodyErrorMsg.set("JSON parsing error: " + error,
@@ -993,7 +988,7 @@ int Transaction::processRequestBody() {
         if (a != NULL) {
             Multipart m(*a, this);
             if (m.init(&error) == true) {
-                m.process(m_requestBody.str(), &error, m_variableOffset);
+                m.process(body, &error, m_variableOffset);
             }
             /* After multipart_complete(): it can still finish the last part
              * (a final boundary at the very end of the body), and that adds
@@ -1053,7 +1048,7 @@ int Transaction::processRequestBody() {
         m_variableOffset++;
         // large size might cause issues in the parsing itself; omit if exceeded
         if (!requestBodyNoFilesLimitExceeded) {
-            extractArguments("POST", m_requestBody.str(), m_variableOffset);
+            extractArguments("POST", body, m_variableOffset);
 	}
     } else if (m_requestBodyType != UnknownFormat) {
         /**
@@ -1082,11 +1077,11 @@ int Transaction::processRequestBody() {
      */
     setFullRequest(this);
 
-    if (m_requestBody.tellp() > 0) {
-        m_variableRequestBody.set(m_requestBody.str(), m_variableOffset);
+    if (!body.empty()) {
         m_variableRequestBodyLength.set(std::to_string(
-            m_requestBody.str().size()),
-            m_variableOffset, m_requestBody.str().size());
+            body.size()),
+            m_variableOffset, body.size());
+        m_variableRequestBody.set(std::move(body), m_variableOffset);
     }
 
     this->m_rules->evaluate(modsecurity::RequestBodyPhase, this);
