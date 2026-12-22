@@ -344,6 +344,10 @@ ACMP *acmp_create(int flags) {
     if (parser) {
         parser->is_case_sensitive = (flags & ACMP_FLAG_CASE_SENSITIVE) == 0 ? 0 : 1;
         parser->root_node = reinterpret_cast<acmp_node_t *>(calloc(1, sizeof(acmp_node_t)));
+        if (!parser->root_node) {
+            free(parser);
+            parser = nullptr;
+        }
     }
     return parser;
 }
