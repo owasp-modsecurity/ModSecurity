@@ -126,6 +126,7 @@ int DSOLOCAL js_decode_nonstrict_inplace(unsigned char *input, long int input_le
 int DSOLOCAL urldecode_uni_nonstrict_inplace_ex(unsigned char *input, long int input_length, int * changed);
 
 int DSOLOCAL urldecode_nonstrict_inplace_ex(unsigned char *input, long int input_length, int *invalid_count, int *changed);
+int DSOLOCAL urldecode_nonstrict_inplace_ex_plus(unsigned char *input, long int input_length, int decode_plus, int *invalid_count, int *changed);
 
 int DSOLOCAL html_entities_decode_inplace(apr_pool_t *mp, unsigned char *input, int len);
 

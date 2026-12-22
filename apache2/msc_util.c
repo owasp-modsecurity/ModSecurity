@@ -1593,7 +1593,7 @@ int urldecode_uni_nonstrict_inplace_ex(unsigned char *input, long int input_len,
  *
  * IMP1 Assumes NUL-terminated
  */
-int urldecode_nonstrict_inplace_ex(unsigned char *input, long int input_len, int *invalid_count, int *changed) {
+int urldecode_nonstrict_inplace_ex_plus(unsigned char *input, long int input_len, int decode_plus, int *invalid_count, int *changed) {
     unsigned char *d = (unsigned char *)input;
     long int i, count;
 
@@ -1631,7 +1631,7 @@ int urldecode_nonstrict_inplace_ex(unsigned char *input, long int input_len, int
             }
         } else {
             /* Character is not a percent sign. */
-            if (input[i] == '+') {
+            if (decode_plus && input[i] == '+') {
                 *d++ = ' ';
                 *changed = 1;
             } else {
@@ -1645,6 +1645,10 @@ int urldecode_nonstrict_inplace_ex(unsigned char *input, long int input_len, int
     *d = '\0';
 
     return count;
+}
+
+int urldecode_nonstrict_inplace_ex(unsigned char *input, long int input_len, int *invalid_count, int *changed) {
+    return urldecode_nonstrict_inplace_ex_plus(input, input_len, 1, invalid_count, changed);
 }
 
 /**

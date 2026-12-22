@@ -14,6 +14,7 @@
 
 #include <apr.h>
 #include <apr_getopt.h>
+#include <apr_uri.h>
 
 #include "modsecurity.h"
 #include "re.h"
@@ -536,6 +537,33 @@ static void init_msr(void)
     g_msr->collections_dirty = apr_table_make(g_mp, 1);
 }
 
+static int test_var(const char *name, unsigned char **out, apr_size_t *out_len,
+    char **errmsg)
+{
+    msre_var var = { 0 };
+    msre_var *result;
+    apr_table_t *values = apr_table_make(g_mp, 1);
+    int rc;
+
+    var.name = (char *)name;
+    var.metadata = msre_resolve_var(modsecurity->msre, name);
+    if (var.metadata == NULL || var.metadata->generate == NULL) {
+        *errmsg = apr_psprintf(g_mp, "Failed to resolve variable \"%s\".", name);
+        return -1;
+    }
+
+    rc = var.metadata->generate(g_msr, &var, NULL, values, g_mp);
+    result = (msre_var *)apr_table_get(values, name);
+    if (rc != 1 || result == NULL) {
+        *errmsg = apr_psprintf(g_mp, "Failed to generate variable \"%s\".", name);
+        return -1;
+    }
+
+    *out = (unsigned char *)result->value;
+    *out_len = result->value_len;
+    return 0;
+}
+
 /**
  * Usage text.
  */
@@ -548,7 +576,7 @@ static void usage(void)
     fprintf(stderr, "    -t        Type (required)\n");
     fprintf(stderr, "    -n        Name (required)\n");
     fprintf(stderr, "    -p        Parameter (required)\n");
-    fprintf(stderr, "    -P        Prerun (optional for actions)\n");
+    fprintf(stderr, "    -P        Prerun (actions) or current path (variables)\n");
     fprintf(stderr, "    -r        Function return code (required for some types)\n");
     fprintf(stderr, "    -I        Iterations (default 1)\n");
     fprintf(stderr, "    -D        Debug log level (default 0)\n");
@@ -694,6 +722,22 @@ int main(int argc, const char * const argv[])
             result = RESULT_ERROR;
         }
     }
+    else if (strcmp("var", type) == 0) {
+        init_msr();
+        if (prerun == NULL) {
+            fprintf(stderr, "Current path required for type \"var\"\n");
+            exit(1);
+        }
+        g_msr->r->unparsed_uri = apr_pstrmemdup(g_mp, (const char *)buf, nbytes);
+        rc = apr_uri_parse(g_mp, g_msr->r->unparsed_uri, &g_msr->r->parsed_uri);
+        if (rc != APR_SUCCESS) {
+            fprintf(stderr, "Failed to parse test request target\n");
+            exit(1);
+        }
+        g_msr->r->parsed_uri.path = (char *)prerun;
+        g_msr->phase = PHASE_REQUEST_BODY;
+        ret = -8888;
+    }
     else if (strcmp("op", type) == 0) {
         if (!returnval) {
             fprintf(stderr, "Return value required for type \"%s\"\n", type);
@@ -765,9 +809,12 @@ int main(int argc, const char * const argv[])
         }
         #endif
 
-        if (strcmp("tfn", type) == 0) {
-            /* Transformations */
-            rc = test_tfn(&tfn_data, &out, &out_len, &errmsg);
+        if (strcmp("tfn", type) == 0 || strcmp("var", type) == 0) {
+            if (strcmp("tfn", type) == 0) {
+                rc = test_tfn(&tfn_data, &out, &out_len, &errmsg);
+            } else {
+                rc = test_var(name, &out, &out_len, &errmsg);
+            }
             if (rc < 0) {
                 fprintf(stderr, "ERROR: %s\n", errmsg);
                 result = RESULT_ERROR;

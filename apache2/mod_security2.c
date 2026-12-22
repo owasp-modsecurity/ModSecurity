@@ -868,6 +868,16 @@ static int hook_request_early(request_rec *r) {
      */
     msr = create_tx_context(r);
     if (msr == NULL) return DECLINED;
+#ifdef REQUEST_EARLY
+    if (r->parsed_uri.path != NULL) {
+        msr->request_path_early = apr_pstrdup(msr->mp, r->parsed_uri.path);
+        if (msr->request_path_early == NULL) {
+            msr_log(msr, 1, "Request path: Memory allocation error");
+            return DECLINED;
+        }
+        msr->request_path_early_checked = 1;
+    }
+#endif
     if (msr->txcfg->debuglog_level >= 9) {
         msr_log(msr, 9, "Context created after request failure.");
     }

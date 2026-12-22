@@ -329,6 +329,10 @@ struct modsec_rec {
     const char          *request_line;
     const char          *request_method;
     const char          *request_uri;
+    const char          *request_path_early;
+    unsigned int         request_path_early_checked;
+    const char          *request_path_decoded;
+    int                  request_path_decoded_len;
     const char          *query_string;
     const char          *request_protocol;
 

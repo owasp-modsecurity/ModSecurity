@@ -14,6 +14,7 @@ use FileHandle;
 use IPC::Open2 qw(open2);
 
 my @TYPES = qw(tfn op action);
+push @TYPES, "var" if q(@MODSEC_EXTRA_CFLAGS@) =~ /(?:^|\s)-DREQUEST_EARLY(?:\s|$)/;
 my $TEST = "./msc_test";
 my $SCRIPT = basename($0);
 my $SCRIPTDIR = dirname($0);
@@ -81,7 +82,7 @@ sub runfile {
         my $rc = 0;
         my $param;
 
-        if ($t{type} eq "tfn") {
+        if ($t{type} eq "tfn" or $t{type} eq "var") {
             $param = escape($t{output});
         }
         elsif ($t{type} eq "op") {

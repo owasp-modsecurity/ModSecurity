@@ -13,6 +13,7 @@
 */
 
 #include <time.h>
+#include "apr_uri.h"
 #include "http_core.h"
 
 #include "modsecurity.h"
@@ -535,27 +536,107 @@ static int var_uniqueid_generate(modsec_rec *msr, msre_var *var, msre_rule *rule
 }
 
 
+/*
+ * Align percent-decoding only; httpd also normalises paths and can retain
+ * encoded slashes, neither of which is reproduced here.
+ */
+static int request_path_generate(modsec_rec *msr, const char **path, int *path_len)
+{
+    *path = msr->r->parsed_uri.path;
+    if (*path == NULL) {
+        *path_len = 0;
+        return 0;
+    }
+
+#ifdef REQUEST_EARLY
+    if (!msr->request_path_early_checked) {
+        apr_uri_t original_uri;
+        const char *target = msr->r_early != NULL ? msr->r_early->unparsed_uri : NULL;
+
+        /* Error-created transactions may not have passed through the early hook. */
+        msr->request_path_early_checked = 1;
+        if (target != NULL) {
+            if (target[0] == '/' && target[1] == '/') {
+                /* An origin-form target is a path, not a URI authority. */
+                if ((*path)[0] == '/' && (*path)[1] != '/') {
+                    while (target[1] == '/') ++target;
+                }
+                msr->request_path_early = apr_pstrndup(msr->mp, target, strcspn(target, "?#"));
+                if (msr->request_path_early == NULL) {
+                    msr_log(msr, 1, "Request path: Memory allocation error");
+                    return -1;
+                }
+            } else {
+                apr_status_t rc = apr_uri_parse(msr->mp, target, &original_uri);
+                if (rc == APR_SUCCESS) {
+                    msr->request_path_early = original_uri.path;
+                } else {
+                    msr_log(msr, 1, "Request path: Unable to parse original request target (%d)", (int)rc);
+                }
+            }
+        } else {
+            msr_log(msr, 1, "Request path: Original request target is unavailable");
+        }
+    }
+
+    if (msr->request_path_early != NULL &&
+        strcmp(*path, msr->request_path_early) == 0)
+    {
+        if (msr->request_path_decoded == NULL) {
+            int invalid_count = 0;
+            int changed;
+            char *decoded = apr_pstrdup(msr->mp, *path);
+
+            if (decoded == NULL) {
+                msr_log(msr, 1, "Request path: Memory allocation error");
+                return -1;
+            }
+            msr->request_path_decoded_len = urldecode_nonstrict_inplace_ex_plus(
+                (unsigned char *)decoded, strlen(decoded), 0, &invalid_count, &changed);
+            msr->request_path_decoded = decoded;
+        }
+        *path = msr->request_path_decoded;
+        *path_len = msr->request_path_decoded_len;
+        return 0;
+    }
+#endif
+    *path_len = strlen(*path);
+    return 0;
+}
+
 /* REQUEST_URI */
 
 static int var_request_uri_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     apr_table_t *vartab, apr_pool_t *mptmp) /* dynamic */
 {
+    const char *path;
+    const char *value;
+    int path_len;
+    int value_len;
+
     assert(msr != NULL);
     assert(msr->r != NULL);
-    char* value = apr_pstrdup(mptmp, msr->r->parsed_uri.path);
-    int invalid_count;
-    int changed;
-#ifdef REQUEST_EARLY
-    // Before (real) phase 2, URI value is raw, httpd decodes it in before phase 2
-    if (msr->phase == 1) urldecode_nonstrict_inplace_ex(value, strlen(value), &invalid_count, &changed);
-#endif
-    // Query is never decoded, so always decode it
+    if (request_path_generate(msr, &path, &path_len) < 0) return -1;
+    value = path;
+    value_len = path_len;
     if (msr->r->parsed_uri.query != NULL) {
-        char* query = apr_pstrdup(mptmp, msr->r->parsed_uri.query);
-        urldecode_nonstrict_inplace_ex(query, strlen(query), &invalid_count, &changed);
-        value = apr_pstrcat(mptmp, value, "?", query, NULL);
+        const char *query = msr->r->parsed_uri.query;
+        int query_len = strlen(query);
+        char *combined;
+
+        if (path == NULL) return var_simple_generate(var, vartab, mptmp, "");
+        value_len = path_len + 1 + query_len;
+        combined = apr_palloc(mptmp, value_len + 1);
+        if (combined == NULL) {
+            msr_log(msr, 1, "REQUEST_URI: Memory allocation error");
+            return -1;
+        }
+        memcpy(combined, path, path_len);
+        combined[path_len] = '?';
+        memcpy(combined + path_len + 1, query, query_len + 1);
+        value = combined;
     }
-    return var_simple_generate(var, vartab, mptmp, value);
+    return var_simple_generate_ex(var, vartab, mptmp, value, value_len);
 }
 
 /* REQBODY_PROCESSOR */
@@ -2459,15 +2540,7 @@ static int var_query_string_generate(modsec_rec *msr, msre_var *var, msre_rule *
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
     assert(msr != NULL);
-    int invalid_count;
-    int changed;
-    char* value = "";
-    // Query is never decoded, so always decode it
-    if (msr->query_string) {
-        value = apr_pstrdup(mptmp, msr->query_string);
-        urldecode_nonstrict_inplace_ex(value, strlen(value), &invalid_count, &changed);
-    }
-    return var_simple_generate(var, vartab, mptmp, value);
+    return var_simple_generate(var, vartab, mptmp, msr->query_string);
 }
 
 /* REQUEST_BASENAME */
@@ -2475,10 +2548,19 @@ static int var_query_string_generate(modsec_rec *msr, msre_var *var, msre_rule *
 static int var_request_basename_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
+    const char *path;
+    int path_len;
+    int offset;
+
     assert(msr != NULL);
     assert(msr->r != NULL);
-    char *value = file_basename(mptmp, msr->r->parsed_uri.path);
-    return var_simple_generate(var, vartab, mptmp, value);
+    if (request_path_generate(msr, &path, &path_len) < 0) return -1;
+    if (path == NULL) return 0;
+    offset = path_len;
+    while (offset > 0 && path[offset - 1] != '/' && path[offset - 1] != '\\') {
+        --offset;
+    }
+    return var_simple_generate_ex(var, vartab, mptmp, path + offset, path_len - offset);
 }
 
 /* FULL_REQUEST */
@@ -2960,18 +3042,13 @@ static int var_request_headers_names_generate(modsec_rec *msr, msre_var *var, ms
 static int var_request_filename_generate(modsec_rec *msr, msre_var *var, msre_rule *rule,
     apr_table_t *vartab, apr_pool_t *mptmp)
 {
+    const char *path;
+    int path_len;
+
     assert(msr != NULL);
     assert(msr->r != NULL);
-    char* value = apr_pstrdup(mptmp, msr->r->parsed_uri.path);
-#ifdef REQUEST_EARLY
-    // Before (real) phase 2, URI value is raw, httpd decodes it in before phase 2
-    if (msr->phase == 1) {
-        int invalid_count;
-        int changed;
-        urldecode_nonstrict_inplace_ex(value, strlen(value), &invalid_count, &changed);
-    }
-#endif
-    return var_simple_generate(var, vartab, mptmp, value);
+    if (request_path_generate(msr, &path, &path_len) < 0) return -1;
+    return var_simple_generate_ex(var, vartab, mptmp, path, path_len);
 }
 
 /* REQUEST_LINE */
