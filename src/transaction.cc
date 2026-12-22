@@ -92,29 +92,6 @@ static bool requestBodyAccess(int secRequestBodyAccess,
     return secRequestBodyAccess != RulesSetProperties::FalseConfigBoolean;
 }
 
-/*
- * FULL_REQUEST is the request line, a blank line, the request headers (one
- * "name: value" line each), a blank line and the request body, as in
- * ModSecurity v2. FULL_REQUEST_LENGTH is its length.
- */
-static void setFullRequest(Transaction *t) {
-    std::string fullRequest(t->m_variableRequestLine.m_value);
-    fullRequest.append("\n\n");
-
-    std::vector<const VariableValue *> l;
-    t->m_variableRequestHeaders.resolve(&l);
-    for (const auto *h : l) {
-        fullRequest.append(h->getKey()).append(": ")
-            .append(h->getValue()).append("\n");
-        delete h;
-    }
-    fullRequest.append("\n");
-    fullRequest.append(t->m_requestBody.str());
-
-    t->m_variableFullRequest.set(fullRequest, t->m_variableOffset);
-    t->m_variableFullRequestLength.set(std::to_string(fullRequest.size()),
-        t->m_variableOffset);
-}
 
 /**
  * @name    Transaction
@@ -808,6 +785,35 @@ int Transaction::addRequestHeader(const unsigned char *key, size_t key_n,
 }
 
 
+/*
+ * FULL_REQUEST is the request line, a blank line, the request headers (one
+ * "name: value" line each), a blank line and the request body, as in
+ * ModSecurity v2. FULL_REQUEST_LENGTH is its length.
+ */
+void Transaction::buildFullRequest() {
+    if (!m_fullRequestPending || m_fullRequestBuilt) {
+        return;
+    }
+    m_fullRequestBuilt = true;
+    std::string fullRequest(m_variableRequestLine.m_value);
+    fullRequest.append("\n\n");
+
+    std::vector<const VariableValue *> l;
+    m_variableRequestHeaders.resolve(&l);
+    for (auto &h : l) {
+        fullRequest.append(h->getKey()).append(": ")
+            .append(h->getValue()).append("\n");
+        delete h;
+    }
+
+    fullRequest.append("\n");
+    fullRequest.append(m_requestBody.str());
+    m_variableFullRequest.set(fullRequest, m_variableOffset);
+    m_variableFullRequestLength.set(std::to_string(fullRequest.size()),
+        m_variableOffset);
+}
+
+
 /**
  * @name    processRequestBody
  * @brief   Perform the request body (if any)
@@ -853,7 +859,8 @@ int Transaction::processRequestBody() {
          * FULL_REQUEST does not depend on body access: without it, it holds
          * the request line and the headers.
          */
-        setFullRequest(this);
+        m_fullRequestPending = true;
+        m_fullRequestBuilt = false;
         /*
          * SecRequestBodyAccess (and ctl:requestBodyAccess) only controls
          * whether the body is parsed and exposed through variables. Phase 2
@@ -1076,11 +1083,8 @@ int Transaction::processRequestBody() {
         m_variableReqbodyProcessorError.set("0", m_variableOffset);
     }
 
-    /**
-     * FIXME: This variable should be calculated on demand, it is
-     * computationally intensive.
-     */
-    setFullRequest(this);
+    m_fullRequestPending = true;
+    m_fullRequestBuilt = false;
 
     if (m_requestBody.tellp() > 0) {
         m_variableRequestBody.set(m_requestBody.str(), m_variableOffset);
