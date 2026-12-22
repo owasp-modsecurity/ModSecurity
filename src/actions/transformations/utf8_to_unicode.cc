@@ -28,24 +28,57 @@ constexpr int UNICODE_ERROR_RESTRICTED_CHARACTER = -3;
 namespace modsecurity::actions::transformations {
 
 
+static inline void encode_unicode(char*& data, unsigned int d) {
+    static constexpr char hex[] = "0123456789abcdef";
+
+    *data++ = '%';
+    *data++ = 'u';
+
+    if (d > 0xFFFFF) {
+        *data++ = hex[(d >> 20) & 0xF];
+    }
+
+    if (d > 0xFFFF) {
+        *data++ = hex[(d >> 16) & 0xF];
+    }
+
+    *data++ = hex[(d >> 12) & 0xF];
+    *data++ = hex[(d >> 8) & 0xF];
+    *data++ = hex[(d >> 4) & 0xF];
+    *data++ = hex[d & 0xF];
+}
+
 static inline bool encode(std::string &value) {
-    auto input = reinterpret_cast<unsigned char*>(value.data());
+    const auto input = reinterpret_cast<unsigned char*>(value.data());
     const auto input_len = value.length();
 
+    // Fast path: no transformation needed for ASCII-only input.
+    size_t i = 0;
+    for (; i < input_len; ++i) {
+        const unsigned char c = input[i];
+
+        if (c >= 0x80 || (c == 0 && i + 1 < input_len)) {
+            break;
+        }
+    }
+    if (i == input_len) {
+        return false;
+    }
+
     bool changed = false;
-    std::string::size_type count = 0;
-    auto bytes_left = input_len;
-    char unicode[8] = {0}; /* 5 or 6 bytes for OLD standard unicode character and 1 byte for null terminator */
-                           /* 4 bytes are enough for standard UTF8 + '\0' */
-                           /* result can be only signed char array, so no need to cast later */
+    std::string::size_type count = i;
+    const auto bytes_left = input_len;
 
     /* RFC3629 states that UTF-8 are encoded using sequences of 1 to 4 octets. */
     /* Max size per character should fit in 4 bytes */
-    const auto len = input_len * 4 + 1;
+    const auto len = i + (input_len - i) * 4 + 1;
     std::string ret(len, {});
     auto data = ret.data();
 
-    for (std::string::size_type i = 0; i < bytes_left;)  {
+    std::memcpy(data, input, i);
+    data += i;
+
+    while (i < bytes_left)  {
         int unicode_len = 0;
         unsigned int d;
         unsigned char c;
@@ -70,7 +103,7 @@ static inline bool encode(std::string &value) {
         } else if ((c & 0xE0) == 0xC0) {
             /* If first byte begins with binary 110 it is two byte encoding*/
             /* check we have at least two bytes */
-            if (bytes_left < 2) {
+            if (bytes_left - i < 2) {
                 /* check second byte starts with binary 10 */
                 unicode_len = UNICODE_ERROR_CHARACTERS_MISSING;
             } else if (((*(utf + 1)) & 0xC0) != 0x80) {
@@ -79,42 +112,16 @@ static inline bool encode(std::string &value) {
                 unicode_len = 2;
                 count += 6;
                 if (count <= len) {
-                    int length = 0;
                     /* compute character number */
                     d = ((c & 0x1F) << 6) | (*(utf + 1) & 0x3F);
-                    *data++ = '%';
-                    *data++ = 'u';
-                    length = snprintf(unicode, sizeof(unicode), "%x", d);
-
-                    switch (length) {
-                        case 1:
-                            *data++ = '0';
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 2:
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 3:
-                            *data++ = '0';
-                            break;
-                        case 4:
-                        case 5:
-                            break;
-                    }
-
-                    for (int j = 0; j < length; j++) {
-                        *data++ = unicode[j];
-                    }
-
+                    encode_unicode(data, d);
                     changed = true;
                 }
             }
         } else if ((c & 0xF0) == 0xE0) {
         /* If first byte begins with binary 1110 it is three byte encoding */
             /* check we have at least three bytes */
-            if (bytes_left < 3) {
+            if (bytes_left - i < 3) {
                 /* check second byte starts with binary 10 */
                 unicode_len = UNICODE_ERROR_CHARACTERS_MISSING;
             } else if (((*(utf + 1)) & 0xC0) != 0x80) {
@@ -126,37 +133,11 @@ static inline bool encode(std::string &value) {
                 unicode_len = 3;
                 count+=6;
                 if (count <= len) {
-                    int length = 0;
                     /* compute character number */
                     d = ((c & 0x0F) << 12)
                         | ((*(utf + 1) & 0x3F) << 6)
                         | (*(utf + 2) & 0x3F);
-                    *data++ = '%';
-                    *data++ = 'u';
-                    length = snprintf(unicode, sizeof(unicode), "%x", d);
-
-                    switch (length)  {
-                        case 1:
-                            *data++ = '0';
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 2:
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 3:
-                            *data++ = '0';
-                            break;
-                        case 4:
-                        case 5:
-                            break;
-                    }
-
-                    for (int j = 0; j < length; j++) {
-                        *data++ = unicode[j];
-                    }
-
+                    encode_unicode(data, d);
                     changed = true;
                 }
             }
@@ -170,7 +151,7 @@ static inline bool encode(std::string &value) {
                 count++;
                 if (count <= len)
                     *data++ = c;
-            } else if (bytes_left < 4) {
+            } else if (bytes_left - i < 4) {
                 /* check we have at least four bytes */
                 unicode_len = UNICODE_ERROR_CHARACTERS_MISSING;
             } else if (((*(utf + 1)) & 0xC0) != 0x80) {
@@ -191,38 +172,12 @@ static inline bool encode(std::string &value) {
                 unicode_len = 4;
                 count+=7;
                 if (count <= len) {
-                    int length = 0;
                     /* compute character number */
                     d = ((c & 0x07) << 18)
                         | ((*(utf + 1) & 0x3F) << 12)
                         | ((*(utf + 2) & 0x3F) << 6)
                         | (*(utf + 3) & 0x3F);
-                    *data++ = '%';
-                    *data++ = 'u';
-                    length = snprintf(unicode, sizeof(unicode), "%x", d);
-
-                    switch (length)  {
-                        case 1:
-                            *data++ = '0';
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 2:
-                            *data++ = '0';
-                            *data++ = '0';
-                            break;
-                        case 3:
-                            *data++ = '0';
-                            break;
-                        case 4:
-                        case 5:
-                            break;
-                    }
-
-                    for (int j = 0; j < length; j++) {
-                        *data++ = unicode[j];
-                    }
-
+                    encode_unicode(data, d);
                     changed = true;
                 }
             }
@@ -239,8 +194,6 @@ static inline bool encode(std::string &value) {
             i++;
         }
     }
-
-    *data ='\0';
 
     ret.resize(data - ret.c_str());
     /* A dropped byte (a lone lead byte, an embedded NUL) is a change too:
