@@ -95,6 +95,22 @@ SecRequestBodyLimitAction Reject
 #
 SecRequestBodyJsonDepthLimit 512
 
+# Maximum total size, in bytes, of the names and values of the arguments that
+# are built from a JSON body, or from an XML body with SecParseXmlIntoArgs On
+# or OnlyArgs. The limit is the larger of:
+#
+#   SecRequestBodyArgumentsBytesFactor * the size of the request body
+#   SecRequestBodyArgumentsBytesFloor
+#
+# A request body over the limit sets REQBODY_ERROR, which rule 200002 rejects.
+# Every argument is named after its full path, so deeply nested documents can
+# need a higher limit. Raise the floor for small bodies, or the factor for
+# large ones. Higher values let a request use more memory and CPU time, so
+# keep them as low as practical. 0 is not allowed. The defaults are:
+#
+#SecRequestBodyArgumentsBytesFactor 8
+#SecRequestBodyArgumentsBytesFloor 65536
+
 # Maximum number of args allowed per request. You want to keep this
 # value as low as practical. The value should match that in rule 200007.
 SecArgumentsLimit 1000

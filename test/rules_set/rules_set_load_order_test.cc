@@ -136,7 +136,7 @@ void load_case(modsecurity::ModSecurity *ms, const std::string &name,
 
 void merge_case(modsecurity::ModSecurity *ms, const std::string &name,
     const std::string &parent, const std::string &child, const char *uri,
-    int expected) {
+    int expected, const std::string &body = "") {
     std::vector<std::string> warnings;
     std::string error;
     modsecurity::RulesSet *p = load({parent}, &warnings, &error);
@@ -152,7 +152,7 @@ void merge_case(modsecurity::ModSecurity *ms, const std::string &name,
         msc_rules_error_cleanup(err);
         return;
     }
-    int status = request(ms, c, uri);
+    int status = request(ms, c, uri, body);
     msc_rules_cleanup(c);
     msc_rules_cleanup(p);
     result(status == expected, name, (status == expected) ? "" :
@@ -211,6 +211,15 @@ int main() {
         "SecRule ARGS \"@contains evil\" \"id:1,phase:1,deny,status:403\"";
     const std::string block_id =
         "SecRule ARGS:id \"!@rx ^[0-9]+$\" \"id:1000,phase:2,block\"";
+    /* The arguments of nested_json take 45 bytes: 3 times json.a.array_N and
+     * a digit. The limit is max(factor * 13, floor). */
+    const std::string nested_json = "{\"a\":[1,2,3]}";
+    const std::string json_rules =
+        "SecRuleEngine On\nSecRequestBodyAccess On\n"
+        "SecAction \"id:10,phase:1,pass,nolog,ctl:requestBodyProcessor=JSON\"\n"
+        "SecRule REQBODY_ERROR \"!@eq 0\" \"id:11,phase:2,deny,status:400\"\n";
+    const std::string low = "SecRequestBodyArgumentsBytesFactor 1\n"
+        "SecRequestBodyArgumentsBytesFloor 1\n";
 
     /* Sequential loads into one set. */
     load_case(ms, "a later SecRuleEngine replaces an earlier one",
@@ -227,6 +236,16 @@ int main() {
          "SecArgumentsLimit 2\n"
          "SecRule &ARGS \"@eq 2\" \"id:2,phase:1,deny,status:403\""},
         "/?a=1&b=2&c=3", 403);
+    load_case(ms, "a low arguments bytes limit refuses the body (control)",
+        {json_rules + low}, "/", 400, 0, nested_json);
+    load_case(ms, "a later SecRequestBodyArgumentsBytesFactor replaces an "
+        "earlier one",
+        {json_rules + low, "SecRequestBodyArgumentsBytesFactor 4"},
+        "/", 200, 0, nested_json);
+    load_case(ms, "a later SecRequestBodyArgumentsBytesFloor replaces an "
+        "earlier one",
+        {json_rules + low, "SecRequestBodyArgumentsBytesFloor 45"},
+        "/", 200, 0, nested_json);
     load_case(ms, "a later SecRequestBodyLimit replaces an earlier one, "
         "with a warning",
         {"SecRuleEngine On\nSecRequestBodyAccess On\n"
@@ -262,6 +281,14 @@ int main() {
         "/?id=42-x", 403, 1);
 
     /* Contexts merged with msc_rules_merge(child, parent). */
+    merge_case(ms, "merge: the outer arguments bytes limit is inherited",
+        low, json_rules, "/", 400, nested_json);
+    merge_case(ms, "merge: an inner SecRequestBodyArgumentsBytesFactor is "
+        "used", low, json_rules + "SecRequestBodyArgumentsBytesFactor 4",
+        "/", 200, nested_json);
+    merge_case(ms, "merge: an inner SecRequestBodyArgumentsBytesFloor is "
+        "used", low, json_rules + "SecRequestBodyArgumentsBytesFloor 45",
+        "/", 200, nested_json);
     merge_case(ms, "merge: the inner SecDefaultAction deny is used",
         "SecRuleEngine On\nSecDefaultAction \"phase:2,log,auditlog,pass\"",
         "SecDefaultAction \"phase:2,log,auditlog,deny,status:403\"\n"

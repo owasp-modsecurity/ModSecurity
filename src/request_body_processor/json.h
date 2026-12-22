@@ -108,6 +108,11 @@ class JSON {
         m_max_depth = max_depth;
     }
 
+    void configureArgumentBudget(const ConfigPositiveLong &factor,
+        const ConfigPositiveLong &floor) {
+        m_argument_budget.configure(factor, floor);
+    }
+
  private:
     /* assigns the error to report and frees yajlError */
     void setError(std::string *err, unsigned char *yajlError);

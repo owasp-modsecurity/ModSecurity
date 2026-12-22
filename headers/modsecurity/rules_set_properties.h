@@ -252,6 +252,14 @@ protected:
     }
 };
 
+/**
+ * For settings where 0 has no meaning.
+ */
+class ConfigPositiveLong : public ConfigUnsignedLong {
+protected:
+    uint64_t minValue() const override { return 1; }
+};
+
 
 class ConfigString {
  public:
@@ -600,6 +608,10 @@ class RulesSetProperties {
                 from->m_responseBodyLimitAction, PropertyNotSetBodyLimitAction);
 
             to->m_argumentsLimit.override(&from->m_argumentsLimit);
+            to->m_requestBodyArgumentsBytesFactor.override(
+                &from->m_requestBodyArgumentsBytesFactor);
+            to->m_requestBodyArgumentsBytesFloor.override(
+                &from->m_requestBodyArgumentsBytesFloor);
             to->m_requestBodyJsonDepthLimit.override(
                 &from->m_requestBodyJsonDepthLimit);
             to->m_requestBodyLimit.override(&from->m_requestBodyLimit);
@@ -644,6 +656,10 @@ class RulesSetProperties {
                             PropertyNotSetConfigBoolean);
 
         to->m_argumentsLimit.merge(&from->m_argumentsLimit);
+        to->m_requestBodyArgumentsBytesFactor.merge(
+            &from->m_requestBodyArgumentsBytesFactor);
+        to->m_requestBodyArgumentsBytesFloor.merge(
+            &from->m_requestBodyArgumentsBytesFloor);
         to->m_requestBodyJsonDepthLimit.merge(&from->m_requestBodyJsonDepthLimit);
         to->m_requestBodyLimit.merge(&from->m_requestBodyLimit);
         to->m_requestBodyNoFilesLimit.merge(&from->m_requestBodyNoFilesLimit);
@@ -776,6 +792,8 @@ class RulesSetProperties {
     ConfigBoolean m_tmpSaveUploadedFiles;
     ConfigBoolean m_uploadKeepFiles;
     ConfigUnsignedInt m_argumentsLimit;
+    ConfigPositiveLong m_requestBodyArgumentsBytesFactor;
+    ConfigPositiveLong m_requestBodyArgumentsBytesFloor;
     ConfigUnsignedInt m_requestBodyJsonDepthLimit;
     ConfigUnsignedLong m_requestBodyLimit;
     ConfigUnsignedLong m_requestBodyNoFilesLimit;

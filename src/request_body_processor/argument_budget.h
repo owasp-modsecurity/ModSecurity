@@ -12,9 +12,13 @@
 #ifndef SRC_REQUEST_BODY_PROCESSOR_ARGUMENT_BUDGET_H_
 #define SRC_REQUEST_BODY_PROCESSOR_ARGUMENT_BUDGET_H_
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <string>
+
+#include "modsecurity/rules_set_properties.h"
 
 
 namespace modsecurity {
@@ -31,21 +35,37 @@ namespace RequestBodyProcessor {
  * arguments many times its own size. SecArgumentsLimit counts arguments,
  * not bytes, and does not prevent that.
  *
- * The budget is max(kFactor * body size, kFloor) bytes, counted over the
+ * The budget is max(factor * body size, floor) bytes, counted over the
  * name and the value of every argument the processor adds. The body size
  * is the number of bytes handed to the parser. The factor bounds what a
- * large body can cost and is the one Coraza's JSON processor uses. The
- * floor is higher than Coraza's 4096 bytes: every array element repeats
+ * large body can cost; the default is the one Coraza's JSON processor
+ * uses. The floor lets small bodies use more: every array element repeats
  * its parent key, so a list of a few hundred small numbers under an
- * ordinary key already takes more than 8 times the size of its body. No
- * request is refused while its arguments take up at most 64 KiB.
+ * ordinary key already takes more than 8 times the size of its body. By
+ * default no request is refused while its arguments take up at most
+ * 64 KiB.
+ *
+ * SecRequestBodyArgumentsBytesFactor and SecRequestBodyArgumentsBytesFloor
+ * replace the defaults, e.g. for deeply nested documents.
  */
 class ArgumentBudget {
  public:
-    static constexpr size_t kFactor = 8;
-    static constexpr size_t kFloor = 65536;
+    static constexpr size_t kDefaultFactor = 8;
+    static constexpr size_t kDefaultFloor = 65536;
 
-    ArgumentBudget() : m_bodySize(0), m_used(0), m_exceeded(false) { }
+    ArgumentBudget() : m_factor(kDefaultFactor), m_floor(kDefaultFloor),
+        m_bodySize(0), m_used(0), m_exceeded(false) { }
+
+    /** Applies the configured values; one that is not set keeps its default. */
+    void configure(const ConfigPositiveLong &factor,
+        const ConfigPositiveLong &floor) {
+        if (factor.m_set) {
+            m_factor = toSize(factor.m_value);
+        }
+        if (floor.m_set) {
+            m_floor = toSize(floor.m_value);
+        }
+    }
 
     /** Counts bytes of the body that are handed to the parser. */
     void addBodyBytes(size_t n) {
@@ -53,9 +73,10 @@ class ArgumentBudget {
     }
 
     size_t limit() const {
-        size_t limit = (m_bodySize > kMax / kFactor) ? kMax
-            : m_bodySize * kFactor;
-        return (limit < kFloor) ? kFloor : limit;
+        // m_factor is never 0: ConfigPositiveLong refuses it
+        const size_t limit = (m_bodySize > kMax / m_factor) ? kMax
+            : m_bodySize * m_factor;
+        return std::max(limit, m_floor);
     }
 
     /**
@@ -88,6 +109,13 @@ class ArgumentBudget {
  private:
     static constexpr size_t kMax = std::numeric_limits<size_t>::max();
 
+    /** size_t can be narrower than the 64 bits a directive accepts. */
+    static size_t toSize(uint64_t n) {
+        return static_cast<size_t>(std::min<uint64_t>(n, kMax));
+    }
+
+    size_t m_factor;
+    size_t m_floor;
     size_t m_bodySize;
     size_t m_used;
     bool m_exceeded;

@@ -964,6 +964,9 @@ int Transaction::processRequestBody() {
             if (m_rules->m_requestBodyJsonDepthLimit.m_set) {
                 m_json->setMaxDepth(m_rules->m_requestBodyJsonDepthLimit.m_value);
             }
+            m_json->configureArgumentBudget(
+                m_rules->m_requestBodyArgumentsBytesFactor,
+                m_rules->m_requestBodyArgumentsBytesFloor);
             if (m_json->init() == true) {
                 m_json->processChunk(m_requestBody.str().c_str(),
                     m_requestBody.str().size(),
