@@ -499,8 +499,10 @@ FREE_TEXT                               ([^\"]|([^\\]\\\"))+
  * Closed regex is anchored at :/ (VALUE). A comma is part of the pattern
  * only inside that span, so {m,n} works. A slash in a literal (ARGS:a/b)
  * cannot pair with a later slash (tag:'x/y', a URL) and swallow ",deny".
- * The prefix before :/ may contain '/' and ':' (OWASP_CRS/ATTACK-LFI, my:tag)
- * but not a comma, so chained actions still split. Literals use LIT.
+ * The id or tag before ';' may contain '/' and ':' (OWASP_CRS/ATTACK-LFI,
+ * my:tag) but not a comma, so chained actions still split. The span opens
+ * only at ';' COLLECTION ':/', so a later ':/' (ARGS:a:/b,deny,tag:x/)
+ * cannot open it and swallow ,deny. Literals use LIT.
  * Unclosed only matches the :/… form. Backslash is NOT in RECHAR: only \\.
  * consumes '\', so escaped \/ stays inside the body and does not close the
  * span. VALUE is a single /…/ group (not repeating) so a slash mid-pattern
@@ -514,7 +516,9 @@ REMOVE_RULE_TARGET_LIT                  [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\'\^
 REMOVE_RULE_TARGET_ATOM                 [a-zA-Z0-9_\-\.\*\;\$@\=\(\)\[\]\'\^\+|?\\{}]
 REMOVE_RULE_TARGET_RECHAR               [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?{},]
 REMOVE_RULE_TARGET_REBODY               (\\.|{REMOVE_RULE_TARGET_RECHAR})*
-REMOVE_RULE_TARGET_VALUE                {REMOVE_RULE_TARGET_LIT}+[:][/]{REMOVE_RULE_TARGET_REBODY}[/]{REMOVE_RULE_TARGET_NAME}*
+REMOVE_RULE_TARGET_KEY                  [a-zA-Z0-9_\-\.\*\/\:\$@\=\(\)\[\]\'\^\+|?\\{}]
+REMOVE_RULE_TARGET_COLL                 [a-zA-Z_][a-zA-Z0-9_]*
+REMOVE_RULE_TARGET_VALUE                {REMOVE_RULE_TARGET_KEY}+[;]{REMOVE_RULE_TARGET_COLL}[:][/]{REMOVE_RULE_TARGET_REBODY}[/]{REMOVE_RULE_TARGET_NAME}*
 
 VAR_FREE_TEXT_QUOTE                     ([^\']|([^\\]\\\'))+
 VAR_FREE_TEXT_SPACE                     [^ \t\"]+
