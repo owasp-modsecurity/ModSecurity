@@ -341,6 +341,20 @@ $ git submodule update --init --recursive
 $ make check
  ```
 
+### Testing transformations with libFuzzer
+
+The optional libFuzzer target exercises the `trim` and `removeNulls`
+transformations. It requires the usual ModSecurity dependencies and a Clang
+toolchain with the libFuzzer and AddressSanitizer runtimes. Run these commands
+from the source checkout.
+
+```shell
+./build.sh
+CC=clang CXX=clang++ ./configure --enable-llvm-fuzz
+make
+./test/libfuzzer/modsecurity_llvm_fuzzer -runs=1000
+```
+
 ### Debugging
 
 

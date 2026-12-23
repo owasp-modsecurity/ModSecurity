@@ -18,6 +18,24 @@ SUBDIRS = \
 
 
 
+if LLVM_FUZZER
+noinst_PROGRAMS = test/libfuzzer/modsecurity_llvm_fuzzer
+
+test_libfuzzer_modsecurity_llvm_fuzzer_SOURCES = \
+	test/libfuzzer/transformations.cc \
+	src/actions/transformations/remove_nulls.cc \
+	src/actions/transformations/trim.cc
+
+test_libfuzzer_modsecurity_llvm_fuzzer_CPPFLAGS = \
+	-I$(top_srcdir)/headers \
+	-I$(top_srcdir)/src
+
+test_libfuzzer_modsecurity_llvm_fuzzer_CXXFLAGS = $(LLVM_FUZZER_CXXFLAGS)
+test_libfuzzer_modsecurity_llvm_fuzzer_LDFLAGS = $(LLVM_FUZZER_LDFLAGS)
+test_libfuzzer_modsecurity_llvm_fuzzer_LDADD = src/libmodsecurity.la
+endif
+
+
 # make clean
 CLEANFILES = 
 
