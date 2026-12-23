@@ -622,6 +622,8 @@ using namespace modsecurity::operators;
   CONFIG_SEC_CONN_W_STATE_LIMIT                "CONFIG_SEC_CONN_W_STATE_LIMIT"
   CONFIG_SEC_SENSOR_ID                         "CONFIG_SEC_SENSOR_ID"
   CONFIG_DIR_ARGS_LIMIT                        "CONFIG_DIR_ARGS_LIMIT"
+  CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR        "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+  CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR         "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
   CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT         "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
   CONFIG_DIR_REQ_BODY                          "CONFIG_DIR_REQ_BODY"
   CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT          "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -1634,6 +1636,22 @@ expression:
       {
         driver.m_requestBodyJsonDepthLimit.m_set = true;
         driver.m_requestBodyJsonDepthLimit.m_value = atoi($1.c_str());
+      }
+    | CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR
+      {
+        std::string errmsg = "";
+        if (driver.m_requestBodyArgumentsBytesFactor.parse(std::string($1), &errmsg) != true) {
+          driver.error(@0, "Failed to parse SecRequestBodyArgumentsBytesFactor: " + errmsg);
+          YYERROR;
+        }
+      }
+    | CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR
+      {
+        std::string errmsg = "";
+        if (driver.m_requestBodyArgumentsBytesFloor.parse(std::string($1), &errmsg) != true) {
+          driver.error(@0, "Failed to parse SecRequestBodyArgumentsBytesFloor: " + errmsg);
+          YYERROR;
+        }
       }
     /* Body limits */
     | CONFIG_DIR_REQ_BODY_LIMIT

@@ -844,6 +844,8 @@ namespace yy {
       // "CONFIG_SEC_CONN_W_STATE_LIMIT"
       // "CONFIG_SEC_SENSOR_ID"
       // "CONFIG_DIR_ARGS_LIMIT"
+      // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+      // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
       // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
       // "CONFIG_DIR_REQ_BODY"
       // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -1272,83 +1274,85 @@ namespace yy {
     TOK_CONFIG_SEC_CONN_W_STATE_LIMIT = 530, // "CONFIG_SEC_CONN_W_STATE_LIMIT"
     TOK_CONFIG_SEC_SENSOR_ID = 531, // "CONFIG_SEC_SENSOR_ID"
     TOK_CONFIG_DIR_ARGS_LIMIT = 532, // "CONFIG_DIR_ARGS_LIMIT"
-    TOK_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT = 533, // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
-    TOK_CONFIG_DIR_REQ_BODY = 534, // "CONFIG_DIR_REQ_BODY"
-    TOK_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT = 535, // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
-    TOK_CONFIG_DIR_REQ_BODY_LIMIT = 536, // "CONFIG_DIR_REQ_BODY_LIMIT"
-    TOK_CONFIG_DIR_REQ_BODY_LIMIT_ACTION = 537, // "CONFIG_DIR_REQ_BODY_LIMIT_ACTION"
-    TOK_CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT = 538, // "CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT"
-    TOK_CONFIG_DIR_RES_BODY = 539, // "CONFIG_DIR_RES_BODY"
-    TOK_CONFIG_DIR_RES_BODY_LIMIT = 540, // "CONFIG_DIR_RES_BODY_LIMIT"
-    TOK_CONFIG_DIR_RES_BODY_LIMIT_ACTION = 541, // "CONFIG_DIR_RES_BODY_LIMIT_ACTION"
-    TOK_CONFIG_SEC_RULE_INHERITANCE = 542, // "CONFIG_SEC_RULE_INHERITANCE"
-    TOK_CONFIG_SEC_RULE_PERF_TIME = 543, // "CONFIG_SEC_RULE_PERF_TIME"
-    TOK_CONFIG_DIR_RULE_ENG = 544, // "CONFIG_DIR_RULE_ENG"
-    TOK_CONFIG_DIR_SEC_ACTION = 545, // "CONFIG_DIR_SEC_ACTION"
-    TOK_CONFIG_DIR_SEC_DEFAULT_ACTION = 546, // "CONFIG_DIR_SEC_DEFAULT_ACTION"
-    TOK_CONFIG_DIR_SEC_MARKER = 547, // "CONFIG_DIR_SEC_MARKER"
-    TOK_CONFIG_DIR_UNICODE_MAP_FILE = 548, // "CONFIG_DIR_UNICODE_MAP_FILE"
-    TOK_CONFIG_DIR_UNICODE_CODE_PAGE = 549, // "CONFIG_DIR_UNICODE_CODE_PAGE"
-    TOK_CONFIG_SEC_COLLECTION_TIMEOUT = 550, // "CONFIG_SEC_COLLECTION_TIMEOUT"
-    TOK_CONFIG_SEC_HTTP_BLKEY = 551, // "CONFIG_SEC_HTTP_BLKEY"
-    TOK_CONFIG_SEC_INTERCEPT_ON_ERROR = 552, // "CONFIG_SEC_INTERCEPT_ON_ERROR"
-    TOK_CONFIG_SEC_REMOTE_RULES_FAIL_ACTION = 553, // "CONFIG_SEC_REMOTE_RULES_FAIL_ACTION"
-    TOK_CONFIG_SEC_RULE_REMOVE_BY_ID = 554, // "CONFIG_SEC_RULE_REMOVE_BY_ID"
-    TOK_CONFIG_SEC_RULE_REMOVE_BY_MSG = 555, // "CONFIG_SEC_RULE_REMOVE_BY_MSG"
-    TOK_CONFIG_SEC_RULE_REMOVE_BY_TAG = 556, // "CONFIG_SEC_RULE_REMOVE_BY_TAG"
-    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG = 557, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG"
-    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG = 558, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG"
-    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID = 559, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID"
-    TOK_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID = 560, // "CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID"
-    TOK_CONFIG_UPDLOAD_KEEP_FILES = 561, // "CONFIG_UPDLOAD_KEEP_FILES"
-    TOK_CONFIG_UPDLOAD_SAVE_TMP_FILES = 562, // "CONFIG_UPDLOAD_SAVE_TMP_FILES"
-    TOK_CONFIG_UPLOAD_DIR = 563,   // "CONFIG_UPLOAD_DIR"
-    TOK_CONFIG_UPLOAD_FILE_LIMIT = 564, // "CONFIG_UPLOAD_FILE_LIMIT"
-    TOK_CONFIG_UPLOAD_FILE_MODE = 565, // "CONFIG_UPLOAD_FILE_MODE"
-    TOK_CONFIG_VALUE_ABORT = 566,  // "CONFIG_VALUE_ABORT"
-    TOK_CONFIG_VALUE_DETC = 567,   // "CONFIG_VALUE_DETC"
-    TOK_CONFIG_VALUE_HTTPS = 568,  // "CONFIG_VALUE_HTTPS"
-    TOK_CONFIG_VALUE_ONLYARGS = 569, // "CONFIG_VALUE_ONLYARGS"
-    TOK_CONFIG_VALUE_OFF = 570,    // "CONFIG_VALUE_OFF"
-    TOK_CONFIG_VALUE_ON = 571,     // "CONFIG_VALUE_ON"
-    TOK_CONFIG_VALUE_PARALLEL = 572, // "CONFIG_VALUE_PARALLEL"
-    TOK_CONFIG_VALUE_PROCESS_PARTIAL = 573, // "CONFIG_VALUE_PROCESS_PARTIAL"
-    TOK_CONFIG_VALUE_REJECT = 574, // "CONFIG_VALUE_REJECT"
-    TOK_CONFIG_VALUE_RELEVANT_ONLY = 575, // "CONFIG_VALUE_RELEVANT_ONLY"
-    TOK_CONFIG_VALUE_SERIAL = 576, // "CONFIG_VALUE_SERIAL"
-    TOK_CONFIG_VALUE_WARN = 577,   // "CONFIG_VALUE_WARN"
-    TOK_CONFIG_XML_EXTERNAL_ENTITY = 578, // "CONFIG_XML_EXTERNAL_ENTITY"
-    TOK_CONFIG_XML_PARSE_XML_INTO_ARGS = 579, // "CONFIG_XML_PARSE_XML_INTO_ARGS"
-    TOK_CONGIG_DIR_RESPONSE_BODY_MP = 580, // "CONGIG_DIR_RESPONSE_BODY_MP"
-    TOK_CONGIG_DIR_SEC_ARG_SEP = 581, // "CONGIG_DIR_SEC_ARG_SEP"
-    TOK_CONGIG_DIR_SEC_COOKIE_FORMAT = 582, // "CONGIG_DIR_SEC_COOKIE_FORMAT"
-    TOK_CONFIG_SEC_COOKIEV0_SEPARATOR = 583, // "CONFIG_SEC_COOKIEV0_SEPARATOR"
-    TOK_CONGIG_DIR_SEC_DATA_DIR = 584, // "CONGIG_DIR_SEC_DATA_DIR"
-    TOK_CONGIG_DIR_SEC_STATUS_ENGINE = 585, // "CONGIG_DIR_SEC_STATUS_ENGINE"
-    TOK_CONFIG_SEC_STREAM_IN_BODY_INSPECTION = 586, // "CONFIG_SEC_STREAM_IN_BODY_INSPECTION"
-    TOK_CONFIG_SEC_STREAM_OUT_BODY_INSPECTION = 587, // "CONFIG_SEC_STREAM_OUT_BODY_INSPECTION"
-    TOK_CONGIG_DIR_SEC_TMP_DIR = 588, // "CONGIG_DIR_SEC_TMP_DIR"
-    TOK_DIRECTIVE = 589,           // "DIRECTIVE"
-    TOK_DIRECTIVE_SECRULESCRIPT = 590, // "DIRECTIVE_SECRULESCRIPT"
-    TOK_FREE_TEXT_QUOTE_MACRO_EXPANSION = 591, // "FREE_TEXT_QUOTE_MACRO_EXPANSION"
-    TOK_QUOTATION_MARK = 592,      // "QUOTATION_MARK"
-    TOK_RUN_TIME_VAR_BLD = 593,    // "RUN_TIME_VAR_BLD"
-    TOK_RUN_TIME_VAR_DUR = 594,    // "RUN_TIME_VAR_DUR"
-    TOK_RUN_TIME_VAR_HSV = 595,    // "RUN_TIME_VAR_HSV"
-    TOK_RUN_TIME_VAR_REMOTE_USER = 596, // "RUN_TIME_VAR_REMOTE_USER"
-    TOK_RUN_TIME_VAR_TIME = 597,   // "RUN_TIME_VAR_TIME"
-    TOK_RUN_TIME_VAR_TIME_DAY = 598, // "RUN_TIME_VAR_TIME_DAY"
-    TOK_RUN_TIME_VAR_TIME_EPOCH = 599, // "RUN_TIME_VAR_TIME_EPOCH"
-    TOK_RUN_TIME_VAR_TIME_HOUR = 600, // "RUN_TIME_VAR_TIME_HOUR"
-    TOK_RUN_TIME_VAR_TIME_MIN = 601, // "RUN_TIME_VAR_TIME_MIN"
-    TOK_RUN_TIME_VAR_TIME_MON = 602, // "RUN_TIME_VAR_TIME_MON"
-    TOK_RUN_TIME_VAR_TIME_SEC = 603, // "RUN_TIME_VAR_TIME_SEC"
-    TOK_RUN_TIME_VAR_TIME_WDAY = 604, // "RUN_TIME_VAR_TIME_WDAY"
-    TOK_RUN_TIME_VAR_TIME_YEAR = 605, // "RUN_TIME_VAR_TIME_YEAR"
-    TOK_VARIABLE = 606,            // "VARIABLE"
-    TOK_DICT_ELEMENT = 607,        // "Dictionary element"
-    TOK_DICT_ELEMENT_WITH_EQUALS = 608, // "Dictionary element, with equals"
-    TOK_DICT_ELEMENT_REGEXP = 609  // "Dictionary element, selected by regexp"
+    TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR = 533, // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+    TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR = 534, // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
+    TOK_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT = 535, // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
+    TOK_CONFIG_DIR_REQ_BODY = 536, // "CONFIG_DIR_REQ_BODY"
+    TOK_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT = 537, // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
+    TOK_CONFIG_DIR_REQ_BODY_LIMIT = 538, // "CONFIG_DIR_REQ_BODY_LIMIT"
+    TOK_CONFIG_DIR_REQ_BODY_LIMIT_ACTION = 539, // "CONFIG_DIR_REQ_BODY_LIMIT_ACTION"
+    TOK_CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT = 540, // "CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT"
+    TOK_CONFIG_DIR_RES_BODY = 541, // "CONFIG_DIR_RES_BODY"
+    TOK_CONFIG_DIR_RES_BODY_LIMIT = 542, // "CONFIG_DIR_RES_BODY_LIMIT"
+    TOK_CONFIG_DIR_RES_BODY_LIMIT_ACTION = 543, // "CONFIG_DIR_RES_BODY_LIMIT_ACTION"
+    TOK_CONFIG_SEC_RULE_INHERITANCE = 544, // "CONFIG_SEC_RULE_INHERITANCE"
+    TOK_CONFIG_SEC_RULE_PERF_TIME = 545, // "CONFIG_SEC_RULE_PERF_TIME"
+    TOK_CONFIG_DIR_RULE_ENG = 546, // "CONFIG_DIR_RULE_ENG"
+    TOK_CONFIG_DIR_SEC_ACTION = 547, // "CONFIG_DIR_SEC_ACTION"
+    TOK_CONFIG_DIR_SEC_DEFAULT_ACTION = 548, // "CONFIG_DIR_SEC_DEFAULT_ACTION"
+    TOK_CONFIG_DIR_SEC_MARKER = 549, // "CONFIG_DIR_SEC_MARKER"
+    TOK_CONFIG_DIR_UNICODE_MAP_FILE = 550, // "CONFIG_DIR_UNICODE_MAP_FILE"
+    TOK_CONFIG_DIR_UNICODE_CODE_PAGE = 551, // "CONFIG_DIR_UNICODE_CODE_PAGE"
+    TOK_CONFIG_SEC_COLLECTION_TIMEOUT = 552, // "CONFIG_SEC_COLLECTION_TIMEOUT"
+    TOK_CONFIG_SEC_HTTP_BLKEY = 553, // "CONFIG_SEC_HTTP_BLKEY"
+    TOK_CONFIG_SEC_INTERCEPT_ON_ERROR = 554, // "CONFIG_SEC_INTERCEPT_ON_ERROR"
+    TOK_CONFIG_SEC_REMOTE_RULES_FAIL_ACTION = 555, // "CONFIG_SEC_REMOTE_RULES_FAIL_ACTION"
+    TOK_CONFIG_SEC_RULE_REMOVE_BY_ID = 556, // "CONFIG_SEC_RULE_REMOVE_BY_ID"
+    TOK_CONFIG_SEC_RULE_REMOVE_BY_MSG = 557, // "CONFIG_SEC_RULE_REMOVE_BY_MSG"
+    TOK_CONFIG_SEC_RULE_REMOVE_BY_TAG = 558, // "CONFIG_SEC_RULE_REMOVE_BY_TAG"
+    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG = 559, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG"
+    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG = 560, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG"
+    TOK_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID = 561, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID"
+    TOK_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID = 562, // "CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID"
+    TOK_CONFIG_UPDLOAD_KEEP_FILES = 563, // "CONFIG_UPDLOAD_KEEP_FILES"
+    TOK_CONFIG_UPDLOAD_SAVE_TMP_FILES = 564, // "CONFIG_UPDLOAD_SAVE_TMP_FILES"
+    TOK_CONFIG_UPLOAD_DIR = 565,   // "CONFIG_UPLOAD_DIR"
+    TOK_CONFIG_UPLOAD_FILE_LIMIT = 566, // "CONFIG_UPLOAD_FILE_LIMIT"
+    TOK_CONFIG_UPLOAD_FILE_MODE = 567, // "CONFIG_UPLOAD_FILE_MODE"
+    TOK_CONFIG_VALUE_ABORT = 568,  // "CONFIG_VALUE_ABORT"
+    TOK_CONFIG_VALUE_DETC = 569,   // "CONFIG_VALUE_DETC"
+    TOK_CONFIG_VALUE_HTTPS = 570,  // "CONFIG_VALUE_HTTPS"
+    TOK_CONFIG_VALUE_ONLYARGS = 571, // "CONFIG_VALUE_ONLYARGS"
+    TOK_CONFIG_VALUE_OFF = 572,    // "CONFIG_VALUE_OFF"
+    TOK_CONFIG_VALUE_ON = 573,     // "CONFIG_VALUE_ON"
+    TOK_CONFIG_VALUE_PARALLEL = 574, // "CONFIG_VALUE_PARALLEL"
+    TOK_CONFIG_VALUE_PROCESS_PARTIAL = 575, // "CONFIG_VALUE_PROCESS_PARTIAL"
+    TOK_CONFIG_VALUE_REJECT = 576, // "CONFIG_VALUE_REJECT"
+    TOK_CONFIG_VALUE_RELEVANT_ONLY = 577, // "CONFIG_VALUE_RELEVANT_ONLY"
+    TOK_CONFIG_VALUE_SERIAL = 578, // "CONFIG_VALUE_SERIAL"
+    TOK_CONFIG_VALUE_WARN = 579,   // "CONFIG_VALUE_WARN"
+    TOK_CONFIG_XML_EXTERNAL_ENTITY = 580, // "CONFIG_XML_EXTERNAL_ENTITY"
+    TOK_CONFIG_XML_PARSE_XML_INTO_ARGS = 581, // "CONFIG_XML_PARSE_XML_INTO_ARGS"
+    TOK_CONGIG_DIR_RESPONSE_BODY_MP = 582, // "CONGIG_DIR_RESPONSE_BODY_MP"
+    TOK_CONGIG_DIR_SEC_ARG_SEP = 583, // "CONGIG_DIR_SEC_ARG_SEP"
+    TOK_CONGIG_DIR_SEC_COOKIE_FORMAT = 584, // "CONGIG_DIR_SEC_COOKIE_FORMAT"
+    TOK_CONFIG_SEC_COOKIEV0_SEPARATOR = 585, // "CONFIG_SEC_COOKIEV0_SEPARATOR"
+    TOK_CONGIG_DIR_SEC_DATA_DIR = 586, // "CONGIG_DIR_SEC_DATA_DIR"
+    TOK_CONGIG_DIR_SEC_STATUS_ENGINE = 587, // "CONGIG_DIR_SEC_STATUS_ENGINE"
+    TOK_CONFIG_SEC_STREAM_IN_BODY_INSPECTION = 588, // "CONFIG_SEC_STREAM_IN_BODY_INSPECTION"
+    TOK_CONFIG_SEC_STREAM_OUT_BODY_INSPECTION = 589, // "CONFIG_SEC_STREAM_OUT_BODY_INSPECTION"
+    TOK_CONGIG_DIR_SEC_TMP_DIR = 590, // "CONGIG_DIR_SEC_TMP_DIR"
+    TOK_DIRECTIVE = 591,           // "DIRECTIVE"
+    TOK_DIRECTIVE_SECRULESCRIPT = 592, // "DIRECTIVE_SECRULESCRIPT"
+    TOK_FREE_TEXT_QUOTE_MACRO_EXPANSION = 593, // "FREE_TEXT_QUOTE_MACRO_EXPANSION"
+    TOK_QUOTATION_MARK = 594,      // "QUOTATION_MARK"
+    TOK_RUN_TIME_VAR_BLD = 595,    // "RUN_TIME_VAR_BLD"
+    TOK_RUN_TIME_VAR_DUR = 596,    // "RUN_TIME_VAR_DUR"
+    TOK_RUN_TIME_VAR_HSV = 597,    // "RUN_TIME_VAR_HSV"
+    TOK_RUN_TIME_VAR_REMOTE_USER = 598, // "RUN_TIME_VAR_REMOTE_USER"
+    TOK_RUN_TIME_VAR_TIME = 599,   // "RUN_TIME_VAR_TIME"
+    TOK_RUN_TIME_VAR_TIME_DAY = 600, // "RUN_TIME_VAR_TIME_DAY"
+    TOK_RUN_TIME_VAR_TIME_EPOCH = 601, // "RUN_TIME_VAR_TIME_EPOCH"
+    TOK_RUN_TIME_VAR_TIME_HOUR = 602, // "RUN_TIME_VAR_TIME_HOUR"
+    TOK_RUN_TIME_VAR_TIME_MIN = 603, // "RUN_TIME_VAR_TIME_MIN"
+    TOK_RUN_TIME_VAR_TIME_MON = 604, // "RUN_TIME_VAR_TIME_MON"
+    TOK_RUN_TIME_VAR_TIME_SEC = 605, // "RUN_TIME_VAR_TIME_SEC"
+    TOK_RUN_TIME_VAR_TIME_WDAY = 606, // "RUN_TIME_VAR_TIME_WDAY"
+    TOK_RUN_TIME_VAR_TIME_YEAR = 607, // "RUN_TIME_VAR_TIME_YEAR"
+    TOK_VARIABLE = 608,            // "VARIABLE"
+    TOK_DICT_ELEMENT = 609,        // "Dictionary element"
+    TOK_DICT_ELEMENT_WITH_EQUALS = 610, // "Dictionary element, with equals"
+    TOK_DICT_ELEMENT_REGEXP = 611  // "Dictionary element, selected by regexp"
       };
       /// Backward compatibility alias (Bison 3.6).
       typedef token_kind_type yytokentype;
@@ -1365,7 +1369,7 @@ namespace yy {
     {
       enum symbol_kind_type
       {
-        YYNTOKENS = 355, ///< Number of tokens.
+        YYNTOKENS = 357, ///< Number of tokens.
         S_YYEMPTY = -2,
         S_YYEOF = 0,                             // "end of file"
         S_YYerror = 1,                           // error
@@ -1645,99 +1649,101 @@ namespace yy {
         S_CONFIG_SEC_CONN_W_STATE_LIMIT = 275,   // "CONFIG_SEC_CONN_W_STATE_LIMIT"
         S_CONFIG_SEC_SENSOR_ID = 276,            // "CONFIG_SEC_SENSOR_ID"
         S_CONFIG_DIR_ARGS_LIMIT = 277,           // "CONFIG_DIR_ARGS_LIMIT"
-        S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT = 278, // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
-        S_CONFIG_DIR_REQ_BODY = 279,             // "CONFIG_DIR_REQ_BODY"
-        S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT = 280, // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
-        S_CONFIG_DIR_REQ_BODY_LIMIT = 281,       // "CONFIG_DIR_REQ_BODY_LIMIT"
-        S_CONFIG_DIR_REQ_BODY_LIMIT_ACTION = 282, // "CONFIG_DIR_REQ_BODY_LIMIT_ACTION"
-        S_CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT = 283, // "CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT"
-        S_CONFIG_DIR_RES_BODY = 284,             // "CONFIG_DIR_RES_BODY"
-        S_CONFIG_DIR_RES_BODY_LIMIT = 285,       // "CONFIG_DIR_RES_BODY_LIMIT"
-        S_CONFIG_DIR_RES_BODY_LIMIT_ACTION = 286, // "CONFIG_DIR_RES_BODY_LIMIT_ACTION"
-        S_CONFIG_SEC_RULE_INHERITANCE = 287,     // "CONFIG_SEC_RULE_INHERITANCE"
-        S_CONFIG_SEC_RULE_PERF_TIME = 288,       // "CONFIG_SEC_RULE_PERF_TIME"
-        S_CONFIG_DIR_RULE_ENG = 289,             // "CONFIG_DIR_RULE_ENG"
-        S_CONFIG_DIR_SEC_ACTION = 290,           // "CONFIG_DIR_SEC_ACTION"
-        S_CONFIG_DIR_SEC_DEFAULT_ACTION = 291,   // "CONFIG_DIR_SEC_DEFAULT_ACTION"
-        S_CONFIG_DIR_SEC_MARKER = 292,           // "CONFIG_DIR_SEC_MARKER"
-        S_CONFIG_DIR_UNICODE_MAP_FILE = 293,     // "CONFIG_DIR_UNICODE_MAP_FILE"
-        S_CONFIG_DIR_UNICODE_CODE_PAGE = 294,    // "CONFIG_DIR_UNICODE_CODE_PAGE"
-        S_CONFIG_SEC_COLLECTION_TIMEOUT = 295,   // "CONFIG_SEC_COLLECTION_TIMEOUT"
-        S_CONFIG_SEC_HTTP_BLKEY = 296,           // "CONFIG_SEC_HTTP_BLKEY"
-        S_CONFIG_SEC_INTERCEPT_ON_ERROR = 297,   // "CONFIG_SEC_INTERCEPT_ON_ERROR"
-        S_CONFIG_SEC_REMOTE_RULES_FAIL_ACTION = 298, // "CONFIG_SEC_REMOTE_RULES_FAIL_ACTION"
-        S_CONFIG_SEC_RULE_REMOVE_BY_ID = 299,    // "CONFIG_SEC_RULE_REMOVE_BY_ID"
-        S_CONFIG_SEC_RULE_REMOVE_BY_MSG = 300,   // "CONFIG_SEC_RULE_REMOVE_BY_MSG"
-        S_CONFIG_SEC_RULE_REMOVE_BY_TAG = 301,   // "CONFIG_SEC_RULE_REMOVE_BY_TAG"
-        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG = 302, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG"
-        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG = 303, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG"
-        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID = 304, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID"
-        S_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID = 305, // "CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID"
-        S_CONFIG_UPDLOAD_KEEP_FILES = 306,       // "CONFIG_UPDLOAD_KEEP_FILES"
-        S_CONFIG_UPDLOAD_SAVE_TMP_FILES = 307,   // "CONFIG_UPDLOAD_SAVE_TMP_FILES"
-        S_CONFIG_UPLOAD_DIR = 308,               // "CONFIG_UPLOAD_DIR"
-        S_CONFIG_UPLOAD_FILE_LIMIT = 309,        // "CONFIG_UPLOAD_FILE_LIMIT"
-        S_CONFIG_UPLOAD_FILE_MODE = 310,         // "CONFIG_UPLOAD_FILE_MODE"
-        S_CONFIG_VALUE_ABORT = 311,              // "CONFIG_VALUE_ABORT"
-        S_CONFIG_VALUE_DETC = 312,               // "CONFIG_VALUE_DETC"
-        S_CONFIG_VALUE_HTTPS = 313,              // "CONFIG_VALUE_HTTPS"
-        S_CONFIG_VALUE_ONLYARGS = 314,           // "CONFIG_VALUE_ONLYARGS"
-        S_CONFIG_VALUE_OFF = 315,                // "CONFIG_VALUE_OFF"
-        S_CONFIG_VALUE_ON = 316,                 // "CONFIG_VALUE_ON"
-        S_CONFIG_VALUE_PARALLEL = 317,           // "CONFIG_VALUE_PARALLEL"
-        S_CONFIG_VALUE_PROCESS_PARTIAL = 318,    // "CONFIG_VALUE_PROCESS_PARTIAL"
-        S_CONFIG_VALUE_REJECT = 319,             // "CONFIG_VALUE_REJECT"
-        S_CONFIG_VALUE_RELEVANT_ONLY = 320,      // "CONFIG_VALUE_RELEVANT_ONLY"
-        S_CONFIG_VALUE_SERIAL = 321,             // "CONFIG_VALUE_SERIAL"
-        S_CONFIG_VALUE_WARN = 322,               // "CONFIG_VALUE_WARN"
-        S_CONFIG_XML_EXTERNAL_ENTITY = 323,      // "CONFIG_XML_EXTERNAL_ENTITY"
-        S_CONFIG_XML_PARSE_XML_INTO_ARGS = 324,  // "CONFIG_XML_PARSE_XML_INTO_ARGS"
-        S_CONGIG_DIR_RESPONSE_BODY_MP = 325,     // "CONGIG_DIR_RESPONSE_BODY_MP"
-        S_CONGIG_DIR_SEC_ARG_SEP = 326,          // "CONGIG_DIR_SEC_ARG_SEP"
-        S_CONGIG_DIR_SEC_COOKIE_FORMAT = 327,    // "CONGIG_DIR_SEC_COOKIE_FORMAT"
-        S_CONFIG_SEC_COOKIEV0_SEPARATOR = 328,   // "CONFIG_SEC_COOKIEV0_SEPARATOR"
-        S_CONGIG_DIR_SEC_DATA_DIR = 329,         // "CONGIG_DIR_SEC_DATA_DIR"
-        S_CONGIG_DIR_SEC_STATUS_ENGINE = 330,    // "CONGIG_DIR_SEC_STATUS_ENGINE"
-        S_CONFIG_SEC_STREAM_IN_BODY_INSPECTION = 331, // "CONFIG_SEC_STREAM_IN_BODY_INSPECTION"
-        S_CONFIG_SEC_STREAM_OUT_BODY_INSPECTION = 332, // "CONFIG_SEC_STREAM_OUT_BODY_INSPECTION"
-        S_CONGIG_DIR_SEC_TMP_DIR = 333,          // "CONGIG_DIR_SEC_TMP_DIR"
-        S_DIRECTIVE = 334,                       // "DIRECTIVE"
-        S_DIRECTIVE_SECRULESCRIPT = 335,         // "DIRECTIVE_SECRULESCRIPT"
-        S_FREE_TEXT_QUOTE_MACRO_EXPANSION = 336, // "FREE_TEXT_QUOTE_MACRO_EXPANSION"
-        S_QUOTATION_MARK = 337,                  // "QUOTATION_MARK"
-        S_RUN_TIME_VAR_BLD = 338,                // "RUN_TIME_VAR_BLD"
-        S_RUN_TIME_VAR_DUR = 339,                // "RUN_TIME_VAR_DUR"
-        S_RUN_TIME_VAR_HSV = 340,                // "RUN_TIME_VAR_HSV"
-        S_RUN_TIME_VAR_REMOTE_USER = 341,        // "RUN_TIME_VAR_REMOTE_USER"
-        S_RUN_TIME_VAR_TIME = 342,               // "RUN_TIME_VAR_TIME"
-        S_RUN_TIME_VAR_TIME_DAY = 343,           // "RUN_TIME_VAR_TIME_DAY"
-        S_RUN_TIME_VAR_TIME_EPOCH = 344,         // "RUN_TIME_VAR_TIME_EPOCH"
-        S_RUN_TIME_VAR_TIME_HOUR = 345,          // "RUN_TIME_VAR_TIME_HOUR"
-        S_RUN_TIME_VAR_TIME_MIN = 346,           // "RUN_TIME_VAR_TIME_MIN"
-        S_RUN_TIME_VAR_TIME_MON = 347,           // "RUN_TIME_VAR_TIME_MON"
-        S_RUN_TIME_VAR_TIME_SEC = 348,           // "RUN_TIME_VAR_TIME_SEC"
-        S_RUN_TIME_VAR_TIME_WDAY = 349,          // "RUN_TIME_VAR_TIME_WDAY"
-        S_RUN_TIME_VAR_TIME_YEAR = 350,          // "RUN_TIME_VAR_TIME_YEAR"
-        S_VARIABLE = 351,                        // "VARIABLE"
-        S_DICT_ELEMENT = 352,                    // "Dictionary element"
-        S_DICT_ELEMENT_WITH_EQUALS = 353,        // "Dictionary element, with equals"
-        S_DICT_ELEMENT_REGEXP = 354,             // "Dictionary element, selected by regexp"
-        S_YYACCEPT = 355,                        // $accept
-        S_input = 356,                           // input
-        S_line = 357,                            // line
-        S_audit_log = 358,                       // audit_log
-        S_actions = 359,                         // actions
-        S_actions_may_quoted = 360,              // actions_may_quoted
-        S_op = 361,                              // op
-        S_op_before_init = 362,                  // op_before_init
-        S_expression = 363,                      // expression
-        S_variables = 364,                       // variables
-        S_variables_pre_process = 365,           // variables_pre_process
-        S_variables_may_be_quoted = 366,         // variables_may_be_quoted
-        S_var = 367,                             // var
-        S_act = 368,                             // act
-        S_setvar_action = 369,                   // setvar_action
-        S_run_time_string = 370                  // run_time_string
+        S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR = 278, // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+        S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR = 279, // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
+        S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT = 280, // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
+        S_CONFIG_DIR_REQ_BODY = 281,             // "CONFIG_DIR_REQ_BODY"
+        S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT = 282, // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
+        S_CONFIG_DIR_REQ_BODY_LIMIT = 283,       // "CONFIG_DIR_REQ_BODY_LIMIT"
+        S_CONFIG_DIR_REQ_BODY_LIMIT_ACTION = 284, // "CONFIG_DIR_REQ_BODY_LIMIT_ACTION"
+        S_CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT = 285, // "CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT"
+        S_CONFIG_DIR_RES_BODY = 286,             // "CONFIG_DIR_RES_BODY"
+        S_CONFIG_DIR_RES_BODY_LIMIT = 287,       // "CONFIG_DIR_RES_BODY_LIMIT"
+        S_CONFIG_DIR_RES_BODY_LIMIT_ACTION = 288, // "CONFIG_DIR_RES_BODY_LIMIT_ACTION"
+        S_CONFIG_SEC_RULE_INHERITANCE = 289,     // "CONFIG_SEC_RULE_INHERITANCE"
+        S_CONFIG_SEC_RULE_PERF_TIME = 290,       // "CONFIG_SEC_RULE_PERF_TIME"
+        S_CONFIG_DIR_RULE_ENG = 291,             // "CONFIG_DIR_RULE_ENG"
+        S_CONFIG_DIR_SEC_ACTION = 292,           // "CONFIG_DIR_SEC_ACTION"
+        S_CONFIG_DIR_SEC_DEFAULT_ACTION = 293,   // "CONFIG_DIR_SEC_DEFAULT_ACTION"
+        S_CONFIG_DIR_SEC_MARKER = 294,           // "CONFIG_DIR_SEC_MARKER"
+        S_CONFIG_DIR_UNICODE_MAP_FILE = 295,     // "CONFIG_DIR_UNICODE_MAP_FILE"
+        S_CONFIG_DIR_UNICODE_CODE_PAGE = 296,    // "CONFIG_DIR_UNICODE_CODE_PAGE"
+        S_CONFIG_SEC_COLLECTION_TIMEOUT = 297,   // "CONFIG_SEC_COLLECTION_TIMEOUT"
+        S_CONFIG_SEC_HTTP_BLKEY = 298,           // "CONFIG_SEC_HTTP_BLKEY"
+        S_CONFIG_SEC_INTERCEPT_ON_ERROR = 299,   // "CONFIG_SEC_INTERCEPT_ON_ERROR"
+        S_CONFIG_SEC_REMOTE_RULES_FAIL_ACTION = 300, // "CONFIG_SEC_REMOTE_RULES_FAIL_ACTION"
+        S_CONFIG_SEC_RULE_REMOVE_BY_ID = 301,    // "CONFIG_SEC_RULE_REMOVE_BY_ID"
+        S_CONFIG_SEC_RULE_REMOVE_BY_MSG = 302,   // "CONFIG_SEC_RULE_REMOVE_BY_MSG"
+        S_CONFIG_SEC_RULE_REMOVE_BY_TAG = 303,   // "CONFIG_SEC_RULE_REMOVE_BY_TAG"
+        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG = 304, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG"
+        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG = 305, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG"
+        S_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID = 306, // "CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID"
+        S_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID = 307, // "CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID"
+        S_CONFIG_UPDLOAD_KEEP_FILES = 308,       // "CONFIG_UPDLOAD_KEEP_FILES"
+        S_CONFIG_UPDLOAD_SAVE_TMP_FILES = 309,   // "CONFIG_UPDLOAD_SAVE_TMP_FILES"
+        S_CONFIG_UPLOAD_DIR = 310,               // "CONFIG_UPLOAD_DIR"
+        S_CONFIG_UPLOAD_FILE_LIMIT = 311,        // "CONFIG_UPLOAD_FILE_LIMIT"
+        S_CONFIG_UPLOAD_FILE_MODE = 312,         // "CONFIG_UPLOAD_FILE_MODE"
+        S_CONFIG_VALUE_ABORT = 313,              // "CONFIG_VALUE_ABORT"
+        S_CONFIG_VALUE_DETC = 314,               // "CONFIG_VALUE_DETC"
+        S_CONFIG_VALUE_HTTPS = 315,              // "CONFIG_VALUE_HTTPS"
+        S_CONFIG_VALUE_ONLYARGS = 316,           // "CONFIG_VALUE_ONLYARGS"
+        S_CONFIG_VALUE_OFF = 317,                // "CONFIG_VALUE_OFF"
+        S_CONFIG_VALUE_ON = 318,                 // "CONFIG_VALUE_ON"
+        S_CONFIG_VALUE_PARALLEL = 319,           // "CONFIG_VALUE_PARALLEL"
+        S_CONFIG_VALUE_PROCESS_PARTIAL = 320,    // "CONFIG_VALUE_PROCESS_PARTIAL"
+        S_CONFIG_VALUE_REJECT = 321,             // "CONFIG_VALUE_REJECT"
+        S_CONFIG_VALUE_RELEVANT_ONLY = 322,      // "CONFIG_VALUE_RELEVANT_ONLY"
+        S_CONFIG_VALUE_SERIAL = 323,             // "CONFIG_VALUE_SERIAL"
+        S_CONFIG_VALUE_WARN = 324,               // "CONFIG_VALUE_WARN"
+        S_CONFIG_XML_EXTERNAL_ENTITY = 325,      // "CONFIG_XML_EXTERNAL_ENTITY"
+        S_CONFIG_XML_PARSE_XML_INTO_ARGS = 326,  // "CONFIG_XML_PARSE_XML_INTO_ARGS"
+        S_CONGIG_DIR_RESPONSE_BODY_MP = 327,     // "CONGIG_DIR_RESPONSE_BODY_MP"
+        S_CONGIG_DIR_SEC_ARG_SEP = 328,          // "CONGIG_DIR_SEC_ARG_SEP"
+        S_CONGIG_DIR_SEC_COOKIE_FORMAT = 329,    // "CONGIG_DIR_SEC_COOKIE_FORMAT"
+        S_CONFIG_SEC_COOKIEV0_SEPARATOR = 330,   // "CONFIG_SEC_COOKIEV0_SEPARATOR"
+        S_CONGIG_DIR_SEC_DATA_DIR = 331,         // "CONGIG_DIR_SEC_DATA_DIR"
+        S_CONGIG_DIR_SEC_STATUS_ENGINE = 332,    // "CONGIG_DIR_SEC_STATUS_ENGINE"
+        S_CONFIG_SEC_STREAM_IN_BODY_INSPECTION = 333, // "CONFIG_SEC_STREAM_IN_BODY_INSPECTION"
+        S_CONFIG_SEC_STREAM_OUT_BODY_INSPECTION = 334, // "CONFIG_SEC_STREAM_OUT_BODY_INSPECTION"
+        S_CONGIG_DIR_SEC_TMP_DIR = 335,          // "CONGIG_DIR_SEC_TMP_DIR"
+        S_DIRECTIVE = 336,                       // "DIRECTIVE"
+        S_DIRECTIVE_SECRULESCRIPT = 337,         // "DIRECTIVE_SECRULESCRIPT"
+        S_FREE_TEXT_QUOTE_MACRO_EXPANSION = 338, // "FREE_TEXT_QUOTE_MACRO_EXPANSION"
+        S_QUOTATION_MARK = 339,                  // "QUOTATION_MARK"
+        S_RUN_TIME_VAR_BLD = 340,                // "RUN_TIME_VAR_BLD"
+        S_RUN_TIME_VAR_DUR = 341,                // "RUN_TIME_VAR_DUR"
+        S_RUN_TIME_VAR_HSV = 342,                // "RUN_TIME_VAR_HSV"
+        S_RUN_TIME_VAR_REMOTE_USER = 343,        // "RUN_TIME_VAR_REMOTE_USER"
+        S_RUN_TIME_VAR_TIME = 344,               // "RUN_TIME_VAR_TIME"
+        S_RUN_TIME_VAR_TIME_DAY = 345,           // "RUN_TIME_VAR_TIME_DAY"
+        S_RUN_TIME_VAR_TIME_EPOCH = 346,         // "RUN_TIME_VAR_TIME_EPOCH"
+        S_RUN_TIME_VAR_TIME_HOUR = 347,          // "RUN_TIME_VAR_TIME_HOUR"
+        S_RUN_TIME_VAR_TIME_MIN = 348,           // "RUN_TIME_VAR_TIME_MIN"
+        S_RUN_TIME_VAR_TIME_MON = 349,           // "RUN_TIME_VAR_TIME_MON"
+        S_RUN_TIME_VAR_TIME_SEC = 350,           // "RUN_TIME_VAR_TIME_SEC"
+        S_RUN_TIME_VAR_TIME_WDAY = 351,          // "RUN_TIME_VAR_TIME_WDAY"
+        S_RUN_TIME_VAR_TIME_YEAR = 352,          // "RUN_TIME_VAR_TIME_YEAR"
+        S_VARIABLE = 353,                        // "VARIABLE"
+        S_DICT_ELEMENT = 354,                    // "Dictionary element"
+        S_DICT_ELEMENT_WITH_EQUALS = 355,        // "Dictionary element, with equals"
+        S_DICT_ELEMENT_REGEXP = 356,             // "Dictionary element, selected by regexp"
+        S_YYACCEPT = 357,                        // $accept
+        S_input = 358,                           // input
+        S_line = 359,                            // line
+        S_audit_log = 360,                       // audit_log
+        S_actions = 361,                         // actions
+        S_actions_may_quoted = 362,              // actions_may_quoted
+        S_op = 363,                              // op
+        S_op_before_init = 364,                  // op_before_init
+        S_expression = 365,                      // expression
+        S_variables = 366,                       // variables
+        S_variables_pre_process = 367,           // variables_pre_process
+        S_variables_may_be_quoted = 368,         // variables_may_be_quoted
+        S_var = 369,                             // var
+        S_act = 370,                             // act
+        S_setvar_action = 371,                   // setvar_action
+        S_run_time_string = 372                  // run_time_string
       };
     };
 
@@ -1900,6 +1906,8 @@ namespace yy {
       case symbol_kind::S_CONFIG_SEC_CONN_W_STATE_LIMIT: // "CONFIG_SEC_CONN_W_STATE_LIMIT"
       case symbol_kind::S_CONFIG_SEC_SENSOR_ID: // "CONFIG_SEC_SENSOR_ID"
       case symbol_kind::S_CONFIG_DIR_ARGS_LIMIT: // "CONFIG_DIR_ARGS_LIMIT"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT: // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY: // "CONFIG_DIR_REQ_BODY"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT: // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -2148,69 +2156,69 @@ namespace yy {
         switch (yykind)
         {
       case symbol_kind::S_actions: // actions
-#line 730 "seclang-parser.yy"
+#line 732 "seclang-parser.yy"
                     { }
-#line 2154 "seclang-parser.hh"
+#line 2162 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_actions_may_quoted: // actions_may_quoted
-#line 730 "seclang-parser.yy"
+#line 732 "seclang-parser.yy"
                     { }
-#line 2160 "seclang-parser.hh"
+#line 2168 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_op: // op
-#line 731 "seclang-parser.yy"
+#line 733 "seclang-parser.yy"
                     { }
-#line 2166 "seclang-parser.hh"
+#line 2174 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_op_before_init: // op_before_init
-#line 731 "seclang-parser.yy"
+#line 733 "seclang-parser.yy"
                     { }
-#line 2172 "seclang-parser.hh"
+#line 2180 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables: // variables
-#line 733 "seclang-parser.yy"
+#line 735 "seclang-parser.yy"
                     { }
-#line 2178 "seclang-parser.hh"
+#line 2186 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables_pre_process: // variables_pre_process
-#line 733 "seclang-parser.yy"
+#line 735 "seclang-parser.yy"
                     { }
-#line 2184 "seclang-parser.hh"
+#line 2192 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_variables_may_be_quoted: // variables_may_be_quoted
-#line 733 "seclang-parser.yy"
+#line 735 "seclang-parser.yy"
                     { }
-#line 2190 "seclang-parser.hh"
+#line 2198 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_var: // var
-#line 732 "seclang-parser.yy"
+#line 734 "seclang-parser.yy"
                     { }
-#line 2196 "seclang-parser.hh"
+#line 2204 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_act: // act
-#line 728 "seclang-parser.yy"
+#line 730 "seclang-parser.yy"
                     { }
-#line 2202 "seclang-parser.hh"
+#line 2210 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_setvar_action: // setvar_action
-#line 728 "seclang-parser.yy"
+#line 730 "seclang-parser.yy"
                     { }
-#line 2208 "seclang-parser.hh"
+#line 2216 "seclang-parser.hh"
         break;
 
       case symbol_kind::S_run_time_string: // run_time_string
-#line 729 "seclang-parser.yy"
+#line 731 "seclang-parser.yy"
                     { }
-#line 2214 "seclang-parser.hh"
+#line 2222 "seclang-parser.hh"
         break;
 
        default:
@@ -2346,6 +2354,8 @@ switch (yykind)
       case symbol_kind::S_CONFIG_SEC_CONN_W_STATE_LIMIT: // "CONFIG_SEC_CONN_W_STATE_LIMIT"
       case symbol_kind::S_CONFIG_SEC_SENSOR_ID: // "CONFIG_SEC_SENSOR_ID"
       case symbol_kind::S_CONFIG_DIR_ARGS_LIMIT: // "CONFIG_DIR_ARGS_LIMIT"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT: // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY: // "CONFIG_DIR_REQ_BODY"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT: // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -6789,6 +6799,36 @@ switch (yykind)
 #if 201103L <= YY_CPLUSPLUS
       static
       symbol_type
+      make_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR (std::string v, location_type l)
+      {
+        return symbol_type (token::TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR, std::move (v), std::move (l));
+      }
+#else
+      static
+      symbol_type
+      make_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR (const std::string& v, const location_type& l)
+      {
+        return symbol_type (token::TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR, v, l);
+      }
+#endif
+#if 201103L <= YY_CPLUSPLUS
+      static
+      symbol_type
+      make_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR (std::string v, location_type l)
+      {
+        return symbol_type (token::TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR, std::move (v), std::move (l));
+      }
+#else
+      static
+      symbol_type
+      make_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR (const std::string& v, const location_type& l)
+      {
+        return symbol_type (token::TOK_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR, v, l);
+      }
+#endif
+#if 201103L <= YY_CPLUSPLUS
+      static
+      symbol_type
       make_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT (std::string v, location_type l)
       {
         return symbol_type (token::TOK_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT, std::move (v), std::move (l));
@@ -8271,9 +8311,9 @@ switch (yykind)
     /// Constants.
     enum
     {
-      yylast_ = 3452,     ///< Last index in yytable_.
+      yylast_ = 3485,     ///< Last index in yytable_.
       yynnts_ = 16,  ///< Number of nonterminal symbols.
-      yyfinal_ = 350 ///< Termination state number.
+      yyfinal_ = 352 ///< Termination state number.
     };
 
 
@@ -8352,10 +8392,11 @@ switch (yykind)
      315,   316,   317,   318,   319,   320,   321,   322,   323,   324,
      325,   326,   327,   328,   329,   330,   331,   332,   333,   334,
      335,   336,   337,   338,   339,   340,   341,   342,   343,   344,
-     345,   346,   347,   348,   349,   350,   351,   352,   353,   354
+     345,   346,   347,   348,   349,   350,   351,   352,   353,   354,
+     355,   356
     };
     // Last valid token kind.
-    const int code_max = 609;
+    const int code_max = 611;
 
     if (t <= 0)
       return symbol_kind::S_YYEOF;
@@ -8500,6 +8541,8 @@ switch (yykind)
       case symbol_kind::S_CONFIG_SEC_CONN_W_STATE_LIMIT: // "CONFIG_SEC_CONN_W_STATE_LIMIT"
       case symbol_kind::S_CONFIG_SEC_SENSOR_ID: // "CONFIG_SEC_SENSOR_ID"
       case symbol_kind::S_CONFIG_DIR_ARGS_LIMIT: // "CONFIG_DIR_ARGS_LIMIT"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT: // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY: // "CONFIG_DIR_REQ_BODY"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT: // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -8766,6 +8809,8 @@ switch (yykind)
       case symbol_kind::S_CONFIG_SEC_CONN_W_STATE_LIMIT: // "CONFIG_SEC_CONN_W_STATE_LIMIT"
       case symbol_kind::S_CONFIG_SEC_SENSOR_ID: // "CONFIG_SEC_SENSOR_ID"
       case symbol_kind::S_CONFIG_DIR_ARGS_LIMIT: // "CONFIG_DIR_ARGS_LIMIT"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FACTOR"
+      case symbol_kind::S_CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR: // "CONFIG_DIR_REQ_BODY_ARGS_BYTES_FLOOR"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT: // "CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY: // "CONFIG_DIR_REQ_BODY"
       case symbol_kind::S_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT: // "CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT"
@@ -8941,7 +8986,7 @@ switch (yykind)
 
 
 } // yy
-#line 8945 "seclang-parser.hh"
+#line 8990 "seclang-parser.hh"
 
 
 

@@ -664,6 +664,9 @@ bool XML::init() {
         m_data.xml_parser_state->currval         = "";
         // the XML will contain at least one node, which is the pseudo root node 'xml'
         m_data.xml_parser_state->currpath        = "xml.";
+        m_data.xml_parser_state->argument_budget.configure(
+            m_transaction->m_rules->m_requestBodyArgumentsBytesFactor,
+            m_transaction->m_rules->m_requestBodyArgumentsBytesFloor);
     }
 
     return true;
