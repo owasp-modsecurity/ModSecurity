@@ -60,7 +60,9 @@ class ArgumentBudget {
     void configure(const ConfigPositiveLong &factor,
         const ConfigPositiveLong &floor) {
         if (factor.m_set) {
-            m_factor = toSize(factor.m_value);
+            // parse() refuses 0, but the members are public, and limit()
+            // divides by the factor
+            m_factor = std::max<size_t>(toSize(factor.m_value), 1);
         }
         if (floor.m_set) {
             m_floor = toSize(floor.m_value);
@@ -73,7 +75,7 @@ class ArgumentBudget {
     }
 
     size_t limit() const {
-        // m_factor is never 0: ConfigPositiveLong refuses it
+        // m_factor is never 0: configure() raises it to at least 1
         const size_t limit = (m_bodySize > kMax / m_factor) ? kMax
             : m_bodySize * m_factor;
         return std::max(limit, m_floor);
