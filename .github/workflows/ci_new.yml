@@ -4,7 +4,66 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  runner-update-tests:
+    name: Test runner update automation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run runner update regression tests
+        # Standard-library tests use local Git repositories and API fixtures.
+        run: python3 -m unittest discover -s test/ci -p 'test_*.py' -v
+
+  runner-matrix:
+    name: Read the runner matrix
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.read.outputs.linux }}
+      pcre1: ${{ steps.read.outputs.pcre1 }}
+      macos: ${{ steps.read.outputs.macos }}
+      windows: ${{ steps.read.outputs.windows }}
+      linux_exclude: ${{ steps.read.outputs.linux_exclude }}
+    steps:
+      - name: Get the runner matrix
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/runner-matrix.yml
+          sparse-checkout-cone-mode: false
+      - name: Read the runner matrix
+        id: read
+        # yq and jq are on the GitHub-hosted Ubuntu runners
+        run: |
+          file=.github/runner-matrix.yml
+          declare -A lists
+          for key in linux pcre1 macos windows; do
+            # yq may accept a key that occurs twice, and use only one list
+            if [[ "$(grep -cE "^${key}:( |\$)" "$file")" -ne 1 ]]; then
+              echo "::error file=${file}::write \"${key}:\" exactly once, at the start of a line"
+              exit 1
+            fi
+            list=$(yq -o=json -I=0 ".${key}" "$file")
+            if ! jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0) and length == (unique | length)' <<< "$list" > /dev/null; then
+              echo "::error file=${file}::${key} must be a non-empty list of unique runner labels: ${list}"
+              exit 1
+            fi
+            lists[$key]=$list
+            echo "${key}=${list}" >> "$GITHUB_OUTPUT"
+          done
+          if ! jq -e --argjson linux "${lists[linux]}" 'all(.[]; IN($linux[]))' <<< "${lists[pcre1]}" > /dev/null; then
+            echo "::error file=${file}::pcre1 names an image that linux does not: ${lists[pcre1]}"
+            exit 1
+          fi
+          # build-linux builds "with pcre" only on the pcre1 images
+          exclude=$(jq -c --argjson pcre1 "${lists[pcre1]}" \
+            '[.[] | select(IN($pcre1[]) | not) | {os: ., configure: {label: "with pcre", opt: "--with-pcre"}}]' <<< "${lists[linux]}")
+          echo "linux_exclude=${exclude}" >> "$GITHUB_OUTPUT"
+
   # Keep legacy Ubuntu 22.04 coverage, including x32, in a self-contained job.
   # Remove this job when the legacy matrix is no longer needed.
   build-linux-old:
@@ -91,7 +150,7 @@ jobs:
           sudo apt-get install -y libfuzzy-dev:${{ matrix.platform.arch }} \
                                   libxml2-dev:${{ matrix.platform.arch }} \
                                   libpcre3-dev:${{ matrix.platform.arch }}
-                                  
+
       - uses: actions/checkout@v7
         with:
           submodules: recursive
@@ -119,6 +178,7 @@ jobs:
 
   build-linux:
     name: Linux (${{ matrix.os }}, ${{ matrix.platform.label }}, ${{ matrix.compiler.label }}, ${{ matrix.configure.label }})
+    needs: runner-matrix
 
     # Ubuntu 24.04 does not provide native 32-bit (i386) installation images.
     # Only amd64 (x86_64) is officially supported. 32-bit has been removed from this matrix.
@@ -127,7 +187,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04,ubuntu-26.04]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.linux) }}
         platform:
           - { label: "x64", arch: "amd64", configure: "" }
 
@@ -146,10 +206,7 @@ jobs:
           - { label: "with lmdb",       opt: "--with-lmdb" }
           - { label: "with pcre2 (default)", opt: "" }
           - { label: "with pcre",        opt: "--with-pcre" }
-        exclude:
-          # Ubuntu 26.04 no longer provides the PCRE1 development package.
-          - os: ubuntu-26.04
-            configure: { label: "with pcre", opt: "--with-pcre" }
+        exclude: ${{ fromJSON(needs.runner-matrix.outputs.linux_exclude) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -208,7 +265,7 @@ jobs:
             python3-venv
 
       - name: Install PCRE1 development package
-        if: matrix.os != 'ubuntu-26.04'
+        if: contains(fromJSON(needs.runner-matrix.outputs.pcre1), matrix.os)
         run: sudo apt-get install -y libpcre3-dev
 
       - name: Show Lua installation
@@ -245,12 +302,13 @@ jobs:
 
   build-macos:
     name: macOS (${{ matrix.os }}, ${{ matrix.configure.label }})
+    needs: runner-matrix
     runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15,macos-26]
+        os: ${{ fromJSON(needs.runner-matrix.outputs.macos) }}
         configure:
           - { label: "with parser generation", opt: "--enable-parser-generation" }
           - { label: "without curl",    opt: "--without-curl" }
@@ -320,12 +378,14 @@ jobs:
         run: make check
 
   build-windows:
-    name: Windows (${{ matrix.platform.label }}, ${{ matrix.configure.label }})
-    runs-on: windows-2022
+    name: Windows (${{ matrix.os }}, ${{ matrix.platform.label }}, ${{ matrix.configure.label }})
+    needs: runner-matrix
+    runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
+        os: ${{ fromJSON(needs.runner-matrix.outputs.windows) }}
         platform:
           - { label: "x64", arch: "x86_64" }
         configuration: [Release]
@@ -345,7 +405,7 @@ jobs:
 
       - name: Install Conan package manager
         run: |
-          pip3 install conan --upgrade
+          python -m pip install --upgrade --only-binary=:all: "conan==2.33.0"
           conan profile detect
 
       - uses: ammaraskar/msvc-problem-matcher@47189a176388253d16c6f0b79eee6274512b761a # master (2026-09-05)
