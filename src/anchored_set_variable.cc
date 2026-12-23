@@ -14,10 +14,6 @@
  *
  */
 
-#include <ctime>
-#include <iostream>
-#include <iterator>
-#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,8 +31,7 @@ AnchoredSetVariable::AnchoredSetVariable(Transaction *t,
     const std::string &name)
     : m_transaction(t),
     m_name(name) {
-        reserve(10);
-    }
+}
 
 
 AnchoredSetVariable::~AnchoredSetVariable() {
