@@ -20,8 +20,8 @@
 #include "msc_util.h"
 #include "msc_parsers.h"
 
-static const char* mime_charset_special = "!#$&+-^_`~%{}";
-static const char* attr_char_special =    "!#$&+-^_`~.";
+static const char *mime_charset_special = "!#$%&+-^_`{}~";
+static const char *attr_char_special = "!#$&+-.^_`~";
 
 void validate_quotes(modsec_rec *msr, char *data, char quote)  {
     assert(msr != NULL);
@@ -88,8 +88,8 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
     assert(msr != NULL);
     assert(c_d_value != NULL);
     char *p = NULL, *t = NULL;
-    char* filenameStar = NULL;
-    
+    char *filename_star = NULL;
+
     /* accept only what we understand */
     if (strncmp(c_d_value, "form-data", 9) != 0) {
         return -1;
@@ -133,16 +133,17 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
             /* filename*=charset'[optional-language]'filename */
             /* Read beyond the charset and the optional language*/
             const char* start_of_charset = p;
-            while ((*p != '\0') && (isalnum(*p) || strchr(mime_charset_special, *p) )) {
+            while ((*p != '\0') && (isalnum((unsigned char)*p)
+                    || strchr(mime_charset_special, (unsigned char)*p) != NULL)) {
                 p++;
             }
             if ((*p != '\'') || (p == start_of_charset)) {
-                return -16; // Must be at least one legit char before ' for start of language
+                return -16;
             }
             p++;
-            while (isalnum(*p) || *p == '-') p++;
+            while ((*p != '\0') && (*p != '\'')) p++;
             if (*p != '\'') {
-                return -17; // Single quote for end-of-language not found
+                return -17;
             }
             p++;
 
@@ -150,19 +151,22 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
             const char* start_of_filename = p;
             while ((*p != '\0') && (*p != ';')) {
                 if (*p == '%') {
-                    if ((!isxdigit(*(p + 1))) || (!isxdigit(*(p + 2)))) {
+                    if ((*(p + 1) == '\0') || (*(p + 2) == '\0')
+                            || (!isxdigit((unsigned char)*(p + 1)))
+                            || (!isxdigit((unsigned char)*(p + 2)))) {
                         return -18;
                     }
                     p += 3;
                 }
-                else if ((*p != '\0') && (isalnum(*p) || strchr(mime_charset_special, *p))) {
+                else if (isalnum((unsigned char)*p)
+                        || strchr(attr_char_special, (unsigned char)*p) != NULL) {
                     p++;
                 }
                 else {
                     return -19;
                 }
             }
-            value = apr_pmemdup(msr->mp, start_of_filename, p - start_of_filename);
+            value = apr_pstrmemdup(msr->mp, start_of_filename, p - start_of_filename);
         } else if ((*p == '"') || (*p == '\'')) {
             /* Accept both quotes as some backends will accept them, but
             * technically "'" is invalid and so flag_invalid_quoting is
@@ -260,17 +264,18 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
                 msr_log(msr, 9, "Multipart: Content-Disposition filename: %s",
                     log_escape_nq(msr->mp, value));
             }
-            else if (strcmp(name, "filename*") == 0) {
-                if (filenameStar != NULL) {
-                    msr_log(msr, 4,
-                        "Multipart: Warning: Duplicate Content-Disposition filename*: %s.", log_escape_nq(msr->mp, value));
-                    return -20;
-                }
-                filenameStar = apr_pstrdup(msr->mp, value);
-                if (msr->txcfg->debuglog_level >= 9) {
-                    msr_log(msr, 9, "Multipart: Content-Disposition filename*: %s.",
-                        log_escape_nq(msr->mp, value));
-                }
+        }
+        else if (strcmp(name, "filename*") == 0) {
+            if (filename_star != NULL) {
+                msr_log(msr, 4,
+                    "Multipart: Warning: Duplicate Content-Disposition filename*: %s.",
+                    log_escape_nq(msr->mp, value));
+                return -20;
+            }
+            filename_star = apr_pstrdup(msr->mp, value);
+            if (msr->txcfg->debuglog_level >= 9) {
+                msr_log(msr, 9, "Multipart: Content-Disposition filename*: %s.",
+                    log_escape_nq(msr->mp, value));
             }
         }
         else return -11;
@@ -278,7 +283,7 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
         if (*p != '\0') {
             while((*p == '\t') || (*p == ' ')) p++;
             /* the next character must be a zero or a semi-colon */
-            if (*p == '\0') return 1; /* this is OK */
+            if (*p == '\0') break; /* this is OK */
             if (*p != ';') {
                 p--;
                 if(*p == '\'' || *p == '\"') {
@@ -295,6 +300,14 @@ static int multipart_parse_content_disposition(modsec_rec *msr, char *c_d_value)
         }
 
         /* loop will stop when (*p == '\0') */
+    }
+
+    if (filename_star != NULL
+            && (msr->mpd->mpp->filename == NULL || msr->mpd->mpp->filename[0] == '\0')) {
+        msr_log(msr, 4,
+            "Multipart: Warning: no filename= but filename*: %s.",
+            log_escape_nq(msr->mp, filename_star));
+        return -21;
     }
 
     return 1;

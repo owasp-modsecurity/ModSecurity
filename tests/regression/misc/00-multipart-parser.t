@@ -370,6 +370,139 @@
 },
 {
     type => "misc",
+    comment => "multipart filename* with filename fallback",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecRule REQBODY_PROCESSOR_ERROR "\@eq 1" "phase:2,deny,status:403,id:500171"
+        SecRule &FILES_NAMES "!\@eq 1" "phase:2,deny,status:403,id:500172"
+        SecRule MULTIPART_FILENAME "!\@streq report.txt" "phase:2,deny,status:403,id:500173"
+    ),
+    match_log => {
+        debug => [ qr/Content-Disposition filename\*: report%2Etxt/, 1 ],
+    },
+    match_response => {
+        status => qr/^200$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => "multipart/form-data; boundary=0000",
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename*=UTF-8'en'report%2Etxt; filename="report.txt"
+
+                test
+                --0000--
+            ),
+        ),
+    ),
+},
+{
+    type => "misc",
+    comment => "multipart filename* without filename fallback",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecAuditLog "$ENV{AUDIT_LOG}"
+        SecAuditEngine RelevantOnly
+    ),
+    match_log => {
+        debug => [ qr/Invalid Content-Disposition header \(-21\)/, 1 ],
+    },
+    match_response => {
+        status => qr/^200$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => "multipart/form-data; boundary=0000",
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename*=UTF-8''report.txt
+
+                test
+                --0000--
+            ),
+        ),
+    ),
+},
+{
+    type => "misc",
+    comment => "multipart filename* rejects invalid percent encoding",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecAuditLog "$ENV{AUDIT_LOG}"
+        SecAuditEngine RelevantOnly
+    ),
+    match_log => {
+        debug => [ qr/Invalid Content-Disposition header \(-18\)/, 1 ],
+    },
+    match_response => {
+        status => qr/^200$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => "multipart/form-data; boundary=0000",
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename="report.txt"; filename*=UTF-8''%G0.txt
+
+                test
+                --0000--
+            ),
+        ),
+    ),
+},
+{
+    type => "misc",
+    comment => "multipart filename* rejects duplicate parameters",
+    conf => qq(
+        SecRuleEngine On
+        SecDebugLog $ENV{DEBUG_LOG}
+        SecDebugLogLevel 9
+        SecRequestBodyAccess On
+        SecAuditLog "$ENV{AUDIT_LOG}"
+        SecAuditEngine RelevantOnly
+    ),
+    match_log => {
+        debug => [ qr/Invalid Content-Disposition header \(-20\)/, 1 ],
+    },
+    match_response => {
+        status => qr/^200$/,
+    },
+    request => new HTTP::Request(
+        POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+        [
+            "Content-Type" => "multipart/form-data; boundary=0000",
+        ],
+        normalize_raw_request_data(
+            q(
+                --0000
+                Content-Disposition: form-data; name="upload"; filename="report.txt"; filename*=UTF-8''report.txt; filename*=UTF-8''again.txt
+
+                test
+                --0000--
+            ),
+        ),
+    ),
+},
+{
+    type => "misc",
     comment => "multipart parser error (no disposition name)",
     conf => qq(
         SecRuleEngine On
