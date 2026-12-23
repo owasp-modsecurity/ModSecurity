@@ -1,0 +1,124 @@
+{
+  "base": "98f35453fc7e555bf7e2a1ed663e4b908bbada55",
+  "original": [
+    {
+      "suite": "request-body-parser-json.json",
+      "stage": "upstream-fixture",
+      "PASS": 6,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0
+    },
+    {
+      "suite": "issue-1576.json",
+      "stage": "upstream-fixture",
+      "PASS": 3,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0
+    },
+    {
+      "suite": "secargumentslimit.json",
+      "stage": "upstream-fixture",
+      "PASS": 2,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0
+    },
+    {
+      "suite": "auditlog.json",
+      "stage": "upstream-fixture",
+      "PASS": 15,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0,
+      "audit_log_paths": "Redirected to a private temporary directory."
+    },
+    {
+      "suite": "config-body_limits.json",
+      "stage": "upstream-fixture",
+      "PASS": 37,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0
+    },
+    {
+      "suite": "transformations.json",
+      "stage": "upstream-fixture",
+      "PASS": 8,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "disabled": 0
+    }
+  ],
+  "extended_native": {
+    "request-body-parser-json.json": {
+      "PASS": 11,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "XFAIL": 0
+    }
+  },
+  "request": "v3-request-results.json",
+  "audit": "v3-audit-results.json",
+  "sanitizer": {
+    "asan_ubsan": {
+      "PASS": 7,
+      "FAIL": 0,
+      "SKIP": 0,
+      "BLOCKED": 0,
+      "XFAIL": 0,
+      "leak_detection": false
+    }
+  },
+  "request_counts": {
+    "PASS": 163,
+    "FAIL": 0,
+    "SKIP": 0,
+    "BLOCKED": 0,
+    "XFAIL": 0
+  },
+  "request_groups": {
+    "A": 6,
+    "B": 9,
+    "C": 14,
+    "D": 9,
+    "E": 16,
+    "F": 16,
+    "G": 20,
+    "H": 27,
+    "I": 5,
+    "J": 8,
+    "K": 22,
+    "L": 7
+  },
+  "audit_counts": {
+    "PASS": 12,
+    "FAIL": 0,
+    "SKIP": 0,
+    "BLOCKED": 0,
+    "XFAIL": 0
+  },
+  "profile_counts": {
+    "PASS": 405,
+    "FAIL": 20,
+    "SKIP": 0,
+    "BLOCKED": 0,
+    "XFAIL": 0
+  },
+  "execution_context": {
+    "release": "v3.0.18",
+    "original_commit": "98f35453fc7e555bf7e2a1ed663e4b908bbada55",
+    "test_harness_commit": "fd824959be39712a20c0cdb51f7b63dc309e7cf0",
+    "library_sha256": "062436ab798cc998047ed3a2d4b51632faca03f60d97215f231ad2ce05f7f22f",
+    "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "yajl_version": "2.1.0"
+  }
+}
