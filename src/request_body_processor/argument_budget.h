@@ -53,9 +53,6 @@ class ArgumentBudget {
     static constexpr size_t kDefaultFactor = 8;
     static constexpr size_t kDefaultFloor = 65536;
 
-    ArgumentBudget() : m_factor(kDefaultFactor), m_floor(kDefaultFloor),
-        m_bodySize(0), m_used(0), m_exceeded(false) { }
-
     /** Applies the configured values; one that is not set keeps its default. */
     void configure(const ConfigPositiveLong &factor,
         const ConfigPositiveLong &floor) {
@@ -116,11 +113,11 @@ class ArgumentBudget {
         return static_cast<size_t>(std::min<uint64_t>(n, kMax));
     }
 
-    size_t m_factor;
-    size_t m_floor;
-    size_t m_bodySize;
-    size_t m_used;
-    bool m_exceeded;
+    size_t m_factor = kDefaultFactor;
+    size_t m_floor = kDefaultFloor;
+    size_t m_bodySize = 0;
+    size_t m_used = 0;
+    bool m_exceeded = false;
 };
 
 
