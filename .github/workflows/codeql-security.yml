@@ -1,0 +1,49 @@
+name: CodeQL Security
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  codeql:
+    name: CodeQL C/C++
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y \
+            autoconf automake build-essential libtool pkg-config \
+            libyajl-dev libcurl4-openssl-dev liblmdb-dev liblua5.4-dev \
+            libmaxminddb-dev libpcre2-dev libxml2-dev libfuzzy-dev \
+            pcre2-utils libpcre3-dev bison flex python3 python3-venv
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-extended,security-and-quality
+
+      - name: Build for CodeQL database
+        run: |
+          ./build.sh
+          ./configure --enable-assertions=yes
+          make -j"$(nproc)"
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v4

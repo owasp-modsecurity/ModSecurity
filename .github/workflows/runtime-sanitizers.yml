@@ -1,0 +1,57 @@
+name: Runtime Sanitizers
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  FIXED_TESTS: >-
+    test/test-cases/secrules-language-tests/transformations/trim.json
+    test/test-cases/secrules-language-tests/transformations/removeNulls.json
+
+jobs:
+  asan-ubsan-linux:
+    name: ASan/UBSan Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y \
+            autoconf automake build-essential clang libtool pkg-config \
+            libyajl-dev libcurl4-openssl-dev liblmdb-dev liblua5.4-dev \
+            libmaxminddb-dev libpcre2-dev libxml2-dev libfuzzy-dev \
+            pcre2-utils libpcre3-dev bison flex python3 python3-venv
+
+      - name: Build with AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          CC: clang
+          CXX: clang++
+          CFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer -O1
+          CXXFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer -O1
+          # Automake links the C examples with CC. Include the C++ UBSan runtime.
+          LDFLAGS: -fsanitize=address,undefined -fsanitize-link-c++-runtime
+        run: |
+          ./build.sh
+          ./configure --enable-assertions=yes
+          make -j"$(nproc)"
+
+      - name: Run existing trim and removeNulls tests
+        run: |
+          ulimit -c 0
+          export ASAN_OPTIONS="detect_leaks=1:abort_on_error=1:strict_string_checks=1:log_path=$RUNNER_TEMP/asan"
+          export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1:log_path=$RUNNER_TEMP/ubsan"
+          timeout 10m make check "TESTS=$FIXED_TESTS"
