@@ -50,7 +50,7 @@ _msc_[]m4_tolower($1)[]_disabled=""
 AC_ARG_WITH(
     _MSC_WITH_NAME,
     [AS_HELP_STRING([--with-]_MSC_WITH_NAME[=PATH],
-        [Path to ]_MSC_NAME[ prefix. Use 'no' to disable.])])
+        [Path to ]_MSC_NAME[ prefix]m4_if([$1], [LIBXML2], [ or xml2-config script])[. Use 'no' to disable.])])
 
 # Get the value of the --with flag
 _msc_with_val="$with_[]m4_translit(_MSC_WITH_NAME, [-], [_])"
@@ -76,10 +76,18 @@ elif test "x${_msc_with_val}" = "x"; then
 else
     # Specific path provided
     _msc_[]m4_tolower($1)[]_mandatory=yes
+m4_if([$1], [LIBXML2], [
+    if test -f "${_msc_with_val}" && test -x "${_msc_with_val}"; then
+        _MSC_TRY_XML2_CONFIG([${_msc_with_val}], [_MSC_MIN_VERSION])
+    else
+])dnl
     _MSC_TRY_PKG_CONFIG_AT([$1], [_MSC_PKG_NAMES], [_MSC_MIN_VERSION], [${_msc_with_val}], [$9])
     if test -z "${$1_VERSION}"; then
         _MSC_CHECK_AT([$1], [_MSC_HEADER], [_MSC_LIB_NAMES], [${_msc_with_val}], [$8])
     fi
+m4_if([$1], [LIBXML2], [
+    fi
+])dnl
 fi
 
 # Evaluate results
@@ -170,7 +178,8 @@ m4_if([$5], [strict], [
                 "$4/lib/pkgconfig" "$4/lib64/pkgconfig" \
                 "$4/share/pkgconfig" "$4/lib/x86_64-linux-gnu/pkgconfig" \
                 "$4/lib/i386-linux-gnu/pkgconfig"; do
-            if test "${_msc_pc_origin}" -ef "${_msc_pc_dir}"; then
+            if test -n "${_msc_pc_origin}" &&
+                test "${_msc_pc_origin}/${_msc_pc_name}.pc" -ef "${_msc_pc_dir}/${_msc_pc_name}.pc"; then
                 _MSC_TRY_PKG_CONFIG([$1], ["${_msc_pc_name}"], [$3])
                 if test -n "${$1_VERSION}"; then
                     break 2
@@ -243,15 +252,22 @@ elif test -e "$4/include/$5/$2"; then
 fi
 
 if test -n "${_msc_check_lib_path}" && test -n "${_msc_check_inc_path}"; then
+    _msc_check_version="unknown"
+m4_if([$1], [LIBXML2], [
+    _MSC_CHECK_XML2_HEADER_VERSION([${_msc_check_inc_path}], [_MSC_MIN_VERSION])
+])dnl
+fi
+
+if test -n "${_msc_check_lib_path}" && test -n "${_msc_check_inc_path}" &&
+    test -n "${_msc_check_version}"; then
     AC_MSG_NOTICE([$1 headers found at: ${_msc_check_inc_path}])
     AC_MSG_NOTICE([$1 library found at: ${_msc_check_lib_file}])
     $1_CFLAGS="-I${_msc_check_inc_path}"
     $1_LDADD="-l${_msc_check_lib_name}"
     $1_LDFLAGS="-L${_msc_check_lib_path}"
     $1_DISPLAY="${_msc_check_lib_file}, ${_msc_check_inc_path}"
-    # Version is unknown from manual detection
     if test -z "${$1_VERSION}"; then
-        $1_VERSION="unknown"
+        $1_VERSION="${_msc_check_version}"
     fi
 fi
 ]) # _MSC_CHECK_AT
