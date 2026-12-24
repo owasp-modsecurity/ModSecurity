@@ -132,7 +132,7 @@ CHECK_LUA
 #
 CHECK_CURL
 
-if ! test -z "${CURL_VERSION}"; then
+if test "x${CURL_FOUND}" = "x1"; then
   AC_DEFINE([MSC_WITH_CURL], [1], [Define if libcurl is available])
 fi
 
