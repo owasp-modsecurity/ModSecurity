@@ -65,7 +65,7 @@ fi
 
 AC_DEFUN([CHECK_XMLPKGCONFIG], [
 AC_MSG_CHECKING([for libxml2 >= ${LIBXML2_MIN_VERSION} via pkg-config])
-if PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --atleast-version="${LIBXML2_MIN_VERSION}" "${LIBXML2_PKG_NAME}"; then
+if PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --exists "${LIBXML2_PKG_NAME} >= ${LIBXML2_MIN_VERSION}"; then
     LIBXML2_VERSION=`PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --modversion "${LIBXML2_PKG_NAME}"`
     LIBXML2_CFLAGS=`PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --cflags "${LIBXML2_PKG_NAME}"`
     LIBXML2_LDADD=`PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --libs-only-l "${LIBXML2_PKG_NAME}"`
@@ -104,7 +104,7 @@ if test "x${with_libxml}" = "xyes"; then
     fi
 elif test "x${with_libxml}" != "xno"; then
     if test -n "${PKG_CONFIG}" && test -d "${with_libxml}"; then
-        libxml2_multiarch=`${CC} -print-multiarch 2>/dev/null`
+        libxml2_multiarch=`${CC} ${CFLAGS} ${CPPFLAGS} -print-multiarch 2>/dev/null` || libxml2_multiarch=""
         for libxml2_pc_dir in "${with_libxml}/lib/${libxml2_multiarch:-.}/pkgconfig" \
             "${with_libxml}/lib/pkgconfig" "${with_libxml}/lib64/pkgconfig" \
             "${with_libxml}/share/pkgconfig"; do
@@ -114,11 +114,12 @@ elif test "x${with_libxml}" != "xno"; then
 
             dnl # Preserve search paths for dependencies, but require libxml2 from the requested prefix.
             libxml2_selected_pc_dir=`PKG_CONFIG_PATH="${libxml2_pkg_config_path}" ${PKG_CONFIG} --variable=pcfiledir "${LIBXML2_PKG_NAME}"`
-            if test "${libxml2_selected_pc_dir}" != "${libxml2_pc_dir}"; then
+            if test ! -d "${libxml2_selected_pc_dir}"; then
                 dnl # pkgconf can return shell-escaped paths.
                 libxml2_selected_pc_dir=$(printf '%s\n' "${libxml2_selected_pc_dir}" | sed 's/\\\(.\)/\1/g')
             fi
-            if test "${libxml2_selected_pc_dir}" = "${libxml2_pc_dir}"; then
+            if test -n "${libxml2_selected_pc_dir}" &&
+                test "${libxml2_selected_pc_dir}/${LIBXML2_PKG_NAME}.pc" -ef "${libxml2_pc_dir}/${LIBXML2_PKG_NAME}.pc"; then
                 CHECK_XMLPKGCONFIG
                 if test -n "${LIBXML2_VERSION}"; then
                     break
