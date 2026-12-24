@@ -6,6 +6,12 @@
 #
 SecRuleEngine DetectionOnly
 
+# Remote downloads from SecRemoteRules, @pmFromFile, and @ipMatchFromFile
+# require an HTTP 200 response. These downloads allow 15 seconds to connect,
+# 60 seconds for the whole transfer, and a response body of at most 10 MiB.
+# These downloads require libcurl with asynchronous DNS support so the time
+# limits also cover name resolution.
+
 
 # -- Request line handling ---------------------------------------------------
 
