@@ -25,6 +25,7 @@
 #define SRC_REQUEST_BODY_PROCESSOR_MULTIPART_H_
 
 #include "modsecurity/transaction.h"
+#include "src/utils/string.h"
 
 namespace modsecurity {
 namespace RequestBodyProcessor {
@@ -43,22 +44,14 @@ constexpr uint64_t kRequestBodyNoFilesDefaultLimit = 1048576;
 
 struct MyHash {
     size_t operator()(const std::string& Keyval) const {
-        size_t h = 0;
-        std::for_each(Keyval.begin(), Keyval.end(), [&](char c) {
-            h += tolower(c);
-        });
-        return h;
+        return utils::string::asciiCaseInsensitiveFnvHash(Keyval);
     }
 };
 
 
 struct MyEqual {
     bool operator()(const std::string& Left, const std::string& Right) const {
-        return Left.size() == Right.size()
-             && std::equal(Left.begin(), Left.end(), Right.begin(),
-            [](char a, char b) {
-                return tolower(a) == tolower(b);
-            });
+        return utils::string::asciiCaseInsensitiveEqual(Left, Right);
     }
 };
 

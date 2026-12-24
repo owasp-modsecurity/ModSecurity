@@ -16,15 +16,18 @@
 
 #include "lower_case.h"
 
-#include <cctype>
-
-
 namespace modsecurity::actions::transformations {
 
 
 bool LowerCase::transform(std::string &value, const Transaction *trans) const {
-    return convert(value, [](auto c) {
-                    return std::tolower(c); });
+    bool changed = false;
+    for (char& c : value) {
+        if (c >= 'A' && c <= 'Z') {
+            c += 'a' - 'A';
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 
