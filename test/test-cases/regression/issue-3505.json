@@ -1152,5 +1152,419 @@
       "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:1,phase:2,deny,status:403,chain\"",
       "SecRule ARGS \"@contains attack\" \"t:none,tag:chaintest\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetById XML:/*, attack in element text (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "13"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a>attack</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;XML:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetById XML:/*, attack in attribute value (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "19"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a b=\"attack\">x</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;XML:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetById XML://@*, attack in attribute value (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "19"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a b=\"attack\">x</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;XML://@*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetById XML://@*, attack in element text (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "13"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a>attack</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;XML://@*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetByTag XML:/*, attack in element text (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "13"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a>attack</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=test-tag;XML:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetByTag XML:/*, attack in attribute value (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "19"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a b=\"attack\">x</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=test-tag;XML:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetByTag XML://@*, attack in attribute value (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "19"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a b=\"attack\">x</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=test-tag;XML://@*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal: ruleRemoveTargetByTag XML://@*, attack in element text (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "13"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a>attack</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=test-tag;XML://@*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "XPath target stays literal in any case: ruleRemoveTargetById xml:/* (200)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "13"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<a>attack</a>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecRule REQUEST_HEADERS:Content-Type \"^text/xml$\" \"id:500,phase:1,t:none,t:lowercase,nolog,pass,ctl:requestBodyProcessor=XML\"",
+      "SecAction \"id:1,phase:1,pass,nolog,ctl:ruleRemoveTargetById=2;xml:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:2,phase:2,deny,status:403,tag:'test-tag'\""
+    ]
   }
 ]

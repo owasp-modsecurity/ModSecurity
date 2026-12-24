@@ -509,16 +509,19 @@ FREE_TEXT                               ([^\"]|([^\\]\\\"))+
  * cannot open a second span through ,deny,… to a later '/'.
  * Allowed body chars are RECHAR plus escapes; chars outside that set (e.g.
  * ! < > # % & ~ whitespace) fail at load with "unclosed or unsupported".
- * Empty :// fails in action init(). See #3505 / #3526. */
+ * Empty :// fails in action init(). COLL is any collection name except XML
+ * (any case): an XML selector is an XPath literal (XML:/*, XML://@*), so it
+ * never opens a span and a later '/' cannot swallow ",deny". See #3505 /
+ * #3526. */
 REMOVE_RULE_BY                          [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\']+
 REMOVE_RULE_TARGET_NAME                 [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]
 REMOVE_RULE_TARGET_LIT                  [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]
-REMOVE_RULE_TARGET_ATOM                 [a-zA-Z0-9_\-\.\*\;\$@\=\(\)\[\]\'\^\+|?\\{}]
 REMOVE_RULE_TARGET_RECHAR               [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?{},]
 REMOVE_RULE_TARGET_REBODY               (\\.|{REMOVE_RULE_TARGET_RECHAR})*
 REMOVE_RULE_TARGET_KEY                  [a-zA-Z0-9_\-\.\*\/\:\$@\=\(\)\[\]\'\^\+|?\\{}]
-REMOVE_RULE_TARGET_COLL                 [a-zA-Z_][a-zA-Z0-9_]*
+REMOVE_RULE_TARGET_COLL                 ([a-zA-Z_][a-zA-Z0-9_]?|[a-wyzA-WYZ_][a-zA-Z0-9_]{2}|[xX][a-ln-zA-LN-Z0-9_][a-zA-Z0-9_]|[xX][mM][a-km-zA-KM-Z0-9_]|[a-zA-Z_][a-zA-Z0-9_]{3,})
 REMOVE_RULE_TARGET_VALUE                {REMOVE_RULE_TARGET_KEY}+[;]{REMOVE_RULE_TARGET_COLL}[:][/]{REMOVE_RULE_TARGET_REBODY}[/]{REMOVE_RULE_TARGET_NAME}*
+REMOVE_RULE_TARGET_UNCLOSED             {REMOVE_RULE_TARGET_KEY}+[;]{REMOVE_RULE_TARGET_COLL}[:][/]{REMOVE_RULE_TARGET_REBODY}
 
 VAR_FREE_TEXT_QUOTE                     ([^\']|([^\\]\\\'))+
 VAR_FREE_TEXT_SPACE                     [^ \t\"]+
@@ -616,8 +619,8 @@ EQUALS_MINUS                            (?i:=\-)
 {ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_VALUE} { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 {ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_LIT}+  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
 {ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_LIT}+ { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
-{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_ATOM}+[:][/]{REMOVE_RULE_TARGET_REBODY}  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
-{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_ATOM}+[:][/]{REMOVE_RULE_TARGET_REBODY} { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_UNCLOSED}  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_UNCLOSED} { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 {ACTION_EXEC}:'{VAR_FREE_TEXT_QUOTE}'                                   { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 {ACTION_EXEC}:{VAR_FREE_TEXT_SPACE_COMMA}                               { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 {ACTION_EXPIRE_VAR}:                                                    { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_EXPIRE_VAR(yytext, *driver.loc.back()); }

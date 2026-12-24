@@ -1643,5 +1643,89 @@
       "SecRule ARGS:evil \"@contains attack\" \"id:1,phase:2,log,ctl:ruleRemoveTargetByTag=foo;ARGS:a:/b,deny,status:403,tag:x/\"",
       "SecRule ARGS \"@contains never\" \"id:2,phase:2,pass,nolog,tag:foo\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "T17: ruleRemoveTargetById XML:/* with a later '/' does not swallow ,deny (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "0"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"id:1,phase:1,ctl:ruleRemoveTargetById=2;XML:/*,deny,status:403,tag:'a/b'\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "T17b: ruleRemoveTargetByTag XML:/* with a later '/' does not swallow ,deny (403)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/plain",
+        "Content-Length": "0"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"id:1,phase:1,ctl:ruleRemoveTargetByTag=t;XML:/*,deny,status:403,tag:'a/b'\""
+    ]
   }
 ]

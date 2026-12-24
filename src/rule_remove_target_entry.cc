@@ -45,10 +45,20 @@ static bool collectionPrefixMatches(const std::string &literal,
 }
 
 
+// XML selectors are XPath expressions (XML:/*, XML://@*), never a regex.
+static bool isXmlCollection(const std::string &target, size_t colon) {
+    return colon == 3 &&
+        std::tolower(static_cast<unsigned char>(target[0])) == 'x' &&
+        std::tolower(static_cast<unsigned char>(target[1])) == 'm' &&
+        std::tolower(static_cast<unsigned char>(target[2])) == 'l';
+}
+
+
 std::string RuleRemoveTargetSpec::extractTarget(const std::string &rest) {
     size_t colon = rest.find(':');
     size_t semi = rest.find(';');
     bool isRegex = colon != std::string::npos &&
+        !isXmlCollection(rest, colon) &&
         (semi == std::string::npos || colon < semi) &&
         colon + 1 < rest.size() && rest[colon + 1] == '/';
     if (!isRegex) {
@@ -84,7 +94,7 @@ bool RuleRemoveTargetSpec::detectAndCompileRegex(
     }
     size_t colon = target.find(':');
     if (colon == std::string::npos || colon + 1 >= target.size() ||
-        target[colon + 1] != '/') {
+        target[colon + 1] != '/' || isXmlCollection(target, colon)) {
         return true;
     }
     if (target[target.size() - 1] != '/' || target.size() < colon + 3) {
