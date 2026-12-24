@@ -512,9 +512,10 @@ FREE_TEXT                               ([^\"]|([^\\]\\\"))+
  * Allowed body chars are RECHAR, {m,n} and escapes. BADCHAR takes the
  * first ! < > # % & or ~ after :/ so init() can fail the load with a clear
  * "unsupported character" message (v3/master also fails to load these).
- * An empty // is a literal key. COLL is any collection name except XML
- * (any case): an XML selector is an XPath literal (XML://@*, XML:/root/a),
- * so it never opens a span and a later '/' cannot swallow ",deny".
+ * An empty pattern (two slashes) is a literal key. COLL is any collection
+ * name except XML (any case): an XML selector is an XPath literal
+ * (XML:/root/a, or an attribute selector), so it never opens a span and a
+ * later '/' cannot swallow ",deny".
  * See #3505 / #3526. */
 REMOVE_RULE_BY                          [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\']+
 REMOVE_RULE_TARGET_NAME                 [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]

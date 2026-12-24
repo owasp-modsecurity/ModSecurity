@@ -6159,68 +6159,68 @@ int yy_flex_debug = 1;
 
 static const flex_int16_t yy_rule_linenum[570] =
     {   0,
-      584,  585,  586,  587,  588,  589,  590,  591,  592,  593,
-      594,  595,  596,  597,  598,  599,  600,  601,  602,  603,
-      604,  605,  607,  608,  609,  610,  611,  612,  613,  614,
-      615,  616,  617,  618,  619,  620,  621,  622,  623,  624,
-      625,  626,  627,  628,  629,  630,  631,  632,  633,  634,
-      635,  636,  637,  638,  639,  640,  641,  642,  644,  645,
-      648,  649,  650,  651,  652,  653,  654,  656,  657,  658,
-      659,  660,  661,  662,  663,  664,  665,  666,  667,  668,
-      669,  670,  671,  672,  673,  674,  675,  676,  677,  678,
-      679,  680,  681,  682,  683,  684,  685,  686,  687,  688,
+      585,  586,  587,  588,  589,  590,  591,  592,  593,  594,
+      595,  596,  597,  598,  599,  600,  601,  602,  603,  604,
+      605,  606,  608,  609,  610,  611,  612,  613,  614,  615,
+      616,  617,  618,  619,  620,  621,  622,  623,  624,  625,
+      626,  627,  628,  629,  630,  631,  632,  633,  634,  635,
+      636,  637,  638,  639,  640,  641,  642,  643,  645,  646,
+      649,  650,  651,  652,  653,  654,  655,  657,  658,  659,
+      660,  661,  662,  663,  664,  665,  666,  667,  668,  669,
+      670,  671,  672,  673,  674,  675,  676,  677,  678,  679,
+      680,  681,  682,  683,  684,  685,  686,  687,  688,  689,
 
-      689,  690,  691,  692,  694,  695,  696,  697,  698,  699,
-      700,  704,  709,  710,  715,  716,  717,  722,  723,  724,
-      729,  734,  735,  736,  741,  742,  746,  747,  748,  752,
-      753,  754,  758,  759,  760,  764,  765,  766,  767,  771,
-      772,  776,  777,  782,  783,  784,  788,  792,  793,  801,
-      806,  807,  812,  813,  814,  823,  826,  827,  828,  829,
-      830,  831,  832,  833,  834,  835,  836,  837,  838,  839,
-      840,  841,  842,  843,  844,  845,  846,  847,  848,  849,
-      850,  851,  854,  855,  856,  857,  858,  859,  860,  861,
-      862,  864,  865,  866,  867,  868,  869,  870,  871,  872,
+      690,  691,  692,  693,  695,  696,  697,  698,  699,  700,
+      701,  705,  710,  711,  716,  717,  718,  723,  724,  725,
+      730,  735,  736,  737,  742,  743,  747,  748,  749,  753,
+      754,  755,  759,  760,  761,  765,  766,  767,  768,  772,
+      773,  777,  778,  783,  784,  785,  789,  793,  794,  802,
+      807,  808,  813,  814,  815,  824,  827,  828,  829,  830,
+      831,  832,  833,  834,  835,  836,  837,  838,  839,  840,
+      841,  842,  843,  844,  845,  846,  847,  848,  849,  850,
+      851,  852,  855,  856,  857,  858,  859,  860,  861,  862,
+      863,  865,  866,  867,  868,  869,  870,  871,  872,  873,
 
-      873,  874,  875,  876,  877,  878,  879,  880,  881,  882,
-      883,  884,  885,  886,  887,  888,  889,  890,  891,  892,
-      893,  894,  895,  896,  897,  898,  899,  900,  901,  902,
-      903,  904,  905,  906,  907,  908,  909,  910,  911,  912,
-      913,  914,  915,  916,  917,  918,  919,  920,  921,  922,
-      923,  924,  925,  926,  927,  928,  929,  930,  931,  932,
-      933,  934,  935,  936,  937,  938,  939,  940,  941,  943,
-      944,  945,  947,  948,  949,  950,  951,  952,  953,  954,
-      955,  956,  959,  963,  964,  965,  966,  967,  971,  972,
-      973,  974,  975,  976,  980,  981,  982,  983,  988,  989,
+      874,  875,  876,  877,  878,  879,  880,  881,  882,  883,
+      884,  885,  886,  887,  888,  889,  890,  891,  892,  893,
+      894,  895,  896,  897,  898,  899,  900,  901,  902,  903,
+      904,  905,  906,  907,  908,  909,  910,  911,  912,  913,
+      914,  915,  916,  917,  918,  919,  920,  921,  922,  923,
+      924,  925,  926,  927,  928,  929,  930,  931,  932,  933,
+      934,  935,  936,  937,  938,  939,  940,  941,  942,  944,
+      945,  946,  948,  949,  950,  951,  952,  953,  954,  955,
+      956,  957,  960,  964,  965,  966,  967,  968,  972,  973,
+      974,  975,  976,  977,  981,  982,  983,  984,  989,  990,
 
-      990,  991,  992,  993,  994,  995,  996,  997,  998,  999,
-     1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009,
-     1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019,
-     1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029,
-     1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039,
-     1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049,
-     1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059,
-     1060, 1061, 1062, 1063, 1064, 1065, 1066, 1067, 1068, 1069,
-     1070, 1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079,
-     1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089,
+      991,  992,  993,  994,  995,  996,  997,  998,  999, 1000,
+     1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010,
+     1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020,
+     1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030,
+     1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040,
+     1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050,
+     1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059, 1060,
+     1061, 1062, 1063, 1064, 1065, 1066, 1067, 1068, 1069, 1070,
+     1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079, 1080,
+     1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090,
 
-     1090, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099,
-     1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109,
-     1110, 1111, 1112, 1113, 1114, 1115, 1116, 1117, 1120, 1121,
-     1122, 1123, 1124, 1125, 1126, 1127, 1128, 1132, 1133, 1134,
-     1135, 1136, 1137, 1142, 1143, 1144, 1145, 1146, 1147, 1148,
-     1149, 1150, 1152, 1153, 1154, 1155, 1156, 1161, 1162, 1163,
-     1164, 1165, 1166, 1167, 1168, 1169, 1170, 1171, 1172, 1173,
-     1175, 1177, 1178, 1184, 1185, 1186, 1187, 1188, 1189, 1192,
-     1193, 1194, 1195, 1196, 1197, 1198, 1202, 1203, 1204, 1205,
-     1206, 1207, 1208, 1209, 1210, 1211, 1212, 1213, 1214, 1215,
+     1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100,
+     1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110,
+     1111, 1112, 1113, 1114, 1115, 1116, 1117, 1118, 1121, 1122,
+     1123, 1124, 1125, 1126, 1127, 1128, 1129, 1133, 1134, 1135,
+     1136, 1137, 1138, 1143, 1144, 1145, 1146, 1147, 1148, 1149,
+     1150, 1151, 1153, 1154, 1155, 1156, 1157, 1162, 1163, 1164,
+     1165, 1166, 1167, 1168, 1169, 1170, 1171, 1172, 1173, 1174,
+     1176, 1178, 1179, 1185, 1186, 1187, 1188, 1189, 1190, 1193,
+     1194, 1195, 1196, 1197, 1198, 1199, 1203, 1204, 1205, 1206,
+     1207, 1208, 1209, 1210, 1211, 1212, 1213, 1214, 1215, 1216,
 
-     1216, 1217, 1218, 1219, 1220, 1221, 1222, 1223, 1224, 1225,
-     1226, 1227, 1228, 1229, 1230, 1231, 1232, 1234, 1235, 1240,
-     1244, 1248, 1249, 1250, 1254, 1255, 1258, 1259, 1263, 1264,
-     1265, 1269, 1270, 1274, 1275, 1280, 1282, 1283, 1284, 1285,
-     1287, 1288, 1289, 1290, 1292, 1293, 1294, 1295, 1297, 1299,
-     1300, 1302, 1303, 1304, 1305, 1307, 1312, 1313, 1314, 1318,
-     1319, 1320, 1325, 1327, 1328, 1329, 1348, 1377, 1407
+     1217, 1218, 1219, 1220, 1221, 1222, 1223, 1224, 1225, 1226,
+     1227, 1228, 1229, 1230, 1231, 1232, 1233, 1235, 1236, 1241,
+     1245, 1249, 1250, 1251, 1255, 1256, 1259, 1260, 1264, 1265,
+     1266, 1270, 1271, 1275, 1276, 1281, 1283, 1284, 1285, 1286,
+     1288, 1289, 1290, 1291, 1293, 1294, 1295, 1296, 1298, 1300,
+     1301, 1303, 1304, 1305, 1306, 1308, 1313, 1314, 1315, 1319,
+     1320, 1321, 1326, 1328, 1329, 1330, 1349, 1378, 1408
     } ;
 
 /* The intent behind this definition is that it'll catch
@@ -6359,17 +6359,18 @@ static std::string argument_separator_value(const char *s) {
  * Allowed body chars are RECHAR, {m,n} and escapes. BADCHAR takes the
  * first ! < > # % & or ~ after :/ so init() can fail the load with a clear
  * "unsupported character" message (v3/master also fails to load these).
- * An empty // is a literal key. COLL is any collection name except XML
- * (any case): an XML selector is an XPath literal (XML://@*, XML:/root/a),
- * so it never opens a span and a later '/' cannot swallow ",deny".
+ * An empty pattern (two slashes) is a literal key. COLL is any collection
+ * name except XML (any case): an XML selector is an XPath literal
+ * (XML:/root/a, or an attribute selector), so it never opens a span and a
+ * later '/' cannot swallow ",deny".
  * See #3505 / #3526. */
 
-#line 571 "seclang-scanner.ll"
+#line 572 "seclang-scanner.ll"
   // Code run each time a pattern is matched.
   # define YY_USER_ACTION  driver.loc.back()->columns (yyleng);
 
-#line 6372 "seclang-scanner.cc"
 #line 6373 "seclang-scanner.cc"
+#line 6374 "seclang-scanner.cc"
 
 #define INITIAL 0
 #define EXPECTING_ACTION_PREDICATE_VARIABLE 1
@@ -6683,15 +6684,15 @@ YY_DECL
 
 	{
 /* %% [7.0] user's declarations go here */
-#line 576 "seclang-scanner.ll"
+#line 577 "seclang-scanner.ll"
 
 
 
-#line 580 "seclang-scanner.ll"
+#line 581 "seclang-scanner.ll"
   // Code run each time yylex is called.
   driver.loc.back()->step();
 
-#line 6695 "seclang-scanner.cc"
+#line 6696 "seclang-scanner.cc"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -6769,575 +6770,575 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 584 "seclang-scanner.ll"
+#line 585 "seclang-scanner.ll"
 { return p::make_ACTION_APPEND(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 2:
 YY_RULE_SETUP
-#line 585 "seclang-scanner.ll"
+#line 586 "seclang-scanner.ll"
 { return p::make_ACTION_BLOCK(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 3:
 YY_RULE_SETUP
-#line 586 "seclang-scanner.ll"
+#line 587 "seclang-scanner.ll"
 { return p::make_ACTION_CAPTURE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 4:
 YY_RULE_SETUP
-#line 587 "seclang-scanner.ll"
+#line 588 "seclang-scanner.ll"
 { return p::make_ACTION_CHAIN(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 588 "seclang-scanner.ll"
+#line 589 "seclang-scanner.ll"
 { return p::make_ACTION_DENY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 6:
 YY_RULE_SETUP
-#line 589 "seclang-scanner.ll"
+#line 590 "seclang-scanner.ll"
 { return p::make_ACTION_DEPRECATE_VAR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 590 "seclang-scanner.ll"
+#line 591 "seclang-scanner.ll"
 { return p::make_ACTION_DROP(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 591 "seclang-scanner.ll"
+#line 592 "seclang-scanner.ll"
 { return p::make_ACTION_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 592 "seclang-scanner.ll"
+#line 593 "seclang-scanner.ll"
 { return p::make_ACTION_LOG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 593 "seclang-scanner.ll"
+#line 594 "seclang-scanner.ll"
 { return p::make_ACTION_MULTI_MATCH(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 594 "seclang-scanner.ll"
+#line 595 "seclang-scanner.ll"
 { return p::make_ACTION_NO_AUDIT_LOG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 595 "seclang-scanner.ll"
+#line 596 "seclang-scanner.ll"
 { return p::make_ACTION_NO_LOG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 596 "seclang-scanner.ll"
+#line 597 "seclang-scanner.ll"
 { return p::make_ACTION_PASS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 597 "seclang-scanner.ll"
+#line 598 "seclang-scanner.ll"
 { return p::make_ACTION_PAUSE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 598 "seclang-scanner.ll"
+#line 599 "seclang-scanner.ll"
 { return p::make_ACTION_PREPEND(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 599 "seclang-scanner.ll"
+#line 600 "seclang-scanner.ll"
 { return p::make_ACTION_PROXY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 600 "seclang-scanner.ll"
+#line 601 "seclang-scanner.ll"
 { return p::make_ACTION_SANITISE_ARG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 601 "seclang-scanner.ll"
+#line 602 "seclang-scanner.ll"
 { return p::make_ACTION_SANITISE_MATCHED(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 602 "seclang-scanner.ll"
+#line 603 "seclang-scanner.ll"
 { return p::make_ACTION_SANITISE_MATCHED_BYTES(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 603 "seclang-scanner.ll"
+#line 604 "seclang-scanner.ll"
 { return p::make_ACTION_SANITISE_REQUEST_HEADER(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 604 "seclang-scanner.ll"
+#line 605 "seclang-scanner.ll"
 { return p::make_ACTION_SANITISE_RESPONSE_HEADER(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 605 "seclang-scanner.ll"
+#line 606 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_SETRSC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 607 "seclang-scanner.ll"
+#line 608 "seclang-scanner.ll"
 { return p::make_ACTION_STATUS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 24:
 /* rule 24 can match eol */
 YY_RULE_SETUP
-#line 608 "seclang-scanner.ll"
+#line 609 "seclang-scanner.ll"
 { return p::make_ACTION_ACCURACY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 25:
 /* rule 25 can match eol */
 YY_RULE_SETUP
-#line 609 "seclang-scanner.ll"
+#line 610 "seclang-scanner.ll"
 { return p::make_ACTION_ACCURACY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 610 "seclang-scanner.ll"
+#line 611 "seclang-scanner.ll"
 { return p::make_ACTION_ALLOW(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 27:
 YY_RULE_SETUP
-#line 611 "seclang-scanner.ll"
+#line 612 "seclang-scanner.ll"
 { return p::make_ACTION_AUDIT_LOG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 612 "seclang-scanner.ll"
+#line 613 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_AUDIT_ENGINE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 29:
 YY_RULE_SETUP
-#line 613 "seclang-scanner.ll"
+#line 614 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_AUDIT_LOG_PARTS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 614 "seclang-scanner.ll"
+#line 615 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_BDY_JSON(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
-#line 615 "seclang-scanner.ll"
+#line 616 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_BDY_XML(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 616 "seclang-scanner.ll"
+#line 617 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_BDY_URLENCODED(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 617 "seclang-scanner.ll"
+#line 618 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_FORCE_REQ_BODY_VAR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 618 "seclang-scanner.ll"
+#line 619 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_PARSE_XML_INTO_ARGS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 619 "seclang-scanner.ll"
+#line 620 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_REQUEST_BODY_ACCESS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 36:
 YY_RULE_SETUP
-#line 620 "seclang-scanner.ll"
+#line 621 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_ENGINE(*driver.loc.back()); }
 	YY_BREAK
 case 37:
 YY_RULE_SETUP
-#line 621 "seclang-scanner.ll"
+#line 622 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_BY_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 38:
 YY_RULE_SETUP
-#line 622 "seclang-scanner.ll"
+#line 623 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_BY_TAG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
-#line 623 "seclang-scanner.ll"
+#line 624 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
-#line 624 "seclang-scanner.ll"
+#line 625 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 41:
 YY_RULE_SETUP
-#line 625 "seclang-scanner.ll"
+#line 626 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 42:
 YY_RULE_SETUP
-#line 626 "seclang-scanner.ll"
+#line 627 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 43:
 YY_RULE_SETUP
-#line 627 "seclang-scanner.ll"
+#line 628 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 44:
 YY_RULE_SETUP
-#line 628 "seclang-scanner.ll"
+#line 629 "seclang-scanner.ll"
 { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 45:
 /* rule 45 can match eol */
 YY_RULE_SETUP
-#line 629 "seclang-scanner.ll"
+#line 630 "seclang-scanner.ll"
 { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 46:
 /* rule 46 can match eol */
 YY_RULE_SETUP
-#line 630 "seclang-scanner.ll"
+#line 631 "seclang-scanner.ll"
 { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 47:
 YY_RULE_SETUP
-#line 631 "seclang-scanner.ll"
+#line 632 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_EXPIRE_VAR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 48:
 YY_RULE_SETUP
-#line 632 "seclang-scanner.ll"
+#line 633 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_INITCOL(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 49:
 /* rule 49 can match eol */
 YY_RULE_SETUP
-#line 633 "seclang-scanner.ll"
+#line 634 "seclang-scanner.ll"
 { return p::make_ACTION_MATURITY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 50:
 /* rule 50 can match eol */
 YY_RULE_SETUP
-#line 634 "seclang-scanner.ll"
+#line 635 "seclang-scanner.ll"
 { return p::make_ACTION_MATURITY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 51:
 YY_RULE_SETUP
-#line 635 "seclang-scanner.ll"
+#line 636 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_MSG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 52:
 YY_RULE_SETUP
-#line 636 "seclang-scanner.ll"
+#line 637 "seclang-scanner.ll"
 { return p::make_ACTION_PHASE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 53:
 YY_RULE_SETUP
-#line 637 "seclang-scanner.ll"
+#line 638 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_REDIRECT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 54:
 /* rule 54 can match eol */
 YY_RULE_SETUP
-#line 638 "seclang-scanner.ll"
+#line 639 "seclang-scanner.ll"
 { return p::make_ACTION_REV(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 55:
 /* rule 55 can match eol */
 YY_RULE_SETUP
-#line 639 "seclang-scanner.ll"
+#line 640 "seclang-scanner.ll"
 { return p::make_ACTION_REV(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 56:
 YY_RULE_SETUP
-#line 640 "seclang-scanner.ll"
+#line 641 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_SETENV(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 57:
 YY_RULE_SETUP
-#line 641 "seclang-scanner.ll"
+#line 642 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_SETSID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 58:
 YY_RULE_SETUP
-#line 642 "seclang-scanner.ll"
+#line 643 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_SETUID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 59:
 YY_RULE_SETUP
-#line 644 "seclang-scanner.ll"
+#line 645 "seclang-scanner.ll"
 { BEGIN(SETVAR_ACTION_QUOTED); return p::make_ACTION_SETVAR(*driver.loc.back()); }
 	YY_BREAK
 case 60:
 YY_RULE_SETUP
-#line 645 "seclang-scanner.ll"
+#line 646 "seclang-scanner.ll"
 { BEGIN(SETVAR_ACTION_NONQUOTED); return p::make_ACTION_SETVAR(*driver.loc.back()); }
 	YY_BREAK
 case 61:
 YY_RULE_SETUP
-#line 648 "seclang-scanner.ll"
+#line 649 "seclang-scanner.ll"
 { return p::make_ACTION_SEVERITY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 62:
 YY_RULE_SETUP
-#line 649 "seclang-scanner.ll"
+#line 650 "seclang-scanner.ll"
 { return p::make_ACTION_SEVERITY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 63:
 YY_RULE_SETUP
-#line 650 "seclang-scanner.ll"
+#line 651 "seclang-scanner.ll"
 { return p::make_ACTION_SKIP_AFTER(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 64:
 YY_RULE_SETUP
-#line 651 "seclang-scanner.ll"
+#line 652 "seclang-scanner.ll"
 { return p::make_ACTION_SKIP(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 65:
 YY_RULE_SETUP
-#line 652 "seclang-scanner.ll"
+#line 653 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_TAG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 66:
 /* rule 66 can match eol */
 YY_RULE_SETUP
-#line 653 "seclang-scanner.ll"
+#line 654 "seclang-scanner.ll"
 { return p::make_ACTION_VER(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 67:
 YY_RULE_SETUP
-#line 654 "seclang-scanner.ll"
+#line 655 "seclang-scanner.ll"
 { return p::make_ACTION_XMLNS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 68:
 YY_RULE_SETUP
-#line 656 "seclang-scanner.ll"
+#line 657 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_PARITY_ZERO_7_BIT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 69:
 YY_RULE_SETUP
-#line 657 "seclang-scanner.ll"
+#line 658 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_PARITY_ODD_7_BIT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 70:
 YY_RULE_SETUP
-#line 658 "seclang-scanner.ll"
+#line 659 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_PARITY_EVEN_7_BIT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 71:
 YY_RULE_SETUP
-#line 659 "seclang-scanner.ll"
+#line 660 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_SQL_HEX_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 72:
 YY_RULE_SETUP
-#line 660 "seclang-scanner.ll"
+#line 661 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_BASE_64_ENCODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 73:
 YY_RULE_SETUP
-#line 661 "seclang-scanner.ll"
+#line 662 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_BASE_64_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 74:
 YY_RULE_SETUP
-#line 662 "seclang-scanner.ll"
+#line 663 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_BASE_64_DECODE_EXT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 75:
 YY_RULE_SETUP
-#line 663 "seclang-scanner.ll"
+#line 664 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_CMD_LINE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 76:
 YY_RULE_SETUP
-#line 664 "seclang-scanner.ll"
+#line 665 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_SHA1(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 77:
 YY_RULE_SETUP
-#line 665 "seclang-scanner.ll"
+#line 666 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_MD5(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 78:
 YY_RULE_SETUP
-#line 666 "seclang-scanner.ll"
+#line 667 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_ESCAPE_SEQ_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 79:
 YY_RULE_SETUP
-#line 667 "seclang-scanner.ll"
+#line 668 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_HEX_ENCODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 80:
 YY_RULE_SETUP
-#line 668 "seclang-scanner.ll"
+#line 669 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_HEX_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 81:
 YY_RULE_SETUP
-#line 669 "seclang-scanner.ll"
+#line 670 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_LOWERCASE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 82:
 YY_RULE_SETUP
-#line 670 "seclang-scanner.ll"
+#line 671 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_UPPERCASE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 83:
 YY_RULE_SETUP
-#line 671 "seclang-scanner.ll"
+#line 672 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_URL_ENCODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 84:
 YY_RULE_SETUP
-#line 672 "seclang-scanner.ll"
+#line 673 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_URL_DECODE_UNI(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 85:
 YY_RULE_SETUP
-#line 673 "seclang-scanner.ll"
+#line 674 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_URL_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 86:
 YY_RULE_SETUP
-#line 674 "seclang-scanner.ll"
+#line 675 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_NONE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 87:
 YY_RULE_SETUP
-#line 675 "seclang-scanner.ll"
+#line 676 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_COMPRESS_WHITESPACE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 88:
 YY_RULE_SETUP
-#line 676 "seclang-scanner.ll"
+#line 677 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REMOVE_WHITESPACE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 89:
 YY_RULE_SETUP
-#line 677 "seclang-scanner.ll"
+#line 678 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REPLACE_NULLS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 90:
 YY_RULE_SETUP
-#line 678 "seclang-scanner.ll"
+#line 679 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REMOVE_NULLS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 91:
 YY_RULE_SETUP
-#line 679 "seclang-scanner.ll"
+#line 680 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_HTML_ENTITY_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 92:
 YY_RULE_SETUP
-#line 680 "seclang-scanner.ll"
+#line 681 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_JS_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 93:
 YY_RULE_SETUP
-#line 681 "seclang-scanner.ll"
+#line 682 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_CSS_DECODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 94:
 YY_RULE_SETUP
-#line 682 "seclang-scanner.ll"
+#line 683 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_TRIM(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 95:
 YY_RULE_SETUP
-#line 683 "seclang-scanner.ll"
+#line 684 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_TRIM_LEFT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 96:
 YY_RULE_SETUP
-#line 684 "seclang-scanner.ll"
+#line 685 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_TRIM_RIGHT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 97:
 YY_RULE_SETUP
-#line 685 "seclang-scanner.ll"
+#line 686 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_NORMALISE_PATH_WIN(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 98:
 YY_RULE_SETUP
-#line 686 "seclang-scanner.ll"
+#line 687 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_NORMALISE_PATH(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 99:
 YY_RULE_SETUP
-#line 687 "seclang-scanner.ll"
+#line 688 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_LENGTH(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 100:
 YY_RULE_SETUP
-#line 688 "seclang-scanner.ll"
+#line 689 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_UTF8_TO_UNICODE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 101:
 YY_RULE_SETUP
-#line 689 "seclang-scanner.ll"
+#line 690 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REMOVE_COMMENTS_CHAR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 102:
 YY_RULE_SETUP
-#line 690 "seclang-scanner.ll"
+#line 691 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REMOVE_COMMENTS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 103:
 YY_RULE_SETUP
-#line 691 "seclang-scanner.ll"
+#line 692 "seclang-scanner.ll"
 { return p::make_ACTION_TRANSFORMATION_REPLACE_COMMENTS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 104:
 YY_RULE_SETUP
-#line 692 "seclang-scanner.ll"
+#line 693 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_LOG_DATA(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 105:
 YY_RULE_SETUP
-#line 694 "seclang-scanner.ll"
+#line 695 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_DETC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 106:
 YY_RULE_SETUP
-#line 695 "seclang-scanner.ll"
+#line 696 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_ONLYARGS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 107:
 YY_RULE_SETUP
-#line 696 "seclang-scanner.ll"
+#line 697 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_OFF(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 108:
 YY_RULE_SETUP
-#line 697 "seclang-scanner.ll"
+#line 698 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_ON(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 109:
 YY_RULE_SETUP
-#line 698 "seclang-scanner.ll"
+#line 699 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_RELEVANT_ONLY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 110:
 /* rule 110 can match eol */
 YY_RULE_SETUP
-#line 699 "seclang-scanner.ll"
+#line 700 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 111:
 /* rule 111 can match eol */
 YY_RULE_SETUP
-#line 700 "seclang-scanner.ll"
+#line 701 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 
 case 112:
 YY_RULE_SETUP
-#line 704 "seclang-scanner.ll"
+#line 705 "seclang-scanner.ll"
 { return p::make_COMMA(*driver.loc.back()); }
 	YY_BREAK
 
@@ -7345,75 +7346,75 @@ YY_RULE_SETUP
 case 113:
 /* rule 113 can match eol */
 YY_RULE_SETUP
-#line 709 "seclang-scanner.ll"
+#line 710 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(yyleng); driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 114:
 /* rule 114 can match eol */
 YY_RULE_SETUP
-#line 710 "seclang-scanner.ll"
+#line 711 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(yyleng); driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 
 case 115:
 YY_RULE_SETUP
-#line 715 "seclang-scanner.ll"
+#line 716 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(yyleng); }
 	YY_BREAK
 case 116:
 /* rule 116 can match eol */
 YY_RULE_SETUP
-#line 716 "seclang-scanner.ll"
+#line 717 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(1); }
 	YY_BREAK
 case 117:
 /* rule 117 can match eol */
 YY_RULE_SETUP
-#line 717 "seclang-scanner.ll"
+#line 718 "seclang-scanner.ll"
 { BEGIN(INITIAL); driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 
 case 118:
 YY_RULE_SETUP
-#line 722 "seclang-scanner.ll"
+#line 723 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(yyleng); p::make_NEW_LINE(*driver.loc.back()); }
 	YY_BREAK
 case 119:
 /* rule 119 can match eol */
 YY_RULE_SETUP
-#line 723 "seclang-scanner.ll"
+#line 724 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(1); }
 	YY_BREAK
 case 120:
 /* rule 120 can match eol */
 YY_RULE_SETUP
-#line 724 "seclang-scanner.ll"
+#line 725 "seclang-scanner.ll"
 { BEGIN(INITIAL); driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 
 case 121:
 YY_RULE_SETUP
-#line 729 "seclang-scanner.ll"
+#line 730 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR_ACTION); yyless(0); }
 	YY_BREAK
 
 
 case 122:
 YY_RULE_SETUP
-#line 734 "seclang-scanner.ll"
+#line 735 "seclang-scanner.ll"
 { BEGIN(ACTION_PREDICATE_ENDS_WITH_QUOTE); }
 	YY_BREAK
 case 123:
 YY_RULE_SETUP
-#line 735 "seclang-scanner.ll"
+#line 736 "seclang-scanner.ll"
 { BEGIN(ACTION_PREDICATE_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 124:
 YY_RULE_SETUP
-#line 736 "seclang-scanner.ll"
+#line 737 "seclang-scanner.ll"
 { BEGIN(ACTION_PREDICATE_ENDS_WITH_COMMA_OR_DOUBLE_QUOTE); yyless(0); }
 	YY_BREAK
 
@@ -7421,134 +7422,134 @@ YY_RULE_SETUP
 case 125:
 /* rule 125 can match eol */
 YY_RULE_SETUP
-#line 741 "seclang-scanner.ll"
+#line 742 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 126:
 /* rule 126 can match eol */
 YY_RULE_SETUP
-#line 742 "seclang-scanner.ll"
+#line 743 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 
 case 127:
 YY_RULE_SETUP
-#line 746 "seclang-scanner.ll"
+#line 747 "seclang-scanner.ll"
 { yyless(1); BEGIN_PREVIOUS(); }
 	YY_BREAK
 case 128:
 YY_RULE_SETUP
-#line 747 "seclang-scanner.ll"
+#line 748 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); }
 	YY_BREAK
 case 129:
 YY_RULE_SETUP
-#line 748 "seclang-scanner.ll"
+#line 749 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); }
 	YY_BREAK
 
 
 case 130:
 YY_RULE_SETUP
-#line 752 "seclang-scanner.ll"
+#line 753 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); yyless(yyleng); }
 	YY_BREAK
 case 131:
 /* rule 131 can match eol */
 YY_RULE_SETUP
-#line 753 "seclang-scanner.ll"
+#line 754 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 132:
 /* rule 132 can match eol */
 YY_RULE_SETUP
-#line 754 "seclang-scanner.ll"
+#line 755 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 133:
 YY_RULE_SETUP
-#line 758 "seclang-scanner.ll"
+#line 759 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); yyless(yyleng); }
 	YY_BREAK
 case 134:
 /* rule 134 can match eol */
 YY_RULE_SETUP
-#line 759 "seclang-scanner.ll"
+#line 760 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 135:
 /* rule 135 can match eol */
 YY_RULE_SETUP
-#line 760 "seclang-scanner.ll"
+#line 761 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 136:
 YY_RULE_SETUP
-#line 764 "seclang-scanner.ll"
+#line 765 "seclang-scanner.ll"
 { yyless(0); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 137:
 YY_RULE_SETUP
-#line 765 "seclang-scanner.ll"
+#line 766 "seclang-scanner.ll"
 { yyless(0); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE);}
 	YY_BREAK
 case 138:
 /* rule 138 can match eol */
 YY_RULE_SETUP
-#line 766 "seclang-scanner.ll"
+#line 767 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 139:
 /* rule 139 can match eol */
 YY_RULE_SETUP
-#line 767 "seclang-scanner.ll"
+#line 768 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 140:
 YY_RULE_SETUP
-#line 771 "seclang-scanner.ll"
+#line 772 "seclang-scanner.ll"
 { BEGINX(EXPECTING_ACTION_PREDICATE_VARIABLE); }
 	YY_BREAK
 case 141:
 YY_RULE_SETUP
-#line 772 "seclang-scanner.ll"
+#line 773 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR_VARIABLE); yyless(0); }
 	YY_BREAK
 
 
 case 142:
 YY_RULE_SETUP
-#line 776 "seclang-scanner.ll"
+#line 777 "seclang-scanner.ll"
 { return p::make_NOT(*driver.loc.back()); }
 	YY_BREAK
 case 143:
 /* rule 143 can match eol */
 YY_RULE_SETUP
-#line 777 "seclang-scanner.ll"
+#line 778 "seclang-scanner.ll"
 { BEGIN_ACTION_OPERATION(); yyless(0); }
 	YY_BREAK
 
 
 case 144:
 YY_RULE_SETUP
-#line 782 "seclang-scanner.ll"
+#line 783 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS_PLUS(*driver.loc.back()); }
 	YY_BREAK
 case 145:
 YY_RULE_SETUP
-#line 783 "seclang-scanner.ll"
+#line 784 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS_MINUS(*driver.loc.back()); }
 	YY_BREAK
 case 146:
 YY_RULE_SETUP
-#line 784 "seclang-scanner.ll"
+#line 785 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS(*driver.loc.back()); }
 	YY_BREAK
 
@@ -7556,27 +7557,27 @@ YY_RULE_SETUP
 case 147:
 /* rule 147 can match eol */
 YY_RULE_SETUP
-#line 788 "seclang-scanner.ll"
+#line 789 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); yyless(0);}
 	YY_BREAK
 
 
 case 148:
 YY_RULE_SETUP
-#line 792 "seclang-scanner.ll"
+#line 793 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 149:
 /* rule 149 can match eol */
 YY_RULE_SETUP
-#line 793 "seclang-scanner.ll"
+#line 794 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR_ACTION); yyless(0); }
 	YY_BREAK
 
 
 case 150:
 YY_RULE_SETUP
-#line 801 "seclang-scanner.ll"
+#line 802 "seclang-scanner.ll"
 { BEGINX(EXPECTING_ACTION_PREDICATE_VARIABLE); }
 	YY_BREAK
 
@@ -7584,1629 +7585,1629 @@ YY_RULE_SETUP
 case 151:
 /* rule 151 can match eol */
 YY_RULE_SETUP
-#line 806 "seclang-scanner.ll"
+#line 807 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 152:
 /* rule 152 can match eol */
 YY_RULE_SETUP
-#line 807 "seclang-scanner.ll"
+#line 808 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); yyless(0); }
 	YY_BREAK
 
 
 case 153:
 YY_RULE_SETUP
-#line 812 "seclang-scanner.ll"
+#line 813 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 154:
 /* rule 154 can match eol */
 YY_RULE_SETUP
-#line 813 "seclang-scanner.ll"
+#line 814 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 155:
 /* rule 155 can match eol */
 YY_RULE_SETUP
-#line 814 "seclang-scanner.ll"
+#line 815 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); yyless(0); }
 	YY_BREAK
 
 
 case YY_STATE_EOF(FINISH_ACTIONS):
-#line 822 "seclang-scanner.ll"
+#line 823 "seclang-scanner.ll"
 { BEGIN(INITIAL); yyless(0); p::make_NEW_LINE(*driver.loc.back()); }
 	YY_BREAK
 case 156:
 YY_RULE_SETUP
-#line 823 "seclang-scanner.ll"
+#line 824 "seclang-scanner.ll"
 { BEGIN(INITIAL); }
 	YY_BREAK
 
 case 157:
 /* rule 157 can match eol */
 YY_RULE_SETUP
-#line 826 "seclang-scanner.ll"
+#line 827 "seclang-scanner.ll"
 { return p::make_CONFIG_COMPONENT_SIG(strchr(yytext, ' ') + 2, *driver.loc.back()); }
 	YY_BREAK
 case 158:
 /* rule 158 can match eol */
 YY_RULE_SETUP
-#line 827 "seclang-scanner.ll"
+#line 828 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_SERVER_SIG(strchr(yytext, ' ') + 2, *driver.loc.back()); }
 	YY_BREAK
 case 159:
 /* rule 159 can match eol */
 YY_RULE_SETUP
-#line 828 "seclang-scanner.ll"
+#line 829 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_WEB_APP_ID(parserSanitizer(strchr(yytext, ' ') + 2), *driver.loc.back()); }
 	YY_BREAK
 case 160:
 YY_RULE_SETUP
-#line 829 "seclang-scanner.ll"
+#line 830 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_WEB_APP_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 161:
 YY_RULE_SETUP
-#line 830 "seclang-scanner.ll"
+#line 831 "seclang-scanner.ll"
 { return p::make_CONFIG_CONTENT_INJECTION(*driver.loc.back()); }
 	YY_BREAK
 case 162:
 YY_RULE_SETUP
-#line 831 "seclang-scanner.ll"
+#line 832 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_DIR_MOD(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 163:
 YY_RULE_SETUP
-#line 832 "seclang-scanner.ll"
+#line 833 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_DIR_MOD(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 164:
 YY_RULE_SETUP
-#line 833 "seclang-scanner.ll"
+#line 834 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 165:
 YY_RULE_SETUP
-#line 834 "seclang-scanner.ll"
+#line 835 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 166:
 YY_RULE_SETUP
-#line 835 "seclang-scanner.ll"
+#line 836 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_ARGUMENT_SEPARATOR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 167:
 YY_RULE_SETUP
-#line 836 "seclang-scanner.ll"
+#line 837 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_ARGUMENT_SEPARATOR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 168:
 YY_RULE_SETUP
-#line 837 "seclang-scanner.ll"
+#line 838 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_ENG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 169:
 YY_RULE_SETUP
-#line 838 "seclang-scanner.ll"
+#line 839 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_FLE_MOD(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 170:
 YY_RULE_SETUP
-#line 839 "seclang-scanner.ll"
+#line 840 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG2(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 171:
 YY_RULE_SETUP
-#line 840 "seclang-scanner.ll"
+#line 841 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG_P(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 172:
 YY_RULE_SETUP
-#line 841 "seclang-scanner.ll"
+#line 842 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG_P(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 173:
 YY_RULE_SETUP
-#line 842 "seclang-scanner.ll"
+#line 843 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 174:
 YY_RULE_SETUP
-#line 843 "seclang-scanner.ll"
+#line 844 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG_FMT(*driver.loc.back()); }
 	YY_BREAK
 case 175:
 YY_RULE_SETUP
-#line 844 "seclang-scanner.ll"
+#line 845 "seclang-scanner.ll"
 { return p::make_JSON(*driver.loc.back()); }
 	YY_BREAK
 case 176:
 YY_RULE_SETUP
-#line 845 "seclang-scanner.ll"
+#line 846 "seclang-scanner.ll"
 { return p::make_NATIVE(*driver.loc.back()); }
 	YY_BREAK
 case 177:
 YY_RULE_SETUP
-#line 846 "seclang-scanner.ll"
+#line 847 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_LOG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 178:
 YY_RULE_SETUP
-#line 847 "seclang-scanner.ll"
+#line 848 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_STS(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 179:
 YY_RULE_SETUP
-#line 848 "seclang-scanner.ll"
+#line 849 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_STS(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 180:
 YY_RULE_SETUP
-#line 849 "seclang-scanner.ll"
+#line 850 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_PREFIX(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 181:
 YY_RULE_SETUP
-#line 850 "seclang-scanner.ll"
+#line 851 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_PREFIX(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 182:
 YY_RULE_SETUP
-#line 851 "seclang-scanner.ll"
+#line 852 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_AUDIT_TPE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 183:
 YY_RULE_SETUP
-#line 854 "seclang-scanner.ll"
+#line 855 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_DEBUG_LOG(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 184:
 YY_RULE_SETUP
-#line 855 "seclang-scanner.ll"
+#line 856 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_DEBUG_LOG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 185:
 YY_RULE_SETUP
-#line 856 "seclang-scanner.ll"
+#line 857 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_DEBUG_LVL(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 186:
 YY_RULE_SETUP
-#line 857 "seclang-scanner.ll"
+#line 858 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_GEO_DB(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 187:
 YY_RULE_SETUP
-#line 858 "seclang-scanner.ll"
+#line 859 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_PCRE_MATCH_LIMIT_RECURSION(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 188:
 YY_RULE_SETUP
-#line 859 "seclang-scanner.ll"
+#line 860 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_PCRE_MATCH_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 189:
 YY_RULE_SETUP
-#line 860 "seclang-scanner.ll"
+#line 861 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_ARGS_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 190:
 YY_RULE_SETUP
-#line 861 "seclang-scanner.ll"
+#line 862 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY_JSON_DEPTH_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 191:
 YY_RULE_SETUP
-#line 862 "seclang-scanner.ll"
+#line 863 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY_IN_MEMORY_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 192:
 YY_RULE_SETUP
-#line 864 "seclang-scanner.ll"
+#line 865 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY_LIMIT_ACTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 193:
 YY_RULE_SETUP
-#line 865 "seclang-scanner.ll"
+#line 866 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 194:
 YY_RULE_SETUP
-#line 866 "seclang-scanner.ll"
+#line 867 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY_NO_FILES_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 195:
 YY_RULE_SETUP
-#line 867 "seclang-scanner.ll"
+#line 868 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_REQ_BODY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 196:
 YY_RULE_SETUP
-#line 868 "seclang-scanner.ll"
+#line 869 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_RES_BODY_LIMIT_ACTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 197:
 YY_RULE_SETUP
-#line 869 "seclang-scanner.ll"
+#line 870 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_RES_BODY_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 198:
 YY_RULE_SETUP
-#line 870 "seclang-scanner.ll"
+#line 871 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_RES_BODY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 199:
 YY_RULE_SETUP
-#line 871 "seclang-scanner.ll"
+#line 872 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_RULE_ENG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 200:
 YY_RULE_SETUP
-#line 872 "seclang-scanner.ll"
+#line 873 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_SEC_MARKER(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 201:
 YY_RULE_SETUP
-#line 873 "seclang-scanner.ll"
+#line 874 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_SEC_MARKER(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 202:
 YY_RULE_SETUP
-#line 874 "seclang-scanner.ll"
+#line 875 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_UNICODE_MAP_FILE(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 203:
 YY_RULE_SETUP
-#line 875 "seclang-scanner.ll"
+#line 876 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_REMOVE_BY_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 204:
 YY_RULE_SETUP
-#line 876 "seclang-scanner.ll"
+#line 877 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_REMOVE_BY_MSG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 205:
 YY_RULE_SETUP
-#line 877 "seclang-scanner.ll"
+#line 878 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_REMOVE_BY_MSG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 206:
 YY_RULE_SETUP
-#line 878 "seclang-scanner.ll"
+#line 879 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_REMOVE_BY_TAG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 207:
 YY_RULE_SETUP
-#line 879 "seclang-scanner.ll"
+#line 880 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_REMOVE_BY_TAG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 208:
 YY_RULE_SETUP
-#line 880 "seclang-scanner.ll"
+#line 881 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 209:
 YY_RULE_SETUP
-#line 881 "seclang-scanner.ll"
+#line 882 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_TAG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 210:
 YY_RULE_SETUP
-#line 882 "seclang-scanner.ll"
+#line 883 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 211:
 YY_RULE_SETUP
-#line 883 "seclang-scanner.ll"
+#line 884 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_MSG(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 212:
 YY_RULE_SETUP
-#line 884 "seclang-scanner.ll"
+#line 885 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 213:
 YY_RULE_SETUP
-#line 885 "seclang-scanner.ll"
+#line 886 "seclang-scanner.ll"
 { state_variable_from = 1; BEGIN(TRANSACTION_TO_VARIABLE); return p::make_CONFIG_SEC_RULE_UPDATE_TARGET_BY_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 214:
 YY_RULE_SETUP
-#line 886 "seclang-scanner.ll"
+#line 887 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 215:
 YY_RULE_SETUP
-#line 887 "seclang-scanner.ll"
+#line 888 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_CONFIG_SEC_RULE_UPDATE_ACTION_BY_ID(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 216:
 YY_RULE_SETUP
-#line 888 "seclang-scanner.ll"
+#line 889 "seclang-scanner.ll"
 { return p::make_CONFIG_UPDLOAD_KEEP_FILES(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 217:
 YY_RULE_SETUP
-#line 889 "seclang-scanner.ll"
+#line 890 "seclang-scanner.ll"
 { return p::make_CONFIG_UPDLOAD_SAVE_TMP_FILES(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 218:
 YY_RULE_SETUP
-#line 890 "seclang-scanner.ll"
+#line 891 "seclang-scanner.ll"
 { return p::make_CONFIG_UPLOAD_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 219:
 YY_RULE_SETUP
-#line 891 "seclang-scanner.ll"
+#line 892 "seclang-scanner.ll"
 { return p::make_CONFIG_UPLOAD_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 220:
 YY_RULE_SETUP
-#line 892 "seclang-scanner.ll"
+#line 893 "seclang-scanner.ll"
 { return p::make_CONFIG_UPLOAD_FILE_LIMIT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 221:
 YY_RULE_SETUP
-#line 893 "seclang-scanner.ll"
+#line 894 "seclang-scanner.ll"
 { return p::make_CONFIG_UPLOAD_FILE_MODE(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 222:
 YY_RULE_SETUP
-#line 894 "seclang-scanner.ll"
+#line 895 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_ABORT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 223:
 YY_RULE_SETUP
-#line 895 "seclang-scanner.ll"
+#line 896 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_DETC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 224:
 YY_RULE_SETUP
-#line 896 "seclang-scanner.ll"
+#line 897 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_HTTPS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 225:
 YY_RULE_SETUP
-#line 897 "seclang-scanner.ll"
+#line 898 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_ONLYARGS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 226:
 YY_RULE_SETUP
-#line 898 "seclang-scanner.ll"
+#line 899 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_OFF(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 227:
 YY_RULE_SETUP
-#line 899 "seclang-scanner.ll"
+#line 900 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_ON(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 228:
 YY_RULE_SETUP
-#line 900 "seclang-scanner.ll"
+#line 901 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_PARALLEL(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 229:
 YY_RULE_SETUP
-#line 901 "seclang-scanner.ll"
+#line 902 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_PROCESS_PARTIAL(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 230:
 YY_RULE_SETUP
-#line 902 "seclang-scanner.ll"
+#line 903 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_REJECT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 231:
 YY_RULE_SETUP
-#line 903 "seclang-scanner.ll"
+#line 904 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_RELEVANT_ONLY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 232:
 YY_RULE_SETUP
-#line 904 "seclang-scanner.ll"
+#line 905 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_SERIAL(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 233:
 YY_RULE_SETUP
-#line 905 "seclang-scanner.ll"
+#line 906 "seclang-scanner.ll"
 { return p::make_CONFIG_VALUE_WARN(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 234:
 YY_RULE_SETUP
-#line 906 "seclang-scanner.ll"
+#line 907 "seclang-scanner.ll"
 { return p::make_CONFIG_XML_EXTERNAL_ENTITY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 235:
 YY_RULE_SETUP
-#line 907 "seclang-scanner.ll"
+#line 908 "seclang-scanner.ll"
 { return p::make_CONFIG_XML_PARSE_XML_INTO_ARGS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 236:
 YY_RULE_SETUP
-#line 908 "seclang-scanner.ll"
+#line 909 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_RESPONSE_BODY_MP(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 237:
 YY_RULE_SETUP
-#line 909 "seclang-scanner.ll"
+#line 910 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_RESPONSE_BODY_MP_CLEAR(*driver.loc.back()); }
 	YY_BREAK
 case 238:
 YY_RULE_SETUP
-#line 910 "seclang-scanner.ll"
+#line 911 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_ARGUMENT_SEPARATOR(argument_separator_value(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 239:
 YY_RULE_SETUP
-#line 911 "seclang-scanner.ll"
+#line 912 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_COOKIE_FORMAT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 240:
 YY_RULE_SETUP
-#line 912 "seclang-scanner.ll"
+#line 913 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_COOKIEV0_SEPARATOR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 241:
 YY_RULE_SETUP
-#line 913 "seclang-scanner.ll"
+#line 914 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_COOKIEV0_SEPARATOR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 242:
 YY_RULE_SETUP
-#line 914 "seclang-scanner.ll"
+#line 915 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_DATA_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 243:
 YY_RULE_SETUP
-#line 915 "seclang-scanner.ll"
+#line 916 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_DATA_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 244:
 YY_RULE_SETUP
-#line 916 "seclang-scanner.ll"
+#line 917 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_STATUS_ENGINE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 245:
 YY_RULE_SETUP
-#line 917 "seclang-scanner.ll"
+#line 918 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_TMP_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 246:
 YY_RULE_SETUP
-#line 918 "seclang-scanner.ll"
+#line 919 "seclang-scanner.ll"
 { return p::make_CONGIG_DIR_SEC_TMP_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 247:
 YY_RULE_SETUP
-#line 919 "seclang-scanner.ll"
+#line 920 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_DIRECTIVE_TO_ACTIONS); return p::make_DIRECTIVE_SECRULESCRIPT(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 248:
 YY_RULE_SETUP
-#line 920 "seclang-scanner.ll"
+#line 921 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_DIRECTIVE_TO_ACTIONS); return p::make_DIRECTIVE_SECRULESCRIPT(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 249:
 YY_RULE_SETUP
-#line 921 "seclang-scanner.ll"
+#line 922 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_CACHE_TRANSFORMATIONS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 250:
 YY_RULE_SETUP
-#line 922 "seclang-scanner.ll"
+#line 923 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_CHROOT_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 251:
 YY_RULE_SETUP
-#line 923 "seclang-scanner.ll"
+#line 924 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_CHROOT_DIR(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 252:
 YY_RULE_SETUP
-#line 924 "seclang-scanner.ll"
+#line 925 "seclang-scanner.ll"
 { return p::make_CONFIG_CONN_ENGINE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 253:
 YY_RULE_SETUP
-#line 925 "seclang-scanner.ll"
+#line 926 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HASH_ENGINE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 254:
 YY_RULE_SETUP
-#line 926 "seclang-scanner.ll"
+#line 927 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HASH_KEY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 255:
 YY_RULE_SETUP
-#line 927 "seclang-scanner.ll"
+#line 928 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HASH_PARAM(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 256:
 YY_RULE_SETUP
-#line 928 "seclang-scanner.ll"
+#line 929 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HASH_METHOD_RX(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 257:
 YY_RULE_SETUP
-#line 929 "seclang-scanner.ll"
+#line 930 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HASH_METHOD_PM(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 258:
 YY_RULE_SETUP
-#line 930 "seclang-scanner.ll"
+#line 931 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_GSB_DB(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 259:
 YY_RULE_SETUP
-#line 931 "seclang-scanner.ll"
+#line 932 "seclang-scanner.ll"
 { return p::make_CONFIG_DIR_GSB_DB(parserSanitizer(find_separator(yytext)), *driver.loc.back()); }
 	YY_BREAK
 case 260:
 YY_RULE_SETUP
-#line 932 "seclang-scanner.ll"
+#line 933 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_GUARDIAN_LOG(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 261:
 YY_RULE_SETUP
-#line 933 "seclang-scanner.ll"
+#line 934 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_INTERCEPT_ON_ERROR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 262:
 YY_RULE_SETUP
-#line 934 "seclang-scanner.ll"
+#line 935 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_CONN_R_STATE_LIMIT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 263:
 YY_RULE_SETUP
-#line 935 "seclang-scanner.ll"
+#line 936 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_CONN_W_STATE_LIMIT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 264:
 YY_RULE_SETUP
-#line 936 "seclang-scanner.ll"
+#line 937 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_SENSOR_ID(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 265:
 YY_RULE_SETUP
-#line 937 "seclang-scanner.ll"
+#line 938 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_INHERITANCE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 266:
 YY_RULE_SETUP
-#line 938 "seclang-scanner.ll"
+#line 939 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_RULE_PERF_TIME(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 267:
 YY_RULE_SETUP
-#line 939 "seclang-scanner.ll"
+#line 940 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_STREAM_IN_BODY_INSPECTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 268:
 YY_RULE_SETUP
-#line 940 "seclang-scanner.ll"
+#line 941 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_STREAM_OUT_BODY_INSPECTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 269:
 YY_RULE_SETUP
-#line 941 "seclang-scanner.ll"
+#line 942 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_DISABLE_BACKEND_COMPRESS(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 270:
 YY_RULE_SETUP
-#line 943 "seclang-scanner.ll"
+#line 944 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_TO_VARIABLE); return p::make_DIRECTIVE(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 271:
 YY_RULE_SETUP
-#line 944 "seclang-scanner.ll"
+#line 945 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_DIRECTIVE_TO_ACTIONS); return p::make_CONFIG_DIR_SEC_DEFAULT_ACTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 272:
 YY_RULE_SETUP
-#line 945 "seclang-scanner.ll"
+#line 946 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_DIRECTIVE_TO_ACTIONS); return p::make_CONFIG_DIR_SEC_ACTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 273:
 YY_RULE_SETUP
-#line 947 "seclang-scanner.ll"
+#line 948 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_REMOTE_RULES_FAIL_ACTION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 274:
 YY_RULE_SETUP
-#line 948 "seclang-scanner.ll"
+#line 949 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_COLLECTION_TIMEOUT(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 275:
 YY_RULE_SETUP
-#line 949 "seclang-scanner.ll"
+#line 950 "seclang-scanner.ll"
 { return p::make_CONFIG_SEC_HTTP_BLKEY(find_separator(yytext), *driver.loc.back()); }
 	YY_BREAK
 case 276:
 /* rule 276 can match eol */
 YY_RULE_SETUP
-#line 950 "seclang-scanner.ll"
+#line 951 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 277:
 /* rule 277 can match eol */
 YY_RULE_SETUP
-#line 951 "seclang-scanner.ll"
+#line 952 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(COMMENT); }
 	YY_BREAK
 case 278:
 /* rule 278 can match eol */
 YY_RULE_SETUP
-#line 952 "seclang-scanner.ll"
+#line 953 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(COMMENT);  }
 	YY_BREAK
 case 279:
 YY_RULE_SETUP
-#line 953 "seclang-scanner.ll"
+#line 954 "seclang-scanner.ll"
 { driver.loc.back()->step(); /* comment, just ignore. */ }
 	YY_BREAK
 case 280:
 YY_RULE_SETUP
-#line 954 "seclang-scanner.ll"
+#line 955 "seclang-scanner.ll"
 { driver.loc.back()->step(); /* carriage return, just ignore. */}
 	YY_BREAK
 case 281:
 YY_RULE_SETUP
-#line 955 "seclang-scanner.ll"
+#line 956 "seclang-scanner.ll"
 { return p::make_QUOTATION_MARK(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 282:
 YY_RULE_SETUP
-#line 956 "seclang-scanner.ll"
+#line 957 "seclang-scanner.ll"
 { return p::make_COMMA(*driver.loc.back()); }
 	YY_BREAK
 
 case 283:
 YY_RULE_SETUP
-#line 959 "seclang-scanner.ll"
+#line 960 "seclang-scanner.ll"
 { BEGIN(EXPECTING_VARIABLE); }
 	YY_BREAK
 
 
 case 284:
 YY_RULE_SETUP
-#line 963 "seclang-scanner.ll"
+#line 964 "seclang-scanner.ll"
 { return p::make_PIPE(*driver.loc.back()); }
 	YY_BREAK
 case 285:
 YY_RULE_SETUP
-#line 964 "seclang-scanner.ll"
+#line 965 "seclang-scanner.ll"
 { return p::make_PIPE(*driver.loc.back()); }
 	YY_BREAK
 case 286:
 YY_RULE_SETUP
-#line 965 "seclang-scanner.ll"
+#line 966 "seclang-scanner.ll"
 { return p::make_QUOTATION_MARK(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 287:
 YY_RULE_SETUP
-#line 966 "seclang-scanner.ll"
+#line 967 "seclang-scanner.ll"
 { return p::make_VAR_EXCLUSION(*driver.loc.back()); }
 	YY_BREAK
 case 288:
 YY_RULE_SETUP
-#line 967 "seclang-scanner.ll"
+#line 968 "seclang-scanner.ll"
 { return p::make_VAR_COUNT(*driver.loc.back()); }
 	YY_BREAK
 
 
 case 289:
 YY_RULE_SETUP
-#line 971 "seclang-scanner.ll"
+#line 972 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_SPACE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 case 290:
 YY_RULE_SETUP
-#line 972 "seclang-scanner.ll"
+#line 973 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_QUOTE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 case 291:
 /* rule 291 can match eol */
 YY_RULE_SETUP
-#line 973 "seclang-scanner.ll"
+#line 974 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_SPACE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 case 292:
 /* rule 292 can match eol */
 YY_RULE_SETUP
-#line 974 "seclang-scanner.ll"
+#line 975 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_QUOTE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 case 293:
 /* rule 293 can match eol */
 YY_RULE_SETUP
-#line 975 "seclang-scanner.ll"
+#line 976 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_SPACE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 case 294:
 /* rule 294 can match eol */
 YY_RULE_SETUP
-#line 976 "seclang-scanner.ll"
+#line 977 "seclang-scanner.ll"
 { if (state_variable_from == 0) { BEGIN(EXPECTING_OPERATOR_ENDS_WITH_QUOTE); } else { state_variable_from = 0; BEGIN(INITIAL);} }
 	YY_BREAK
 
 
 case 295:
 YY_RULE_SETUP
-#line 980 "seclang-scanner.ll"
+#line 981 "seclang-scanner.ll"
 {  }
 	YY_BREAK
 case 296:
 YY_RULE_SETUP
-#line 981 "seclang-scanner.ll"
+#line 982 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 297:
 /* rule 297 can match eol */
 YY_RULE_SETUP
-#line 982 "seclang-scanner.ll"
+#line 983 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 298:
 /* rule 298 can match eol */
 YY_RULE_SETUP
-#line 983 "seclang-scanner.ll"
+#line 984 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 
 
 case 299:
 YY_RULE_SETUP
-#line 988 "seclang-scanner.ll"
+#line 989 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR_VARIABLE); yyless(0); }
 	YY_BREAK
 case 300:
 YY_RULE_SETUP
-#line 989 "seclang-scanner.ll"
+#line 990 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_COMBINED_SIZE(*driver.loc.back()); }
 	YY_BREAK
 case 301:
 YY_RULE_SETUP
-#line 990 "seclang-scanner.ll"
+#line 991 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_GET_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 302:
 YY_RULE_SETUP
-#line 991 "seclang-scanner.ll"
+#line 992 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS_GET_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 303:
 YY_RULE_SETUP
-#line 992 "seclang-scanner.ll"
+#line 993 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 304:
 YY_RULE_SETUP
-#line 993 "seclang-scanner.ll"
+#line 994 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 305:
 YY_RULE_SETUP
-#line 994 "seclang-scanner.ll"
+#line 995 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_POST_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 306:
 YY_RULE_SETUP
-#line 995 "seclang-scanner.ll"
+#line 996 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS_POST_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 307:
 YY_RULE_SETUP
-#line 996 "seclang-scanner.ll"
+#line 997 "seclang-scanner.ll"
 { return p::make_VARIABLE_AUTH_TYPE(*driver.loc.back()); }
 	YY_BREAK
 case 308:
 YY_RULE_SETUP
-#line 997 "seclang-scanner.ll"
+#line 998 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES_COMBINED_SIZE(*driver.loc.back()); }
 	YY_BREAK
 case 309:
 YY_RULE_SETUP
-#line 998 "seclang-scanner.ll"
+#line 999 "seclang-scanner.ll"
 { return p::make_VARIABLE_FULL_REQUEST_LENGTH(*driver.loc.back()); }
 	YY_BREAK
 case 310:
 YY_RULE_SETUP
-#line 999 "seclang-scanner.ll"
+#line 1000 "seclang-scanner.ll"
 { return p::make_VARIABLE_FULL_REQUEST(*driver.loc.back()); }
 	YY_BREAK
 case 311:
 YY_RULE_SETUP
-#line 1000 "seclang-scanner.ll"
+#line 1001 "seclang-scanner.ll"
 { return p::make_VARIABLE_INBOUND_DATA_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 312:
 YY_RULE_SETUP
-#line 1001 "seclang-scanner.ll"
+#line 1002 "seclang-scanner.ll"
 { return p::make_VARIABLE_MATCHED_VAR_NAME(*driver.loc.back()); }
 	YY_BREAK
 case 313:
 YY_RULE_SETUP
-#line 1002 "seclang-scanner.ll"
+#line 1003 "seclang-scanner.ll"
 { return p::make_VARIABLE_MATCHED_VAR(*driver.loc.back()); }
 	YY_BREAK
 case 314:
 YY_RULE_SETUP
-#line 1003 "seclang-scanner.ll"
+#line 1004 "seclang-scanner.ll"
 { return p::make_VARIABLE_MSC_PCRE_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 315:
 YY_RULE_SETUP
-#line 1004 "seclang-scanner.ll"
+#line 1005 "seclang-scanner.ll"
 { return p::make_VARIABLE_MSC_PCRE_LIMITS_EXCEEDED(*driver.loc.back()); }
 	YY_BREAK
 case 316:
 YY_RULE_SETUP
-#line 1005 "seclang-scanner.ll"
+#line 1006 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_BOUNDARY_QUOTED(*driver.loc.back()); }
 	YY_BREAK
 case 317:
 YY_RULE_SETUP
-#line 1006 "seclang-scanner.ll"
+#line 1007 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_BOUNDARY_WHITESPACE(*driver.loc.back()); }
 	YY_BREAK
 case 318:
 YY_RULE_SETUP
-#line 1007 "seclang-scanner.ll"
+#line 1008 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_CRLF_LF_LINES(*driver.loc.back()); }
 	YY_BREAK
 case 319:
 YY_RULE_SETUP
-#line 1008 "seclang-scanner.ll"
+#line 1009 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_DATA_AFTER(*driver.loc.back()); }
 	YY_BREAK
 case 320:
 YY_RULE_SETUP
-#line 1009 "seclang-scanner.ll"
+#line 1010 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_DATA_BEFORE(*driver.loc.back()); }
 	YY_BREAK
 case 321:
 YY_RULE_SETUP
-#line 1010 "seclang-scanner.ll"
+#line 1011 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_DUPLICATE_PART_HEADER(*driver.loc.back()); }
 	YY_BREAK
 case 322:
 YY_RULE_SETUP
-#line 1011 "seclang-scanner.ll"
+#line 1012 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_FILE_LIMIT_EXCEEDED(*driver.loc.back()); }
 	YY_BREAK
 case 323:
 YY_RULE_SETUP
-#line 1012 "seclang-scanner.ll"
+#line 1013 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MULTIPART_FILENAME(*driver.loc.back()); }
 	YY_BREAK
 case 324:
 YY_RULE_SETUP
-#line 1013 "seclang-scanner.ll"
+#line 1014 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_FILENAME(*driver.loc.back()); }
 	YY_BREAK
 case 325:
 YY_RULE_SETUP
-#line 1014 "seclang-scanner.ll"
+#line 1015 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MULTIPART_FILENAME_CHARSET(*driver.loc.back()); }
 	YY_BREAK
 case 326:
 YY_RULE_SETUP
-#line 1015 "seclang-scanner.ll"
+#line 1016 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_FILENAME_CHARSET(*driver.loc.back()); }
 	YY_BREAK
 case 327:
 YY_RULE_SETUP
-#line 1016 "seclang-scanner.ll"
+#line 1017 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MULTIPART_FILENAME_LANGUAGE(*driver.loc.back()); }
 	YY_BREAK
 case 328:
 YY_RULE_SETUP
-#line 1017 "seclang-scanner.ll"
+#line 1018 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_FILENAME_LANGUAGE(*driver.loc.back()); }
 	YY_BREAK
 case 329:
 YY_RULE_SETUP
-#line 1018 "seclang-scanner.ll"
+#line 1019 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_HEADER_FOLDING(*driver.loc.back()); }
 	YY_BREAK
 case 330:
 YY_RULE_SETUP
-#line 1019 "seclang-scanner.ll"
+#line 1020 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_HEADER_FOLDING(*driver.loc.back()); }
 	YY_BREAK
 case 331:
 YY_RULE_SETUP
-#line 1020 "seclang-scanner.ll"
+#line 1021 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_INVALID_HEADER_FOLDING(*driver.loc.back()); }
 	YY_BREAK
 case 332:
 YY_RULE_SETUP
-#line 1021 "seclang-scanner.ll"
+#line 1022 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_INVALID_PART(*driver.loc.back()); }
 	YY_BREAK
 case 333:
 YY_RULE_SETUP
-#line 1022 "seclang-scanner.ll"
+#line 1023 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_INVALID_QUOTING(*driver.loc.back()); }
 	YY_BREAK
 case 334:
 YY_RULE_SETUP
-#line 1023 "seclang-scanner.ll"
+#line 1024 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_LF_LINE(*driver.loc.back()); }
 	YY_BREAK
 case 335:
 YY_RULE_SETUP
-#line 1024 "seclang-scanner.ll"
+#line 1025 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_MISSING_SEMICOLON(*driver.loc.back()); }
 	YY_BREAK
 case 336:
 YY_RULE_SETUP
-#line 1025 "seclang-scanner.ll"
+#line 1026 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_SEMICOLON_MISSING(*driver.loc.back()); }
 	YY_BREAK
 case 337:
 YY_RULE_SETUP
-#line 1026 "seclang-scanner.ll"
+#line 1027 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MULTIPART_NAME(*driver.loc.back()); }
 	YY_BREAK
 case 338:
 YY_RULE_SETUP
-#line 1027 "seclang-scanner.ll"
+#line 1028 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_NAME(*driver.loc.back()); }
 	YY_BREAK
 case 339:
 YY_RULE_SETUP
-#line 1028 "seclang-scanner.ll"
+#line 1029 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_STRICT_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 340:
 YY_RULE_SETUP
-#line 1029 "seclang-scanner.ll"
+#line 1030 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_UNMATCHED_BOUNDARY(*driver.loc.back()); }
 	YY_BREAK
 case 341:
 YY_RULE_SETUP
-#line 1030 "seclang-scanner.ll"
+#line 1031 "seclang-scanner.ll"
 { return p::make_VARIABLE_OUTBOUND_DATA_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 342:
 YY_RULE_SETUP
-#line 1031 "seclang-scanner.ll"
+#line 1032 "seclang-scanner.ll"
 { return p::make_VARIABLE_PATH_INFO(*driver.loc.back()); }
 	YY_BREAK
 case 343:
 YY_RULE_SETUP
-#line 1032 "seclang-scanner.ll"
+#line 1033 "seclang-scanner.ll"
 { return p::make_VARIABLE_QUERY_STRING(*driver.loc.back()); }
 	YY_BREAK
 case 344:
 YY_RULE_SETUP
-#line 1033 "seclang-scanner.ll"
+#line 1034 "seclang-scanner.ll"
 { return p::make_VARIABLE_REMOTE_ADDR(*driver.loc.back()); }
 	YY_BREAK
 case 345:
 YY_RULE_SETUP
-#line 1034 "seclang-scanner.ll"
+#line 1035 "seclang-scanner.ll"
 { return p::make_VARIABLE_REMOTE_HOST(*driver.loc.back()); }
 	YY_BREAK
 case 346:
 YY_RULE_SETUP
-#line 1035 "seclang-scanner.ll"
+#line 1036 "seclang-scanner.ll"
 { return p::make_VARIABLE_REMOTE_PORT(*driver.loc.back()); }
 	YY_BREAK
 case 347:
 YY_RULE_SETUP
-#line 1036 "seclang-scanner.ll"
+#line 1037 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQBODY_ERROR_MSG(*driver.loc.back()); }
 	YY_BREAK
 case 348:
 YY_RULE_SETUP
-#line 1037 "seclang-scanner.ll"
+#line 1038 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQBODY_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 349:
 YY_RULE_SETUP
-#line 1038 "seclang-scanner.ll"
+#line 1039 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQBODY_PROCESSOR_ERROR_MSG(*driver.loc.back()); }
 	YY_BREAK
 case 350:
 YY_RULE_SETUP
-#line 1039 "seclang-scanner.ll"
+#line 1040 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQBODY_PROCESSOR_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 351:
 YY_RULE_SETUP
-#line 1040 "seclang-scanner.ll"
+#line 1041 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQBODY_PROCESSOR(*driver.loc.back()); }
 	YY_BREAK
 case 352:
 YY_RULE_SETUP
-#line 1041 "seclang-scanner.ll"
+#line 1042 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_BASENAME(*driver.loc.back()); }
 	YY_BREAK
 case 353:
 YY_RULE_SETUP
-#line 1042 "seclang-scanner.ll"
+#line 1043 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_BODY_LENGTH(*driver.loc.back()); }
 	YY_BREAK
 case 354:
 YY_RULE_SETUP
-#line 1043 "seclang-scanner.ll"
+#line 1044 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_BODY(*driver.loc.back()); }
 	YY_BREAK
 case 355:
 YY_RULE_SETUP
-#line 1044 "seclang-scanner.ll"
+#line 1045 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_FILE_NAME(*driver.loc.back()); }
 	YY_BREAK
 case 356:
 YY_RULE_SETUP
-#line 1045 "seclang-scanner.ll"
+#line 1046 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_HEADERS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 357:
 YY_RULE_SETUP
-#line 1046 "seclang-scanner.ll"
+#line 1047 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_REQUEST_HEADERS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 358:
 YY_RULE_SETUP
-#line 1047 "seclang-scanner.ll"
+#line 1048 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_LINE(*driver.loc.back()); }
 	YY_BREAK
 case 359:
 YY_RULE_SETUP
-#line 1048 "seclang-scanner.ll"
+#line 1049 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_METHOD(*driver.loc.back()); }
 	YY_BREAK
 case 360:
 YY_RULE_SETUP
-#line 1049 "seclang-scanner.ll"
+#line 1050 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_PROTOCOL(*driver.loc.back()); }
 	YY_BREAK
 case 361:
 YY_RULE_SETUP
-#line 1050 "seclang-scanner.ll"
+#line 1051 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_URI_RAW(*driver.loc.back()); }
 	YY_BREAK
 case 362:
 YY_RULE_SETUP
-#line 1051 "seclang-scanner.ll"
+#line 1052 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_URI(*driver.loc.back()); }
 	YY_BREAK
 case 363:
 YY_RULE_SETUP
-#line 1052 "seclang-scanner.ll"
+#line 1053 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_BODY(*driver.loc.back()); }
 	YY_BREAK
 case 364:
 YY_RULE_SETUP
-#line 1053 "seclang-scanner.ll"
+#line 1054 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_CONTENT_LENGTH(*driver.loc.back()); }
 	YY_BREAK
 case 365:
 YY_RULE_SETUP
-#line 1054 "seclang-scanner.ll"
+#line 1055 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_CONTENT_TYPE(*driver.loc.back()); }
 	YY_BREAK
 case 366:
 YY_RULE_SETUP
-#line 1055 "seclang-scanner.ll"
+#line 1056 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_HEADERS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 367:
 YY_RULE_SETUP
-#line 1056 "seclang-scanner.ll"
+#line 1057 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_RESPONSE_HEADERS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 368:
 YY_RULE_SETUP
-#line 1057 "seclang-scanner.ll"
+#line 1058 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_PROTOCOL(*driver.loc.back()); }
 	YY_BREAK
 case 369:
 YY_RULE_SETUP
-#line 1058 "seclang-scanner.ll"
+#line 1059 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_STATUS(*driver.loc.back()); }
 	YY_BREAK
 case 370:
 YY_RULE_SETUP
-#line 1059 "seclang-scanner.ll"
+#line 1060 "seclang-scanner.ll"
 { return p::make_VARIABLE_SERVER_ADDR(*driver.loc.back()); }
 	YY_BREAK
 case 371:
 YY_RULE_SETUP
-#line 1060 "seclang-scanner.ll"
+#line 1061 "seclang-scanner.ll"
 { return p::make_VARIABLE_SERVER_NAME(*driver.loc.back()); }
 	YY_BREAK
 case 372:
 YY_RULE_SETUP
-#line 1061 "seclang-scanner.ll"
+#line 1062 "seclang-scanner.ll"
 { return p::make_VARIABLE_SERVER_PORT(*driver.loc.back()); }
 	YY_BREAK
 case 373:
 YY_RULE_SETUP
-#line 1062 "seclang-scanner.ll"
+#line 1063 "seclang-scanner.ll"
 { return p::make_VARIABLE_SESSION_ID(*driver.loc.back()); }
 	YY_BREAK
 case 374:
 YY_RULE_SETUP
-#line 1063 "seclang-scanner.ll"
+#line 1064 "seclang-scanner.ll"
 { return p::make_VARIABLE_UNIQUE_ID(*driver.loc.back()); }
 	YY_BREAK
 case 375:
 YY_RULE_SETUP
-#line 1064 "seclang-scanner.ll"
+#line 1065 "seclang-scanner.ll"
 { return p::make_VARIABLE_URL_ENCODED_ERROR(*driver.loc.back()); }
 	YY_BREAK
 case 376:
 YY_RULE_SETUP
-#line 1065 "seclang-scanner.ll"
+#line 1066 "seclang-scanner.ll"
 { return p::make_VARIABLE_USER_ID(*driver.loc.back()); }
 	YY_BREAK
 case 377:
 YY_RULE_SETUP
-#line 1066 "seclang-scanner.ll"
+#line 1067 "seclang-scanner.ll"
 { return p::make_VARIABLE_WEB_APP_ID(*driver.loc.back()); }
 	YY_BREAK
 case 378:
 YY_RULE_SETUP
-#line 1067 "seclang-scanner.ll"
+#line 1068 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS(*driver.loc.back()); }
 	YY_BREAK
 case 379:
 YY_RULE_SETUP
-#line 1068 "seclang-scanner.ll"
+#line 1069 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS(*driver.loc.back()); }
 	YY_BREAK
 case 380:
 YY_RULE_SETUP
-#line 1069 "seclang-scanner.ll"
+#line 1070 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_GET(*driver.loc.back()); }
 	YY_BREAK
 case 381:
 YY_RULE_SETUP
-#line 1070 "seclang-scanner.ll"
+#line 1071 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS_GET(*driver.loc.back()); }
 	YY_BREAK
 case 382:
 YY_RULE_SETUP
-#line 1071 "seclang-scanner.ll"
+#line 1072 "seclang-scanner.ll"
 { return p::make_VARIABLE_ARGS_POST(*driver.loc.back()); }
 	YY_BREAK
 case 383:
 YY_RULE_SETUP
-#line 1072 "seclang-scanner.ll"
+#line 1073 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_ARGS_POST(*driver.loc.back()); }
 	YY_BREAK
 case 384:
 YY_RULE_SETUP
-#line 1073 "seclang-scanner.ll"
+#line 1074 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES_SIZES(*driver.loc.back()); }
 	YY_BREAK
 case 385:
 YY_RULE_SETUP
-#line 1074 "seclang-scanner.ll"
+#line 1075 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_FILES_SIZES(*driver.loc.back()); }
 	YY_BREAK
 case 386:
 YY_RULE_SETUP
-#line 1075 "seclang-scanner.ll"
+#line 1076 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 387:
 YY_RULE_SETUP
-#line 1076 "seclang-scanner.ll"
+#line 1077 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_FILES_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 388:
 YY_RULE_SETUP
-#line 1077 "seclang-scanner.ll"
+#line 1078 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES_TMP_CONTENT(*driver.loc.back()); }
 	YY_BREAK
 case 389:
 YY_RULE_SETUP
-#line 1078 "seclang-scanner.ll"
+#line 1079 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_FILES_TMP_CONTENT(*driver.loc.back()); }
 	YY_BREAK
 case 390:
 YY_RULE_SETUP
-#line 1079 "seclang-scanner.ll"
+#line 1080 "seclang-scanner.ll"
 { return p::make_VARIABLE_MATCHED_VARS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 391:
 YY_RULE_SETUP
-#line 1080 "seclang-scanner.ll"
+#line 1081 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MATCHED_VARS_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 392:
 YY_RULE_SETUP
-#line 1081 "seclang-scanner.ll"
+#line 1082 "seclang-scanner.ll"
 { return p::make_VARIABLE_MATCHED_VARS(*driver.loc.back()); }
 	YY_BREAK
 case 393:
 YY_RULE_SETUP
-#line 1082 "seclang-scanner.ll"
+#line 1083 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MATCHED_VARS(*driver.loc.back()); }
 	YY_BREAK
 case 394:
 YY_RULE_SETUP
-#line 1083 "seclang-scanner.ll"
+#line 1084 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES(*driver.loc.back()); }
 	YY_BREAK
 case 395:
 YY_RULE_SETUP
-#line 1084 "seclang-scanner.ll"
+#line 1085 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_FILES(*driver.loc.back()); }
 	YY_BREAK
 case 396:
 YY_RULE_SETUP
-#line 1085 "seclang-scanner.ll"
+#line 1086 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_COOKIES(*driver.loc.back()); }
 	YY_BREAK
 case 397:
 YY_RULE_SETUP
-#line 1086 "seclang-scanner.ll"
+#line 1087 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_REQUEST_COOKIES(*driver.loc.back()); }
 	YY_BREAK
 case 398:
 YY_RULE_SETUP
-#line 1087 "seclang-scanner.ll"
+#line 1088 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 399:
 YY_RULE_SETUP
-#line 1088 "seclang-scanner.ll"
+#line 1089 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_REQUEST_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 400:
 YY_RULE_SETUP
-#line 1089 "seclang-scanner.ll"
+#line 1090 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESPONSE_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 401:
 YY_RULE_SETUP
-#line 1090 "seclang-scanner.ll"
+#line 1091 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_RESPONSE_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 402:
 YY_RULE_SETUP
-#line 1091 "seclang-scanner.ll"
+#line 1092 "seclang-scanner.ll"
 { return p::make_VARIABLE_GEO(*driver.loc.back()); }
 	YY_BREAK
 case 403:
 YY_RULE_SETUP
-#line 1092 "seclang-scanner.ll"
+#line 1093 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_GEO(*driver.loc.back()); }
 	YY_BREAK
 case 404:
 YY_RULE_SETUP
-#line 1093 "seclang-scanner.ll"
+#line 1094 "seclang-scanner.ll"
 { return p::make_VARIABLE_REQUEST_COOKIES_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 405:
 YY_RULE_SETUP
-#line 1094 "seclang-scanner.ll"
+#line 1095 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_REQUEST_COOKIES_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 406:
 YY_RULE_SETUP
-#line 1095 "seclang-scanner.ll"
+#line 1096 "seclang-scanner.ll"
 { return p::make_VARIABLE_MULTIPART_PART_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 407:
 YY_RULE_SETUP
-#line 1096 "seclang-scanner.ll"
+#line 1097 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_MULTIPART_PART_HEADERS(*driver.loc.back()); }
 	YY_BREAK
 case 408:
 YY_RULE_SETUP
-#line 1097 "seclang-scanner.ll"
+#line 1098 "seclang-scanner.ll"
 { return p::make_VARIABLE_RULE(*driver.loc.back()); }
 	YY_BREAK
 case 409:
 YY_RULE_SETUP
-#line 1098 "seclang-scanner.ll"
+#line 1099 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_RULE(*driver.loc.back()); }
 	YY_BREAK
 case 410:
 YY_RULE_SETUP
-#line 1099 "seclang-scanner.ll"
+#line 1100 "seclang-scanner.ll"
 { return p::make_VARIABLE_FILES_TMP_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 411:
 YY_RULE_SETUP
-#line 1100 "seclang-scanner.ll"
+#line 1101 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_VARIABLE_FILES_TMP_NAMES(*driver.loc.back()); }
 	YY_BREAK
 case 412:
 YY_RULE_SETUP
-#line 1101 "seclang-scanner.ll"
+#line 1102 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_XML(*driver.loc.back()); }
 	YY_BREAK
 case 413:
 YY_RULE_SETUP
-#line 1102 "seclang-scanner.ll"
+#line 1103 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_RUN_TIME_VAR_XML(*driver.loc.back()); }
 	YY_BREAK
 case 414:
 YY_RULE_SETUP
-#line 1103 "seclang-scanner.ll"
+#line 1104 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_ENV(*driver.loc.back()); }
 	YY_BREAK
 case 415:
 YY_RULE_SETUP
-#line 1104 "seclang-scanner.ll"
+#line 1105 "seclang-scanner.ll"
 { BEGINX(EXPECTING_VAR_PARAMETER); return p::make_RUN_TIME_VAR_ENV(*driver.loc.back()); }
 	YY_BREAK
 case 416:
 YY_RULE_SETUP
-#line 1105 "seclang-scanner.ll"
+#line 1106 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_BLD(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 417:
 YY_RULE_SETUP
-#line 1106 "seclang-scanner.ll"
+#line 1107 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_DUR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 418:
 YY_RULE_SETUP
-#line 1107 "seclang-scanner.ll"
+#line 1108 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_HSV(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 419:
 YY_RULE_SETUP
-#line 1108 "seclang-scanner.ll"
+#line 1109 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_REMOTE_USER(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 420:
 YY_RULE_SETUP
-#line 1109 "seclang-scanner.ll"
+#line 1110 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_DAY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 421:
 YY_RULE_SETUP
-#line 1110 "seclang-scanner.ll"
+#line 1111 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_EPOCH(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 422:
 YY_RULE_SETUP
-#line 1111 "seclang-scanner.ll"
+#line 1112 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_HOUR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 423:
 YY_RULE_SETUP
-#line 1112 "seclang-scanner.ll"
+#line 1113 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_MIN(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 424:
 YY_RULE_SETUP
-#line 1113 "seclang-scanner.ll"
+#line 1114 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_MON(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 425:
 YY_RULE_SETUP
-#line 1114 "seclang-scanner.ll"
+#line 1115 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_SEC(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 426:
 YY_RULE_SETUP
-#line 1115 "seclang-scanner.ll"
+#line 1116 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_YEAR(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 427:
 YY_RULE_SETUP
-#line 1116 "seclang-scanner.ll"
+#line 1117 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 428:
 YY_RULE_SETUP
-#line 1117 "seclang-scanner.ll"
+#line 1118 "seclang-scanner.ll"
 { return p::make_RUN_TIME_VAR_TIME_WDAY(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 429:
 YY_RULE_SETUP
-#line 1120 "seclang-scanner.ll"
+#line 1121 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Variable VARIABLE_WEBSERVER_ERROR_LOG is not supported by libModSecurity", ""); throw p::syntax_error(*driver.loc.back(), "");}
 	YY_BREAK
 case 430:
 YY_RULE_SETUP
-#line 1121 "seclang-scanner.ll"
+#line 1122 "seclang-scanner.ll"
 { return p::make_VARIABLE_GLOBAL(*driver.loc.back()); }
 	YY_BREAK
 case 431:
 YY_RULE_SETUP
-#line 1122 "seclang-scanner.ll"
+#line 1123 "seclang-scanner.ll"
 { return p::make_VARIABLE_IP(*driver.loc.back()); }
 	YY_BREAK
 case 432:
 YY_RULE_SETUP
-#line 1123 "seclang-scanner.ll"
+#line 1124 "seclang-scanner.ll"
 { return p::make_VARIABLE_RESOURCE(*driver.loc.back()); }
 	YY_BREAK
 case 433:
 YY_RULE_SETUP
-#line 1124 "seclang-scanner.ll"
+#line 1125 "seclang-scanner.ll"
 { return p::make_VARIABLE_SESSION(*driver.loc.back()); }
 	YY_BREAK
 case 434:
 YY_RULE_SETUP
-#line 1125 "seclang-scanner.ll"
+#line 1126 "seclang-scanner.ll"
 { return p::make_VARIABLE_STATUS(*driver.loc.back()); }
 	YY_BREAK
 case 435:
 YY_RULE_SETUP
-#line 1126 "seclang-scanner.ll"
+#line 1127 "seclang-scanner.ll"
 { return p::make_VARIABLE_STATUS_LINE(*driver.loc.back()); }
 	YY_BREAK
 case 436:
 YY_RULE_SETUP
-#line 1127 "seclang-scanner.ll"
+#line 1128 "seclang-scanner.ll"
 { return p::make_VARIABLE_TX(*driver.loc.back()); }
 	YY_BREAK
 case 437:
 YY_RULE_SETUP
-#line 1128 "seclang-scanner.ll"
+#line 1129 "seclang-scanner.ll"
 { return p::make_VARIABLE_USER(*driver.loc.back()); }
 	YY_BREAK
 
 
 case 438:
 YY_RULE_SETUP
-#line 1132 "seclang-scanner.ll"
+#line 1133 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_GLOBAL(*driver.loc.back()); }
 	YY_BREAK
 case 439:
 YY_RULE_SETUP
-#line 1133 "seclang-scanner.ll"
+#line 1134 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_IP(*driver.loc.back()); }
 	YY_BREAK
 case 440:
 YY_RULE_SETUP
-#line 1134 "seclang-scanner.ll"
+#line 1135 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_RESOURCE(*driver.loc.back()); }
 	YY_BREAK
 case 441:
 YY_RULE_SETUP
-#line 1135 "seclang-scanner.ll"
+#line 1136 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_SESSION(*driver.loc.back()); }
 	YY_BREAK
 case 442:
 YY_RULE_SETUP
-#line 1136 "seclang-scanner.ll"
+#line 1137 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_TX(*driver.loc.back()); }
 	YY_BREAK
 case 443:
 YY_RULE_SETUP
-#line 1137 "seclang-scanner.ll"
+#line 1138 "seclang-scanner.ll"
 { BEGINX_(); return p::make_VARIABLE_USER(*driver.loc.back()); }
 	YY_BREAK
 
 
 case 444:
 YY_RULE_SETUP
-#line 1142 "seclang-scanner.ll"
+#line 1143 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS_PLUS(*driver.loc.back()); }
 	YY_BREAK
 case 445:
 YY_RULE_SETUP
-#line 1143 "seclang-scanner.ll"
+#line 1144 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS_MINUS(*driver.loc.back()); }
 	YY_BREAK
 case 446:
 YY_RULE_SETUP
-#line 1144 "seclang-scanner.ll"
+#line 1145 "seclang-scanner.ll"
 { BEGIN_ACTION_WAITING_CONTENT(); return p::make_SETVAR_OPERATION_EQUALS(*driver.loc.back()); }
 	YY_BREAK
 case 447:
 /* rule 447 can match eol */
 YY_RULE_SETUP
-#line 1145 "seclang-scanner.ll"
+#line 1146 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 448:
 /* rule 448 can match eol */
 YY_RULE_SETUP
-#line 1146 "seclang-scanner.ll"
+#line 1147 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 449:
 /* rule 449 can match eol */
 YY_RULE_SETUP
-#line 1147 "seclang-scanner.ll"
+#line 1148 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 0); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 450:
 /* rule 450 can match eol */
 YY_RULE_SETUP
-#line 1148 "seclang-scanner.ll"
+#line 1149 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 451:
 /* rule 451 can match eol */
 YY_RULE_SETUP
-#line 1149 "seclang-scanner.ll"
+#line 1150 "seclang-scanner.ll"
 { yyless(yyleng - 1); BEGIN_PREVIOUS(); return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 452:
 /* rule 452 can match eol */
 YY_RULE_SETUP
-#line 1150 "seclang-scanner.ll"
+#line 1151 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 453:
 /* rule 453 can match eol */
 YY_RULE_SETUP
-#line 1152 "seclang-scanner.ll"
+#line 1153 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 454:
 /* rule 454 can match eol */
 YY_RULE_SETUP
-#line 1153 "seclang-scanner.ll"
+#line 1154 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 455:
 YY_RULE_SETUP
-#line 1154 "seclang-scanner.ll"
+#line 1155 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(0); }
 	YY_BREAK
 case 456:
 YY_RULE_SETUP
-#line 1155 "seclang-scanner.ll"
+#line 1156 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(0); }
 	YY_BREAK
 case 457:
 YY_RULE_SETUP
-#line 1156 "seclang-scanner.ll"
+#line 1157 "seclang-scanner.ll"
 { BEGINX(LEXING_ERROR_ACTION); yyless(0); }
 	YY_BREAK
 
 
 case 458:
 YY_RULE_SETUP
-#line 1161 "seclang-scanner.ll"
+#line 1162 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 459:
 YY_RULE_SETUP
-#line 1162 "seclang-scanner.ll"
+#line 1163 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 460:
 YY_RULE_SETUP
-#line 1163 "seclang-scanner.ll"
+#line 1164 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 461:
 YY_RULE_SETUP
-#line 1164 "seclang-scanner.ll"
+#line 1165 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 0); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 462:
 YY_RULE_SETUP
-#line 1165 "seclang-scanner.ll"
+#line 1166 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 463:
 YY_RULE_SETUP
-#line 1166 "seclang-scanner.ll"
+#line 1167 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 464:
 YY_RULE_SETUP
-#line 1167 "seclang-scanner.ll"
+#line 1168 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 465:
 YY_RULE_SETUP
-#line 1168 "seclang-scanner.ll"
+#line 1169 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Invalid collection key selector: ", yytext); throw p::syntax_error(*driver.loc.back(), ""); }
 	YY_BREAK
 case 466:
 YY_RULE_SETUP
-#line 1169 "seclang-scanner.ll"
+#line 1170 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); return p::make_DICT_ELEMENT(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 467:
@@ -9214,7 +9215,7 @@ case 467:
 (yy_c_buf_p) = yy_cp -= 1;
 YY_DO_BEFORE_ACTION; /* set up yytext again */
 YY_RULE_SETUP
-#line 1170 "seclang-scanner.ll"
+#line 1171 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); return p::make_DICT_ELEMENT(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 468:
@@ -9222,515 +9223,515 @@ case 468:
 (yy_c_buf_p) = yy_cp -= 1;
 YY_DO_BEFORE_ACTION; /* set up yytext again */
 YY_RULE_SETUP
-#line 1171 "seclang-scanner.ll"
+#line 1172 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 2, yyleng-4), *driver.loc.back()); }
 	YY_BREAK
 case 469:
 YY_RULE_SETUP
-#line 1172 "seclang-scanner.ll"
+#line 1173 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Invalid collection key selector: ", yytext); throw p::syntax_error(*driver.loc.back(), ""); }
 	YY_BREAK
 case 470:
 /* rule 470 can match eol */
 YY_RULE_SETUP
-#line 1173 "seclang-scanner.ll"
+#line 1174 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); return p::make_DICT_ELEMENT(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 471:
 YY_RULE_SETUP
-#line 1175 "seclang-scanner.ll"
+#line 1176 "seclang-scanner.ll"
 { BEGIN_PREVIOUS(); yyless(yyleng - 1); return p::make_DICT_ELEMENT_REGEXP(std::string(yytext, 1, yyleng-2), *driver.loc.back()); }
 	YY_BREAK
 case 472:
 YY_RULE_SETUP
-#line 1177 "seclang-scanner.ll"
+#line 1178 "seclang-scanner.ll"
 { BEGINX(LEXING_ERROR_ACTION); yyless(0); }
 	YY_BREAK
 case 473:
 YY_RULE_SETUP
-#line 1178 "seclang-scanner.ll"
+#line 1179 "seclang-scanner.ll"
 { return p::make_QUOTATION_MARK(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 474:
 YY_RULE_SETUP
-#line 1184 "seclang-scanner.ll"
+#line 1185 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_GEOLOOKUP(*driver.loc.back()); }
 	YY_BREAK
 case 475:
 YY_RULE_SETUP
-#line 1185 "seclang-scanner.ll"
+#line 1186 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_UNCONDITIONAL_MATCH(*driver.loc.back()); }
 	YY_BREAK
 case 476:
 YY_RULE_SETUP
-#line 1186 "seclang-scanner.ll"
+#line 1187 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_DETECT_SQLI(*driver.loc.back()); }
 	YY_BREAK
 case 477:
 YY_RULE_SETUP
-#line 1187 "seclang-scanner.ll"
+#line 1188 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_DETECT_XSS(*driver.loc.back()); }
 	YY_BREAK
 case 478:
 YY_RULE_SETUP
-#line 1188 "seclang-scanner.ll"
+#line 1189 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_VALIDATE_URL_ENCODING(*driver.loc.back()); }
 	YY_BREAK
 case 479:
 YY_RULE_SETUP
-#line 1189 "seclang-scanner.ll"
+#line 1190 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_VALIDATE_UTF8_ENCODING(*driver.loc.back()); }
 	YY_BREAK
 
 
 case 480:
 YY_RULE_SETUP
-#line 1192 "seclang-scanner.ll"
+#line 1193 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_GEOLOOKUP(*driver.loc.back()); }
 	YY_BREAK
 case 481:
 YY_RULE_SETUP
-#line 1193 "seclang-scanner.ll"
+#line 1194 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_UNCONDITIONAL_MATCH(*driver.loc.back()); }
 	YY_BREAK
 case 482:
 YY_RULE_SETUP
-#line 1194 "seclang-scanner.ll"
+#line 1195 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_DETECT_SQLI(*driver.loc.back()); }
 	YY_BREAK
 case 483:
 YY_RULE_SETUP
-#line 1195 "seclang-scanner.ll"
+#line 1196 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_DETECT_XSS(*driver.loc.back()); }
 	YY_BREAK
 case 484:
 YY_RULE_SETUP
-#line 1196 "seclang-scanner.ll"
+#line 1197 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_VALIDATE_URL_ENCODING(*driver.loc.back()); }
 	YY_BREAK
 case 485:
 YY_RULE_SETUP
-#line 1197 "seclang-scanner.ll"
+#line 1198 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_TO_ACTIONS); return p::make_OPERATOR_VALIDATE_UTF8_ENCODING(*driver.loc.back()); }
 	YY_BREAK
 case 486:
 YY_RULE_SETUP
-#line 1198 "seclang-scanner.ll"
+#line 1199 "seclang-scanner.ll"
 { /* one blank after ! would tie with the catch-all below, which flex prefers, and start an implicit @rx; skip the blanks here */ return p::make_NOT(*driver.loc.back()); }
 	YY_BREAK
 
 
 case 487:
 YY_RULE_SETUP
-#line 1202 "seclang-scanner.ll"
+#line 1203 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_WITHIN(*driver.loc.back()); }
 	YY_BREAK
 case 488:
 YY_RULE_SETUP
-#line 1203 "seclang-scanner.ll"
+#line 1204 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_CONTAINS_WORD(*driver.loc.back()); }
 	YY_BREAK
 case 489:
 YY_RULE_SETUP
-#line 1204 "seclang-scanner.ll"
+#line 1205 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_CONTAINS(*driver.loc.back()); }
 	YY_BREAK
 case 490:
 YY_RULE_SETUP
-#line 1205 "seclang-scanner.ll"
+#line 1206 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_ENDS_WITH(*driver.loc.back()); }
 	YY_BREAK
 case 491:
 YY_RULE_SETUP
-#line 1206 "seclang-scanner.ll"
+#line 1207 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_EQ(*driver.loc.back()); }
 	YY_BREAK
 case 492:
 YY_RULE_SETUP
-#line 1207 "seclang-scanner.ll"
+#line 1208 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_GE(*driver.loc.back()); }
 	YY_BREAK
 case 493:
 YY_RULE_SETUP
-#line 1208 "seclang-scanner.ll"
+#line 1209 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_GT(*driver.loc.back()); }
 	YY_BREAK
 case 494:
 YY_RULE_SETUP
-#line 1209 "seclang-scanner.ll"
+#line 1210 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_IP_MATCH_FROM_FILE(*driver.loc.back()); }
 	YY_BREAK
 case 495:
 YY_RULE_SETUP
-#line 1210 "seclang-scanner.ll"
+#line 1211 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_IP_MATCH(*driver.loc.back()); }
 	YY_BREAK
 case 496:
 YY_RULE_SETUP
-#line 1211 "seclang-scanner.ll"
+#line 1212 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_LE(*driver.loc.back()); }
 	YY_BREAK
 case 497:
 YY_RULE_SETUP
-#line 1212 "seclang-scanner.ll"
+#line 1213 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_LT(*driver.loc.back()); }
 	YY_BREAK
 case 498:
 YY_RULE_SETUP
-#line 1213 "seclang-scanner.ll"
+#line 1214 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_PM_FROM_FILE(*driver.loc.back()); }
 	YY_BREAK
 case 499:
 YY_RULE_SETUP
-#line 1214 "seclang-scanner.ll"
+#line 1215 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_PM(*driver.loc.back()); }
 	YY_BREAK
 case 500:
 YY_RULE_SETUP
-#line 1215 "seclang-scanner.ll"
+#line 1216 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_RBL( *driver.loc.back()); }
 	YY_BREAK
 case 501:
 YY_RULE_SETUP
-#line 1216 "seclang-scanner.ll"
+#line 1217 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_RX(*driver.loc.back()); }
 	YY_BREAK
 case 502:
 YY_RULE_SETUP
-#line 1217 "seclang-scanner.ll"
+#line 1218 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_RX_GLOBAL(*driver.loc.back()); }
 	YY_BREAK
 case 503:
 YY_RULE_SETUP
-#line 1218 "seclang-scanner.ll"
+#line 1219 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_STR_EQ(*driver.loc.back()); }
 	YY_BREAK
 case 504:
 YY_RULE_SETUP
-#line 1219 "seclang-scanner.ll"
+#line 1220 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_STR_MATCH(*driver.loc.back()); }
 	YY_BREAK
 case 505:
 YY_RULE_SETUP
-#line 1220 "seclang-scanner.ll"
+#line 1221 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_BEGINS_WITH(*driver.loc.back()); }
 	YY_BREAK
 case 506:
 YY_RULE_SETUP
-#line 1221 "seclang-scanner.ll"
+#line 1222 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_INSPECT_FILE(*driver.loc.back()); }
 	YY_BREAK
 case 507:
 YY_RULE_SETUP
-#line 1222 "seclang-scanner.ll"
+#line 1223 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_FUZZY_HASH(*driver.loc.back()); }
 	YY_BREAK
 case 508:
 YY_RULE_SETUP
-#line 1223 "seclang-scanner.ll"
+#line 1224 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VALIDATE_BYTE_RANGE(*driver.loc.back()); }
 	YY_BREAK
 case 509:
 YY_RULE_SETUP
-#line 1224 "seclang-scanner.ll"
+#line 1225 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VALIDATE_DTD(*driver.loc.back()); }
 	YY_BREAK
 case 510:
 YY_RULE_SETUP
-#line 1225 "seclang-scanner.ll"
+#line 1226 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VALIDATE_HASH(*driver.loc.back()); }
 	YY_BREAK
 case 511:
 YY_RULE_SETUP
-#line 1226 "seclang-scanner.ll"
+#line 1227 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VALIDATE_SCHEMA(*driver.loc.back()); }
 	YY_BREAK
 case 512:
 YY_RULE_SETUP
-#line 1227 "seclang-scanner.ll"
+#line 1228 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VERIFY_CC(*driver.loc.back()); }
 	YY_BREAK
 case 513:
 YY_RULE_SETUP
-#line 1228 "seclang-scanner.ll"
+#line 1229 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VERIFY_CPF(*driver.loc.back()); }
 	YY_BREAK
 case 514:
 YY_RULE_SETUP
-#line 1229 "seclang-scanner.ll"
+#line 1230 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VERIFY_SSN(*driver.loc.back()); }
 	YY_BREAK
 case 515:
 YY_RULE_SETUP
-#line 1230 "seclang-scanner.ll"
+#line 1231 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_VERIFY_SVNR(*driver.loc.back()); }
 	YY_BREAK
 case 516:
 YY_RULE_SETUP
-#line 1231 "seclang-scanner.ll"
+#line 1232 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_GSB_LOOKUP(*driver.loc.back()); }
 	YY_BREAK
 case 517:
 YY_RULE_SETUP
-#line 1232 "seclang-scanner.ll"
+#line 1233 "seclang-scanner.ll"
 { BEGIN_PARAMETER(); return p::make_OPERATOR_RSUB(*driver.loc.back()); }
 	YY_BREAK
 case 518:
 YY_RULE_SETUP
-#line 1234 "seclang-scanner.ll"
+#line 1235 "seclang-scanner.ll"
 { return p::make_NOT(*driver.loc.back()); }
 	YY_BREAK
 case 519:
 YY_RULE_SETUP
-#line 1235 "seclang-scanner.ll"
+#line 1236 "seclang-scanner.ll"
 { BEGIN_NO_OP_INFORMED(); yyless(0); }
 	YY_BREAK
 
 
 case 520:
 YY_RULE_SETUP
-#line 1240 "seclang-scanner.ll"
+#line 1241 "seclang-scanner.ll"
 { BEGIN(EXPECTING_PARAMETER_ENDS_WITH_SPACE); }
 	YY_BREAK
 
 
 case 521:
 YY_RULE_SETUP
-#line 1244 "seclang-scanner.ll"
+#line 1245 "seclang-scanner.ll"
 { BEGIN(EXPECTING_PARAMETER_ENDS_WITH_QUOTE); }
 	YY_BREAK
 
 
 case 522:
 YY_RULE_SETUP
-#line 1248 "seclang-scanner.ll"
+#line 1249 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_PARAMETERS_TO_ACTIONS); }
 	YY_BREAK
 case 523:
 /* rule 523 can match eol */
 YY_RULE_SETUP
-#line 1249 "seclang-scanner.ll"
+#line 1250 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 524:
 /* rule 524 can match eol */
 YY_RULE_SETUP
-#line 1250 "seclang-scanner.ll"
+#line 1251 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 525:
 YY_RULE_SETUP
-#line 1254 "seclang-scanner.ll"
+#line 1255 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_PARAMETERS_TO_ACTIONS); }
 	YY_BREAK
 case 526:
 /* rule 526 can match eol */
 YY_RULE_SETUP
-#line 1255 "seclang-scanner.ll"
+#line 1256 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 527:
 YY_RULE_SETUP
-#line 1258 "seclang-scanner.ll"
+#line 1259 "seclang-scanner.ll"
 { BEGINX(EXPECTING_ACTION_PREDICATE_VARIABLE); }
 	YY_BREAK
 case 528:
 YY_RULE_SETUP
-#line 1259 "seclang-scanner.ll"
+#line 1260 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR); yyless(0); }
 	YY_BREAK
 
 
 case 529:
 YY_RULE_SETUP
-#line 1263 "seclang-scanner.ll"
+#line 1264 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_PARAMETERS_TO_ACTIONS); }
 	YY_BREAK
 case 530:
 /* rule 530 can match eol */
 YY_RULE_SETUP
-#line 1264 "seclang-scanner.ll"
+#line 1265 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 case 531:
 /* rule 531 can match eol */
 YY_RULE_SETUP
-#line 1265 "seclang-scanner.ll"
+#line 1266 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 532:
 YY_RULE_SETUP
-#line 1269 "seclang-scanner.ll"
+#line 1270 "seclang-scanner.ll"
 { BEGIN(TRANSACTION_FROM_OPERATOR_PARAMETERS_TO_ACTIONS); }
 	YY_BREAK
 case 533:
 /* rule 533 can match eol */
 YY_RULE_SETUP
-#line 1270 "seclang-scanner.ll"
+#line 1271 "seclang-scanner.ll"
 { return p::make_FREE_TEXT_QUOTE_MACRO_EXPANSION(yytext, *driver.loc.back()); }
 	YY_BREAK
 
 
 case 534:
 YY_RULE_SETUP
-#line 1274 "seclang-scanner.ll"
+#line 1275 "seclang-scanner.ll"
 { BEGINX(EXPECTING_ACTION_PREDICATE_VARIABLE); }
 	YY_BREAK
 case 535:
 YY_RULE_SETUP
-#line 1275 "seclang-scanner.ll"
+#line 1276 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR_VARIABLE); yyless(0); }
 	YY_BREAK
 
 
 case 536:
 YY_RULE_SETUP
-#line 1280 "seclang-scanner.ll"
+#line 1281 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 537:
 /* rule 537 can match eol */
 YY_RULE_SETUP
-#line 1282 "seclang-scanner.ll"
+#line 1283 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 538:
 /* rule 538 can match eol */
 YY_RULE_SETUP
-#line 1283 "seclang-scanner.ll"
+#line 1284 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 539:
 /* rule 539 can match eol */
 YY_RULE_SETUP
-#line 1284 "seclang-scanner.ll"
+#line 1285 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 540:
 /* rule 540 can match eol */
 YY_RULE_SETUP
-#line 1285 "seclang-scanner.ll"
+#line 1286 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 541:
 /* rule 541 can match eol */
 YY_RULE_SETUP
-#line 1287 "seclang-scanner.ll"
+#line 1288 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 542:
 /* rule 542 can match eol */
 YY_RULE_SETUP
-#line 1288 "seclang-scanner.ll"
+#line 1289 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 543:
 /* rule 543 can match eol */
 YY_RULE_SETUP
-#line 1289 "seclang-scanner.ll"
+#line 1290 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 544:
 /* rule 544 can match eol */
 YY_RULE_SETUP
-#line 1290 "seclang-scanner.ll"
+#line 1291 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 545:
 /* rule 545 can match eol */
 YY_RULE_SETUP
-#line 1292 "seclang-scanner.ll"
+#line 1293 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 546:
 /* rule 546 can match eol */
 YY_RULE_SETUP
-#line 1293 "seclang-scanner.ll"
+#line 1294 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 547:
 /* rule 547 can match eol */
 YY_RULE_SETUP
-#line 1294 "seclang-scanner.ll"
+#line 1295 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 548:
 /* rule 548 can match eol */
 YY_RULE_SETUP
-#line 1295 "seclang-scanner.ll"
+#line 1296 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ONLY_ONE); }
 	YY_BREAK
 case 549:
 YY_RULE_SETUP
-#line 1297 "seclang-scanner.ll"
+#line 1298 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 550:
 /* rule 550 can match eol */
 YY_RULE_SETUP
-#line 1299 "seclang-scanner.ll"
+#line 1300 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 551:
 /* rule 551 can match eol */
 YY_RULE_SETUP
-#line 1300 "seclang-scanner.ll"
+#line 1301 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 552:
 /* rule 552 can match eol */
 YY_RULE_SETUP
-#line 1302 "seclang-scanner.ll"
+#line 1303 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 553:
 /* rule 553 can match eol */
 YY_RULE_SETUP
-#line 1303 "seclang-scanner.ll"
+#line 1304 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 554:
 /* rule 554 can match eol */
 YY_RULE_SETUP
-#line 1304 "seclang-scanner.ll"
+#line 1305 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 555:
 /* rule 555 can match eol */
 YY_RULE_SETUP
-#line 1305 "seclang-scanner.ll"
+#line 1306 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 case 556:
 YY_RULE_SETUP
-#line 1307 "seclang-scanner.ll"
+#line 1308 "seclang-scanner.ll"
 { BEGIN(EXPECTING_ACTIONS_ENDS_WITH_DOUBLE_QUOTE); }
 	YY_BREAK
 
 
 case 557:
 YY_RULE_SETUP
-#line 1312 "seclang-scanner.ll"
+#line 1313 "seclang-scanner.ll"
 {  }
 	YY_BREAK
 case 558:
 /* rule 558 can match eol */
 YY_RULE_SETUP
-#line 1313 "seclang-scanner.ll"
+#line 1314 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 559:
 /* rule 559 can match eol */
 YY_RULE_SETUP
-#line 1314 "seclang-scanner.ll"
+#line 1315 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
@@ -9738,40 +9739,40 @@ YY_RULE_SETUP
 case 560:
 /* rule 560 can match eol */
 YY_RULE_SETUP
-#line 1318 "seclang-scanner.ll"
+#line 1319 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 561:
 /* rule 561 can match eol */
 YY_RULE_SETUP
-#line 1319 "seclang-scanner.ll"
+#line 1320 "seclang-scanner.ll"
 { driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 case 562:
 /* rule 562 can match eol */
 YY_RULE_SETUP
-#line 1320 "seclang-scanner.ll"
+#line 1321 "seclang-scanner.ll"
 { BEGIN(INITIAL); driver.loc.back()->lines(1); driver.loc.back()->step(); }
 	YY_BREAK
 
 case 563:
 YY_RULE_SETUP
-#line 1325 "seclang-scanner.ll"
+#line 1326 "seclang-scanner.ll"
 { BEGIN(LEXING_ERROR); yyless(0); }
 	YY_BREAK
 case 564:
 YY_RULE_SETUP
-#line 1327 "seclang-scanner.ll"
+#line 1328 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Invalid input: ", yytext); throw p::syntax_error(*driver.loc.back(), ""); }
 	YY_BREAK
 case 565:
 YY_RULE_SETUP
-#line 1328 "seclang-scanner.ll"
+#line 1329 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Expecting an action, got: ", yytext); throw p::syntax_error(*driver.loc.back(), ""); }
 	YY_BREAK
 case 566:
 YY_RULE_SETUP
-#line 1329 "seclang-scanner.ll"
+#line 1330 "seclang-scanner.ll"
 { driver.error (*driver.loc.back(), "Expecting a variable, got:  : ", yytext); throw p::syntax_error(*driver.loc.back(), ""); }
 	YY_BREAK
 case YY_STATE_EOF(INITIAL):
@@ -9810,7 +9811,7 @@ case YY_STATE_EOF(SETVAR_ACTION_QUOTED):
 case YY_STATE_EOF(SETVAR_ACTION_QUOTED_WAITING_COLLECTION_ELEM):
 case YY_STATE_EOF(SETVAR_ACTION_QUOTED_WAITING_OPERATION):
 case YY_STATE_EOF(SETVAR_ACTION_QUOTED_WAITING_CONTENT):
-#line 1332 "seclang-scanner.ll"
+#line 1333 "seclang-scanner.ll"
 {
     if (yyin) {
         fclose(yyin);
@@ -9828,7 +9829,7 @@ case YY_STATE_EOF(SETVAR_ACTION_QUOTED_WAITING_CONTENT):
 	YY_BREAK
 case 567:
 YY_RULE_SETUP
-#line 1348 "seclang-scanner.ll"
+#line 1349 "seclang-scanner.ll"
 {
     std::string err;
     const char *tmpStr = yytext + strlen("include");
@@ -9860,7 +9861,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 568:
 YY_RULE_SETUP
-#line 1377 "seclang-scanner.ll"
+#line 1378 "seclang-scanner.ll"
 {
     std::string err;
     const char *tmpStr = yytext + strlen("include");
@@ -9894,7 +9895,7 @@ YY_RULE_SETUP
 case 569:
 /* rule 569 can match eol */
 YY_RULE_SETUP
-#line 1407 "seclang-scanner.ll"
+#line 1408 "seclang-scanner.ll"
 {
     HttpsClient c;
     std::string key;
@@ -9933,10 +9934,10 @@ YY_RULE_SETUP
 	YY_BREAK
 case 570:
 YY_RULE_SETUP
-#line 1444 "seclang-scanner.ll"
+#line 1445 "seclang-scanner.ll"
 ECHO;
 	YY_BREAK
-#line 9940 "seclang-scanner.cc"
+#line 9941 "seclang-scanner.cc"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -11041,7 +11042,7 @@ void yyfree (void * ptr )
 
 /* %ok-for-header */
 
-#line 1444 "seclang-scanner.ll"
+#line 1445 "seclang-scanner.ll"
 
 
 namespace modsecurity {
