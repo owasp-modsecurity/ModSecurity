@@ -427,7 +427,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Issue 3505: empty regex ARGS:// in ctl:ruleRemoveTargetById must fail at config load",
+    "title": "Issue 3505: empty ARGS:// in ctl:ruleRemoveTargetById loads as a literal key, as on v3/master; other args still inspected (403)",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -443,7 +443,7 @@
         "Accept": "*/*",
         "Content-Length": "0"
       },
-      "uri": "/",
+      "uri": "/?a=test",
       "method": "GET",
       "body": [
         ""
@@ -458,8 +458,7 @@
       ]
     },
     "expected": {
-      "http_code": 200,
-      "parser_error": "Empty regex in ctl:ruleRemoveTargetById: ARGS://"
+      "http_code": 403
     },
     "rules": [
       "SecRuleEngine On",
@@ -470,7 +469,7 @@
   {
     "enabled": 1,
     "version_min": 300000,
-    "title": "Issue 3505: empty regex ARGS:// in ctl:ruleRemoveTargetByTag must fail at config load",
+    "title": "Issue 3505: empty ARGS:// in ctl:ruleRemoveTargetByTag loads as a literal key, as on v3/master; other args still inspected (403)",
     "client": {
       "ip": "200.249.12.31",
       "port": 123
@@ -486,7 +485,7 @@
         "Accept": "*/*",
         "Content-Length": "0"
       },
-      "uri": "/",
+      "uri": "/?a=test",
       "method": "GET",
       "body": [
         ""
@@ -501,8 +500,7 @@
       ]
     },
     "expected": {
-      "http_code": 200,
-      "parser_error": "Empty regex in ctl:ruleRemoveTargetByTag: ARGS://"
+      "http_code": 403
     },
     "rules": [
       "SecRuleEngine On",
