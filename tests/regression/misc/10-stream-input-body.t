@@ -155,15 +155,15 @@
 	  . "0\r\n\r\n",
 },
 
-# Past the limit the buffer grows by half, not by doubling: with SecRuleEngine
-# DetectionOnly and SecRequestBodyLimitAction Reject (from a <Location>, see
-# config/20-stream-input-over-limit.t) nothing stops reading at the limit, and
-# the stream holds the whole body. Chunks of 3000, 1000, 1000 and 2000 bytes,
-# limit 4096: 3001, 4097, then 6145 and 9217 (it used to be 8194, which the last
-# chunk still fitted in).
+# SecRuleEngine DetectionOnly with SecRequestBodyLimitAction Reject (from a
+# <Location>, see config/20-stream-input-over-limit.t): DetectionOnly never
+# interrupts, so Reject behaves as ProcessPartial and reading stops after the
+# bucket that goes over the limit, as in the case above. Chunks of 3000, 1000,
+# 1000 and 2000 bytes, limit 4096: the buffer grows to 3001, 4097 and 6145, and
+# the last chunk is not read into the stream.
 {
 	type => "misc",
-	comment => "STREAM_INPUT_BODY buffer grows by half past SecRequestBodyLimit (DetectionOnly with Reject, chunked)",
+	comment => "STREAM_INPUT_BODY buffer growth stops at SecRequestBodyLimit (DetectionOnly with Reject, chunked)",
 	conf => qq(
 		SecRuleEngine DetectionOnly
 		SecDebugLog $ENV{DEBUG_LOG}
@@ -174,10 +174,10 @@
 		<Location />
 			SecRequestBodyLimitAction Reject
 		</Location>
-		SecRule STREAM_INPUT_BODY "\@rx ^a{3000}b{1000}c{1000}d{2000}\$" "phase:2,log,pass,id:500307"
+		SecRule STREAM_INPUT_BODY "\@rx ^a{3000}b{1000}c{1000}\$" "phase:2,log,pass,id:500307"
 	),
 	match_log => {
-		debug => [ qr/Stream buffer resized to 3001 bytes\..*Stream buffer resized to 4097 bytes\..*Stream buffer resized to 6145 bytes\..*Stream buffer resized to 9217 bytes\./s, 1 ],
+		debug => [ qr/Stream buffer resized to 3001 bytes\..*Stream buffer resized to 4097 bytes\..*Stream buffer resized to 6145 bytes\.(?!.*Stream buffer resized)/s, 1 ],
 		error => [ qr/Pattern match .* at STREAM_INPUT_BODY\. .*id "500307"/, 1 ],
 		-error => [ qr/AddressSanitizer|exit signal/, 1 ],
 	},

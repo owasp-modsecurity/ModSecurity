@@ -61,6 +61,11 @@ typedef struct msc_parm msc_parm;
 #include "msc_lua.h"
 #endif
 
+/* The client chooses how many values match a rule, so the messages one rule
+ * logs in a transaction are bounded: at most this many, then one more that
+ * says further matches are not logged. */
+#define MSC_RULE_MESSAGE_LIMIT      100
+
 #define PHASE_REQUEST_HEADERS       1
 #define PHASE_REQUEST_BODY          2
 #define PHASE_RESPONSE_HEADERS      3
@@ -372,7 +377,10 @@ struct modsec_rec {
 
     apr_pool_t          *msc_reqbody_mp;             /* this is where chunks are allocated from  */
     apr_array_header_t  *msc_reqbody_chunks;         /* data chunks when stored in memory        */
-    unsigned int         msc_reqbody_length;         /* the amount of data received              */
+    unsigned int         msc_reqbody_length;         /* the amount of data stored in memory      */
+                                                     /* (before any switch to disk)              */
+    apr_size_t           msc_reqbody_stored_length;  /* the amount of data stored, in memory     */
+                                                     /* or on disk (REQUEST_BODY_LENGTH)         */
     int                  msc_reqbody_chunk_position; /* used when retrieving the body            */
     unsigned int         msc_reqbody_chunk_offset;   /* offset of the chunk currently in use     */
     msc_data_chunk      *msc_reqbody_chunk_current;  /* current chunk                            */
@@ -490,6 +498,16 @@ struct modsec_rec {
 
     /* phase RESPONSE_HEADERS has run (output_filter_process_headers()) */
     unsigned int         of_headers_processed;
+
+    /* The request whose response the output filter is processing, while
+     * phases 3 and 4 run with msr->r set to the first request
+     * (process_response_phase()); NULL otherwise. */
+    request_rec         *r_response;
+    /* messages logged per rule (chain starter) in this transaction,
+     * see MSC_RULE_MESSAGE_LIMIT */
+    apr_hash_t          *rule_message_counts;
+    /* the rules in matched_rules, so each is saved once */
+    apr_hash_t          *matched_rules_seen;
 };
 
 struct directory_config {
@@ -723,6 +741,21 @@ int msr_global_mutex_unlock(modsec_rec* msr, apr_global_mutex_t* lock, const cha
 /* Engine functions */
 
 msc_engine DSOLOCAL *modsecurity_create(apr_pool_t *mp, int processing_mode);
+
+/* The body limit actions a transaction runs with. In DetectionOnly the
+ * engine never interrupts on SecRequestBodyLimit / SecResponseBodyLimit, so a
+ * configured Reject behaves as ProcessPartial there; the configured value is kept, so that it holds again once the
+ * engine is On (SecRuleEngine On in a child context, ctl:ruleEngine=On).
+ */
+static APR_INLINE int msc_reqbody_limit_action(const modsec_rec *msr) {
+    return (msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY)
+        ? REQUEST_BODY_LIMIT_ACTION_PARTIAL : msr->txcfg->if_limit_action;
+}
+
+static APR_INLINE int msc_resbody_limit_action(const modsec_rec *msr) {
+    return (msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY)
+        ? RESPONSE_BODY_LIMIT_ACTION_PARTIAL : msr->txcfg->of_limit_action;
+}
 
 int DSOLOCAL modsecurity_init(msc_engine *msce, apr_pool_t *mp);
 

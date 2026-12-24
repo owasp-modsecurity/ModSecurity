@@ -121,13 +121,59 @@
 	output => "&caret;&hyphen;&tilde;",
 	ret => 0,
 },
-# Prefix collisions must not decode (v3 regression; v2 was already correct).
+# Prefix collisions must not decode (v3 regression; v2 was already correct) ...
 {
 	type => "tfn",
 	name => "htmlEntityDecode",
-	input => "&ltest;&amped;&gtfoo;",
-	output => "&ltest;&amped;&gtfoo;",
+	input => "&colonfoo;&lparx&solidus;&apostle",
+	output => "&colonfoo;&lparx&solidus;&apostle",
 	ret => 0,
+},
+# ... except for the names the specification also lists without the semicolon:
+# those end where the name is complete, whatever follows.
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&ltest;&amped;&gtfoo;&quotx&nbspx&shy1",
+	output => "<est;&ed;>foo;\"x\xa0x\xad1",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&ltscript src=//evil.example/x.js&gt&LT/script&GT",
+	output => "<script src=//evil.example/x.js></script>",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&lt1&nbspa&shyb&amplt;&Ltx&QUOTy",
+	output => "<1\xa0a\xadb&lt;<x\"y",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&colonx&lparx;&l&ltt&lte=10&gte=5&ltimes;",
+	output => "&colonx&lparx;&l<t<e=10>e=5<imes;",
+	ret => 1,
+},
+# Same element with and without semicolons must decode identically
+# (html.unescape() and browsers see the same markup in both).
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&lt;iframe src=//evil.example/&gt;&lt;/iframe&gt;",
+	output => "<iframe src=//evil.example/></iframe>",
+	ret => 1,
+},
+{
+	type => "tfn",
+	name => "htmlEntityDecode",
+	input => "&ltiframe src=//evil.example/&gt&lt/iframe&gt",
+	output => "<iframe src=//evil.example/></iframe>",
+	ret => 1,
 },
 
 ### Case-insensitive lookup (preserved from prior behavior)

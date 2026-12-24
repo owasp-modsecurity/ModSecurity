@@ -225,6 +225,7 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
     int filter_debug_level = 0;
     char str1[1024] = "";
     char str2[1256] = "";
+    apr_pool_t *mptmp = NULL, *mplog = NULL;
 
     /* Find the logging FD and determine the logging level from configuration. */
     if (dcfg != NULL) {
@@ -257,12 +258,23 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
         }
     }
 
+    /* A message for the error log takes copies of the host name and of the
+     * URI. The strings built below are not needed once it has been written
+     * (the error log hook and msr->alerts keep their own copies), so do not
+     * let one set per alert pile up in the transaction pool. Debug log
+     * lines are left alone: a pool for each of them would cost too much.
+     */
+    mplog = msr->mp;
+    if (level <= 3) {
+        if (apr_pool_create(&mptmp, msr->mp) == APR_SUCCESS) mplog = mptmp;
+    }
+
     /* Construct the log entry. */
     apr_snprintf(str2, sizeof(str2), 
         "[%s] [%s/sid#%pp][rid#%pp][%s][%d] %s\n",
-        current_logtime(msr->mp), ap_get_server_name(r), (r->server),
-        r, ((r->uri == NULL) ? "" : log_escape_nq(msr->mp, r->uri)),
-        level, (fixup ? log_escape_nq(msr->mp, str1) : str1));
+        current_logtime(mplog), ap_get_server_name(r), (r->server),
+        r, ((r->uri == NULL) ? "" : log_escape_nq(mplog, r->uri)),
+        level, (fixup ? log_escape_nq(mplog, str1) : str1));
 
     /* Write to the debug log. */
     if ((debuglog_fd != NULL)&&(level <= filter_debug_level)) {
@@ -277,14 +289,14 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
         char *hostname = (char *)msr->hostname;
 
         if (unique_id != NULL) {
-            unique_id = apr_psprintf(msr->mp, " [unique_id \"%s\"]",
-                log_escape(msr->mp, unique_id));
+            unique_id = apr_psprintf(mplog, " [unique_id \"%s\"]",
+                log_escape(mplog, unique_id));
         }
         else unique_id = "";
 
         if (hostname != NULL) {
-            hostname = apr_psprintf(msr->mp, " [hostname \"%s\"]",
-                log_escape(msr->mp, hostname));
+            hostname = apr_psprintf(mplog, " [hostname \"%s\"]",
+                log_escape(mplog, hostname));
         }
         else hostname = "";
 
@@ -292,10 +304,10 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
 #if !(defined(VERSION_STANDALONE))
   #if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 2
 	ap_log_rerror(APLOG_MARK, APLOG_ERR | APLOG_NOERRNO, 0, r,
-            "ModSecurity: %s%s [uri \"%s\"]%s", str1, hostname, log_escape(msr->mp, r->uri), unique_id);
+            "ModSecurity: %s%s [uri \"%s\"]%s", str1, hostname, log_escape(mplog, r->uri), unique_id);
   #else
         ap_log_error(APLOG_MARK, APLOG_ERR | APLOG_NOERRNO, 0, r->server,
-            "ModSecurity: %s%s [uri \"%s\"]%s", str1, hostname, log_escape(msr->mp, r->uri), unique_id);
+            "ModSecurity: %s%s [uri \"%s\"]%s", str1, hostname, log_escape(mplog, r->uri), unique_id);
   #endif
 /* Standalone module must use original format string for logging with explicit
  * "[client %s]" to log client IP address (no Apache to implicitly add this) */
@@ -303,11 +315,11 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
   #if AP_SERVER_MAJORVERSION_NUMBER > 1 && AP_SERVER_MINORVERSION_NUMBER > 2
 	ap_log_rerror(APLOG_MARK, APLOG_ERR | APLOG_NOERRNO, 0, r,
             "[client %s] ModSecurity: %s%s [uri \"%s\"]%s", r->useragent_ip ? r->useragent_ip : r->connection->client_ip, str1,
-            hostname, log_escape(msr->mp, r->uri), unique_id);
+            hostname, log_escape(mplog, r->uri), unique_id);
   #else
         ap_log_error(APLOG_MARK, APLOG_ERR | APLOG_NOERRNO, 0, r->server,
             "[client %s] ModSecurity: %s%s [uri \"%s\"]%s", msr->remote_addr ? msr->remote_addr : r->connection->remote_ip, str1,
-            hostname, log_escape(msr->mp, r->uri), unique_id);
+            hostname, log_escape(mplog, r->uri), unique_id);
   #endif
 #endif
 
@@ -318,6 +330,8 @@ static void internal_log_ex(request_rec *r, directory_config *dcfg, modsec_rec *
             *(const char **)apr_array_push(msr->alerts) = apr_pstrdup(msr->mp, str1);
         }
     }
+
+    if (mptmp != NULL) apr_pool_destroy(mptmp);
 
     return;
 }

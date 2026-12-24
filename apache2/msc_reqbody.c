@@ -87,6 +87,7 @@ apr_status_t modsecurity_request_body_start(modsec_rec *msr, char **error_msg) {
     assert(error_msg != NULL);
     *error_msg = NULL;
     msr->msc_reqbody_length = 0;
+    msr->msc_reqbody_stored_length = 0;
     msr->stream_input_length = 0;
 
     /* Create a separate memory pool that will be used
@@ -320,6 +321,7 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 {
     assert(msr != NULL);
     assert(error_msg != NULL);
+    apr_status_t rc;
     *error_msg = NULL;
 
     /* If we have a processor for this request body send
@@ -425,9 +427,9 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 
         msr->msc_reqbody_error = 1;
 
-        if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT))   {
+        if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT))   {
             return -5;
-        } else if (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)  {
+        } else if (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)  {
             if(msr->txcfg->is_enabled == MODSEC_ENABLED)
                 return -5;
         }
@@ -435,26 +437,36 @@ apr_status_t modsecurity_request_body_store(modsec_rec *msr,
 
     /* Store data. */
     if (msr->msc_reqbody_storage == MSC_REQBODY_MEMORY) {
-        return modsecurity_request_body_store_memory(msr, data, length, error_msg);
+        rc = modsecurity_request_body_store_memory(msr, data, length, error_msg);
     }
     else
         if (msr->msc_reqbody_storage == MSC_REQBODY_DISK) {
-        return modsecurity_request_body_store_disk(msr, data, length, error_msg);
+        rc = modsecurity_request_body_store_disk(msr, data, length, error_msg);
+    }
+    else {
+        /* Should never happen. */
+        *error_msg = apr_psprintf(msr->mp, "Internal error, unknown value for msc_reqbody_storage: %u",
+            msr->msc_reqbody_storage);
+        return -1;
     }
 
-    /* Should never happen. */
-    *error_msg = apr_psprintf(msr->mp, "Internal error, unknown value for msc_reqbody_storage: %u",
-        msr->msc_reqbody_storage);
-    return -1;
+    /* msc_reqbody_length counts only the data kept in memory; this
+     * counts the data written to disk too.
+     */
+    if (rc > 0) {
+        msr->msc_reqbody_stored_length += length;
+    }
+
+    return rc;
 }
 
 /* The next size of the STREAM_INPUT_BODY buffer when it is full (see
  * modsecurity_request_body_to_stream()): doubled while the data fits in the
- * limit, but not past the limit; grown by half once the data is over it. An
- * over-limit body that is read to its end (SecRuleEngine DetectionOnly from a
- * parent context with SecRequestBodyLimitAction Reject in a child context;
- * in one context Reject becomes ProcessPartial) then peaks at about 1.5 times
- * its size at most, instead of 2. Returns 0 when the size would overflow; the caller raises the
+ * limit, but not past the limit; grown by half once the data is over it, so
+ * that the buffer stays at about 1.5 times the data at most, instead of 2.
+ * (Reading stops after the bucket that goes over the limit: ProcessPartial,
+ * and DetectionOnly, which treats Reject as ProcessPartial; see
+ * msc_reqbody_limit_action().) Returns 0 when the size would overflow; the caller raises the
  * result to what is needed.
  */
 static apr_size_t stream_input_next_size(apr_size_t allocated, apr_size_t needed,
@@ -658,6 +670,7 @@ static apr_status_t modsecurity_request_body_end_raw(modsec_rec *msr, char **err
 
     if(msr->txcfg->reqbody_limit > 0 && msr->txcfg->reqbody_limit < msr->msc_reqbody_length)    {
         msr->msc_reqbody_length = msr->txcfg->reqbody_limit;
+        msr->msc_reqbody_stored_length = msr->txcfg->reqbody_limit;
     }
 
     return 1;
@@ -755,27 +768,33 @@ apr_status_t modsecurity_request_body_end(modsec_rec *msr, char **error_msg) {
         }
         // TODO: All these below need to be registered in the same way as above
         else if (strcmp(msr->msc_reqbody_processor, "MULTIPART") == 0) {
+            /* Neither error aborts the transaction: it is reported through
+             * REQBODY_ERROR and the MULTIPART_* variables, so the rules in
+             * phase REQUEST_BODY decide what to do with it.
+             * The arguments are retrieved even when multipart_complete()
+             * fails (e.g. the final boundary is missing or the body was cut
+             * by ProcessPartial): the list of parts holds only completed
+             * parts, and their fields must stay visible to the ARGS rules.
+             */
             if (multipart_complete(msr, &my_error_msg) < 0) {
                 *error_msg = apr_psprintf(msr->mp, "Multipart parsing error: %s", my_error_msg);
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;
-                if (msr->txcfg->debuglog_level >= 4) {
-                    msr_log(msr, 4, "%s", *error_msg);
-                }
-                return -1;
-            }
-
-            if (multipart_get_arguments(msr, "BODY", msr->arguments) < 0) {
-                *error_msg = "Multipart parsing error: Failed to retrieve arguments.";
-                msr->msc_reqbody_error = 1;
-                msr->msc_reqbody_error_msg = *error_msg;
                 msr_log(msr, 2, "%s", *error_msg);
-                return -1;
+            }
+            if (multipart_get_arguments(msr, "BODY", msr->arguments) < 0) {
+                msr_log(msr, 2, "Multipart parsing error: Failed to retrieve arguments.");
+                if (msr->msc_reqbody_error == 0) {
+                    /* Keep the message of multipart_complete(), if any. */
+                    *error_msg = "Multipart parsing error: Failed to retrieve arguments.";
+                    msr->msc_reqbody_error = 1;
+                    msr->msc_reqbody_error_msg = *error_msg;
+                }
             }
         }
         else if (strcmp(msr->msc_reqbody_processor, "JSON") == 0) {
 #ifdef WITH_YAJL
-            if (json_complete(msr, &my_error_msg) < 0 && msr->msc_reqbody_length > 0) {
+            if (json_complete(msr, &my_error_msg) < 0 && msr->msc_reqbody_stored_length > 0) {
                 *error_msg = apr_psprintf(msr->mp, "JSON parser error: %s", my_error_msg);
                 msr->msc_reqbody_error = 1;
                 msr->msc_reqbody_error_msg = *error_msg;

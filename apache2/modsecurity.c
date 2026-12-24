@@ -36,7 +36,34 @@ unsigned long int DSOLOCAL unicode_codepage = 0;
 int DSOLOCAL *unicode_map_table = NULL;
 
 /**
- * Format an alert message.
+ * Format an alert message. The message and the rule metadata in it are
+ * built in mp.
+ */
+static const char *format_alert_message(modsec_rec *msr, apr_pool_t *mp, msre_actionset *actionset,
+    const char *action_message, const char *rule_message)
+{
+    assert(msr != NULL);
+    assert(mp != NULL);
+    assert(actionset != NULL);
+    const char *message = NULL;
+
+    if (rule_message == NULL) rule_message = "Unknown error.";
+
+    if (action_message == NULL) {
+        message = apr_psprintf(mp, "%s%s",
+            rule_message, msre_format_metadata(msr, actionset, mp));
+    }
+    else {
+        message = apr_psprintf(mp, "%s %s%s", action_message,
+            rule_message, msre_format_metadata(msr, actionset, mp));
+    }
+
+    return message;
+}
+
+/**
+ * Format an alert message. Only the finished message is allocated from
+ * the transaction pool.
  */
 const char * msc_alert_message(modsec_rec *msr, msre_actionset *actionset, const char *action_message,
     const char *rule_message)
@@ -44,17 +71,21 @@ const char * msc_alert_message(modsec_rec *msr, msre_actionset *actionset, const
     assert(msr != NULL);
     assert(actionset != NULL);
     const char *message = NULL;
+    apr_pool_t *mptmp = NULL;
 
-    if (rule_message == NULL) rule_message = "Unknown error.";
+    /* The metadata is built from macros that can expand to values as
+     * large as the request, once for every alert. Build it in a
+     * temporary pool so that the transaction pool does not grow by
+     * that much with every alert.
+     */
+    if (apr_pool_create(&mptmp, msr->mp) != APR_SUCCESS) {
+        return format_alert_message(msr, msr->mp, actionset, action_message, rule_message);
+    }
 
-    if (action_message == NULL) {
-        message = apr_psprintf(msr->mp, "%s%s",
-            rule_message, msre_format_metadata(msr, actionset));
-    }
-    else {
-        message = apr_psprintf(msr->mp, "%s %s%s", action_message,
-            rule_message, msre_format_metadata(msr, actionset));
-    }
+    message = apr_pstrdup(msr->mp,
+        format_alert_message(msr, mptmp, actionset, action_message, rule_message));
+
+    apr_pool_destroy(mptmp);
 
     return message;
 }
@@ -67,9 +98,21 @@ void msc_alert(modsec_rec *msr, int level, msre_actionset *actionset, const char
 {
     assert(msr != NULL);
     assert(actionset != NULL);
-    const char *message = msc_alert_message(msr, actionset, action_message, rule_message);
+    apr_pool_t *mptmp = NULL;
 
-    msr_log(msr, level, "%s", message);
+    /* As in msc_alert_message(), but the message is only needed until it
+     * is logged: msr_log() copies what it keeps.
+     */
+    if (apr_pool_create(&mptmp, msr->mp) != APR_SUCCESS) {
+        msr_log(msr, level, "%s",
+            format_alert_message(msr, msr->mp, actionset, action_message, rule_message));
+        return;
+    }
+
+    msr_log(msr, level, "%s",
+        format_alert_message(msr, mptmp, actionset, action_message, rule_message));
+
+    apr_pool_destroy(mptmp);
 }
 
 #if 0
@@ -364,13 +407,6 @@ static apr_status_t modsecurity_tx_cleanup(void *data) {
         msr_log(msr, 1, "%s", my_error_msg);
     }
 
-    if (msr->msc_full_request_length > 0 &&
-            msr->msc_full_request_buffer != NULL) {
-        msr->msc_full_request_length = 0;
-        free(msr->msc_full_request_buffer);
-        msr->msc_full_request_buffer = NULL;
-    }
-
 #if defined(WITH_LUA)
     #ifdef CACHE_LUA
     if(msr->L != NULL)  lua_close(msr->L);
@@ -579,6 +615,10 @@ apr_status_t modsecurity_tx_init(modsec_rec *msr) {
 
     msr->matched_rules = apr_array_make(msr->mp, 16, sizeof(void *));
     if (msr->matched_rules == NULL) return -1;
+    msr->matched_rules_seen = apr_hash_make(msr->mp);
+    if (msr->matched_rules_seen == NULL) return -1;
+    msr->rule_message_counts = apr_hash_make(msr->mp);
+    if (msr->rule_message_counts == NULL) return -1;
 
     msr->matched_var = (msc_string *)apr_pcalloc(msr->mp, sizeof(msc_string));
     if (msr->matched_var == NULL) return -1;

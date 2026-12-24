@@ -62,6 +62,8 @@ apr_status_t DSOLOCAL collection_original_setvar(modsec_rec *msr, const char *co
 
 int DSOLOCAL expand_macros(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp);
 
+int DSOLOCAL expand_macros_tmp(modsec_rec *msr, msc_string *var, msre_rule *rule, apr_pool_t *mptmp);
+
 /* Escapes text_length bytes of text; returns a NUL-terminated string. */
 typedef char *(*msre_macro_escape_fn)(apr_pool_t *mp, const char *text, unsigned long int text_length);
 
@@ -106,6 +108,8 @@ msre_engine DSOLOCAL *msre_engine_create(apr_pool_t *parent_pool);
 void DSOLOCAL msre_engine_destroy(msre_engine *engine);
 
 msre_op_metadata DSOLOCAL *msre_engine_op_resolve(msre_engine *engine, const char *name);
+
+int DSOLOCAL msre_op_set_tx_flag(modsec_rec *msr, const char *name);
 
 struct msre_ruleset {
     apr_pool_t              *mp;
@@ -403,7 +407,7 @@ int DSOLOCAL msre_parse_generic(apr_pool_t *pool, const char *text, apr_table_t 
 apr_status_t DSOLOCAL msre_parse_vars(msre_ruleset *ruleset, const char *text,
     apr_array_header_t *arr, char **error_msg);
 
-char DSOLOCAL *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset);
+char DSOLOCAL *msre_format_metadata(modsec_rec *msr, msre_actionset *actionset, apr_pool_t *mp);
 
 /* -- Data Cache -- */
 

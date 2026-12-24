@@ -513,29 +513,81 @@ static msre_rule *return_chained_rule(const msre_rule *current, modsec_rec *msr)
     return NULL;
 }
 
+/* The distinct rules of the matched array, and the answers of
+ * chained_is_matched() given so far. */
+typedef struct matched_rules_index {
+    apr_pool_t *mp;
+    apr_array_header_t *rules;
+    apr_hash_t *answers;
+} matched_rules_index;
+
+/*
+* \brief This function will list each rule of the matched array
+* once. The matched array gets one element for every variable a
+* rule matched, so it can be much longer than the number of rules;
+* it is reduced once per audit log entry instead of being searched
+* again for every logged rule.
+*
+* \param msr Pointer to modsec_rec
+*
+* \retval index The distinct rules of the matched array
+*/
+static matched_rules_index *distinct_matched_rules(modsec_rec *msr) {
+    assert(msr != NULL);
+    apr_hash_t *seen = apr_hash_make(msr->mp);
+    matched_rules_index *index = apr_pcalloc(msr->mp, sizeof(matched_rules_index));
+    int i = 0;
+
+    index->mp = msr->mp;
+    index->rules = apr_array_make(msr->mp, 16, sizeof(const msre_rule *));
+    index->answers = apr_hash_make(msr->mp);
+
+    for (i = 0; i < msr->matched_rules->nelts; i++) {
+        const msre_rule *rule = ((msre_rule **)msr->matched_rules->elts)[i];
+        if (rule == NULL) continue;
+        if (apr_hash_get(seen, &rule, sizeof(rule)) != NULL) continue;
+        apr_hash_set(seen, apr_pmemdup(msr->mp, &rule, sizeof(rule)), sizeof(rule), rule);
+        *(const msre_rule **)apr_array_push(index->rules) = rule;
+    }
+
+    return index;
+}
+
 /*
 * \brief This function will check if a chained rule
 * appears into matched array.
 *
-* \param msr Pointer to modsec_rec
+* \param matched Distinct matched rules, from distinct_matched_rules()
 * \param next_rule Pointer to chained rule
 *
 * \retval 0 On failure
 * \retval 1 On Success
 */
-static int chained_is_matched(modsec_rec *msr, const msre_rule *next_rule) {
-    assert(msr != NULL);
+static int chained_is_matched(matched_rules_index *matched, const msre_rule *next_rule) {
+    assert(matched != NULL);
+    static const int no = 0, yes = 1;
+    const int *answer = NULL;
     int i = 0;
     const msre_rule *rule = NULL;
 
-    for (i = 0; i < msr->matched_rules->nelts; i++) {
-        rule = ((msre_rule **)msr->matched_rules->elts)[i];
-        if (rule != NULL && (strncmp(rule->unparsed,next_rule->unparsed,strlen(rule->unparsed)) == 0))  {
-            return 1;
+    /* A chain starter can be in the matched array many times: answer
+     * each chain member once. */
+    answer = apr_hash_get(matched->answers, &next_rule, sizeof(next_rule));
+    if (answer != NULL) return *answer;
+
+    answer = &no;
+    for (i = 0; i < matched->rules->nelts; i++) {
+        rule = ((const msre_rule **)matched->rules->elts)[i];
+        if (strncmp(rule->unparsed,next_rule->unparsed,strlen(rule->unparsed)) == 0)  {
+            answer = &yes;
+            break;
         }
     }
 
-    return 0;
+    apr_hash_set(matched->answers, apr_pmemdup(matched->mp, &next_rule, sizeof(next_rule)),
+        sizeof(next_rule), answer);
+
+    return *answer;
 }
 
 #ifdef WITH_YAJL
@@ -561,9 +613,10 @@ static void format_performance_variables_json(modsec_rec *msr, yajl_gen g) {
 }
 
 /**
- * Write detailed information about a rule and its actionset into a JSON generator
+ * Write detailed information about a rule and its actionset into a JSON generator.
+ * is_matched tells whether the rule is in the matched array (see chained_is_matched()).
  */
-static void write_rule_json(modsec_rec *msr, const msre_rule *rule, yajl_gen g) {
+static void write_rule_json(modsec_rec *msr, const msre_rule *rule, int is_matched, yajl_gen g) {
     assert(msr != NULL);
     assert(rule != NULL);
     const apr_array_header_t *tarr;
@@ -645,7 +698,7 @@ static void write_rule_json(modsec_rec *msr, const msre_rule *rule, yajl_gen g) 
     yajl_gen_map_close(g);
 
     yajl_kv_string(g, "unparsed", rule->unparsed);
-    yajl_kv_bool(g, "is_matched", chained_is_matched(msr, rule));
+    yajl_kv_bool(g, "is_matched", is_matched);
 
     yajl_gen_map_close(g);
 }
@@ -661,6 +714,7 @@ void sec_audit_logger_json(modsec_rec *msr) {
     const apr_table_entry_t *telts_pattern = NULL;
     char *str1 = NULL, *str2 = NULL, *text = NULL;
     const msre_rule *rule = NULL, *next_rule = NULL;
+    matched_rules_index *matched = NULL;
     apr_size_t nbytes, nbytes_written;
     unsigned char md5hash[APR_MD5_DIGESTSIZE];
     int was_limited = 0;
@@ -676,6 +730,7 @@ void sec_audit_logger_json(modsec_rec *msr) {
     int been_opened = 0; // helper flag for conditionally opening maps
     const unsigned char *final_buf;
     size_t len;
+    apr_pool_t *mptmp = NULL, *mplog = NULL;
 
 
     /* Return silently if we don't have a request line. This
@@ -1170,10 +1225,21 @@ void sec_audit_logger_json(modsec_rec *msr) {
             yajl_gen_array_open(g);
             been_opened = 1;
         }
+        /* The number of messages is not bounded and yajl copies the string,
+         * so format each one in a pool that is emptied straight away rather
+         * than in msr->mp, where they would all pile up.
+         */
+        mplog = (apr_pool_create(&mptmp, msr->mp) == APR_SUCCESS) ? mptmp : msr->mp;
         for(i = 0; i < msr->error_messages->nelts; i++) {
             error_message_t *em = (((error_message_t **)msr->error_messages->elts)[i]);
-            yajl_string(g, format_error_log_message(msr->mp, em));
+            /* Format once: yajl_string() evaluates its argument twice. */
+            text = format_error_log_message(mplog, em);
+            if (text != NULL) {
+                yajl_string(g, text);
+            }
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
+        if (mptmp != NULL) apr_pool_destroy(mptmp);
         if (been_opened == 1) {
             yajl_gen_array_close(g);
         }
@@ -1408,6 +1474,8 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
         /* Matched Rules */
 
+        matched = distinct_matched_rules(msr);
+
         for(i = 0; i < msr->matched_rules->nelts; i++) {
             rule = ((msre_rule **)msr->matched_rules->elts)[i];
             if ((rule != NULL) && (rule->actionset != NULL) && rule->actionset->is_chained && (rule->chain_starter == NULL)) {
@@ -1420,7 +1488,8 @@ void sec_audit_logger_json(modsec_rec *msr) {
                 yajl_string(g, "rules");
                 yajl_gen_array_open(g); // array for the rules
 
-                write_rule_json(msr, rule, g);
+                /* rule is an element of the matched array */
+                write_rule_json(msr, rule, 1, g);
                 do {
                     if (rule->ruleset != NULL)   {
 
@@ -1428,12 +1497,9 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
                         if (next_rule != NULL)  {
 
-                            present = chained_is_matched(msr,next_rule);
+                            present = chained_is_matched(matched,next_rule);
 
-                            if (present == 1)   {
-                                i++;
-                            }
-                            write_rule_json(msr, next_rule, g);
+                            write_rule_json(msr, next_rule, present, g);
                         }
                     }
                     rule = next_rule;
@@ -1442,16 +1508,15 @@ void sec_audit_logger_json(modsec_rec *msr) {
 
                 yajl_kv_bool(g, "full_chain_match", present); // if one of the rules didnt match, present is set to 0
                 yajl_gen_map_close(g); // close the map for this chain
-            } else  {
+            } else if ((rule != NULL) && (rule->actionset != NULL) && !rule->actionset->is_chained && (rule->chain_starter == NULL)) {
+                /* chain links are written with their chain starter */
                 yajl_gen_map_open(g);
 
                 yajl_kv_bool(g, "chain", 0);
                 yajl_string(g, "rules"); // this really should be 'rule', but we're keeping in line with other chain maps
 
                 yajl_gen_array_open(g);
-                if ((rule != NULL) && (rule->actionset != NULL) && !rule->actionset->is_chained && (rule->chain_starter == NULL)) {
-                    write_rule_json(msr, rule, g);
-                }
+                write_rule_json(msr, rule, 1, g);
                 yajl_gen_array_close(g);
 
                 yajl_gen_map_close(g);
@@ -1555,6 +1620,7 @@ void sec_audit_logger_native(modsec_rec *msr) {
     const apr_table_entry_t *telts_pattern = NULL;
     char *str1 = NULL, *str2 = NULL, *text = NULL;
     const msre_rule *rule = NULL, *next_rule = NULL;
+    matched_rules_index *matched = NULL;
     apr_size_t nbytes, nbytes_written;
     unsigned char md5hash[APR_MD5_DIGESTSIZE];
     int was_limited = 0;
@@ -1566,6 +1632,7 @@ void sec_audit_logger_native(modsec_rec *msr) {
     char *buf = NULL, *pat = NULL;
     msc_parm *mparm = NULL;
     int arg_min, arg_max, sanitize_matched;
+    apr_pool_t *mptmp = NULL, *mplog = NULL;
 
     /* the boundary is used by both audit log types */
     msr->new_auditlog_boundary = create_auditlog_boundary(msr->r);
@@ -1992,19 +2059,30 @@ void sec_audit_logger_native(modsec_rec *msr) {
         text = apr_psprintf(msr->mp, "\n--%s-%c--\n", msr->new_auditlog_boundary, AUDITLOG_PART_TRAILER);
         sec_auditlog_write(msr, text, strlen(text));
 
+        /* The number of messages is not bounded and a line is not needed
+         * once it has been written, so format each one in a pool that is
+         * emptied straight away rather than in msr->mp, where they would
+         * all pile up.
+         */
+        mplog = (apr_pool_create(&mptmp, msr->mp) == APR_SUCCESS) ? mptmp : msr->mp;
+
         /* Messages */
         for(i = 0; i < msr->alerts->nelts; i++) {
-            text = apr_psprintf(msr->mp, "Message: %s\n", ((char **)msr->alerts->elts)[i]);
+            text = apr_psprintf(mplog, "Message: %s\n", ((char **)msr->alerts->elts)[i]);
             sec_auditlog_write(msr, text, strlen(text));
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
 
         /* Apache error messages */
         for(i = 0; i < msr->error_messages->nelts; i++) {
             error_message_t *em = (((error_message_t **)msr->error_messages->elts)[i]);
-            text = apr_psprintf(msr->mp, "Apache-Error: %s\n",
-                format_error_log_message(msr->mp, em));
+            text = apr_psprintf(mplog, "Apache-Error: %s\n",
+                format_error_log_message(mplog, em));
             sec_auditlog_write(msr, text, strlen(text));
+            if (mptmp != NULL) apr_pool_clear(mptmp);
         }
+
+        if (mptmp != NULL) apr_pool_destroy(mptmp);
 
         /* Action */
         if (msr->was_intercepted) {
@@ -2204,6 +2282,8 @@ void sec_audit_logger_native(modsec_rec *msr) {
 
         /* Matched Rules */
 
+        matched = distinct_matched_rules(msr);
+
         for(i = 0; i < msr->matched_rules->nelts; i++) {
             rule = ((msre_rule **)msr->matched_rules->elts)[i];
             if ((rule != NULL) && (rule->actionset != NULL) && rule->actionset->is_chained && (rule->chain_starter == NULL)) {
@@ -2216,13 +2296,12 @@ void sec_audit_logger_native(modsec_rec *msr) {
 
                         if (next_rule != NULL)  {
 
-                            present = chained_is_matched(msr,next_rule);
+                            present = chained_is_matched(matched,next_rule);
 
                             if (present == 0)   {
                                 text = apr_psprintf(msr->mp, "#%s\n",next_rule->unparsed);
                             } else  {
                                 text = apr_psprintf(msr->mp, "%s\n",next_rule->unparsed);
-                                i++;
                             }
                             sec_auditlog_write(msr, text, strlen(text));
                         }

@@ -162,3 +162,43 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt?host=localhost%00%3bcat+/etc/pa'ss'wd",
 	),
 },
+{
+	type => "rule",
+	comment => "SecRuleScript m.getvar of an absent or unknown variable returns nil",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleScript "getvar-no-value.lua" "phase:2,deny,status:403"
+	),
+	match_log => {
+		debug => [ qr/m\.getvar\(\) of an absent header: 1 result\(s\)\..*m\.getvar\(\) of an unknown variable: 1 result\(s\)\./s, 1 ],
+		error => [ qr/ModSecurity: Access denied with code 403 \(phase 2\)\. API version too old\./, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+	),
+},
+{
+	type => "rule",
+	comment => "SecRuleScript m.getvar of a present variable (no deny)",
+	conf => qq(
+		SecRuleEngine On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRuleScript "getvar-no-value.lua" "phase:2,deny,status:403"
+	),
+	match_log => {
+		-error => [ qr/API version too old\./, 1 ],
+	},
+	match_response => {
+		status => qr/^200$/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[ "X-Api-Version" => "2" ],
+	),
+},

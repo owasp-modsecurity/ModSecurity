@@ -241,7 +241,9 @@ static int msre_fn_compressWhitespace_execute(apr_pool_t *mptmp, unsigned char *
     i = j = count = 0;
     while(i < input_len) {
         if (isspace(input[i])||(input[i] == NBSP)) {
-            if (inwhitespace) changed = 1;
+            /* A run of two or more is collapsed, and a single whitespace
+             * byte other than a space is rewritten: both change the value. */
+            if (inwhitespace || (input[i] != ' ')) changed = 1;
             inwhitespace = 1;
             count++;
         } else {
@@ -374,15 +376,15 @@ static int msre_fn_removeComments_execute(apr_pool_t *mptmp, unsigned char *inpu
                 incomment = 1;
                 changed = 1;
                 i += 4;
-            } else if ((input[i] == '-')&&(i + 1 < input_len)&&(input[i + 1] == '-')
-                        && (incomment == 0)) {
+            } else if (((input[i] == '-')&&(i + 1 < input_len)&&(input[i + 1] == '-'))
+                        || (input[i] == '#')) {
+                /* A -- or # comment ends at the line feed. The line feed
+                 * and everything after it are kept.
+                 */
                 changed = 1;
-                input[i] = ' ';
-                break;
-            } else if (input[i] == '#' && (incomment == 0)) {
-                changed = 1;
-                input[i] = ' ';
-               break;
+                while ((i < input_len)&&(input[i] != '\n')) {
+                    i++;
+                }
             } else {
                 input[j] = input[i];
                 i++;
@@ -503,9 +505,23 @@ static int msre_fn_utf8Unicode_execute(apr_pool_t *mptmp, unsigned char *input,
     long int input_len, char **rval, long int *rval_len)
 {
     int changed = 0;
+    apr_size_t out_len = 0;
+    char *out;
 
-    *rval = (char *)utf8_unicode_inplace_ex(mptmp, input, input_len, &changed);
-    *rval_len = strlen(*rval);
+    out = utf8_unicode_inplace_ex(mptmp, input, input_len, &changed, &out_len);
+    /* Use the length the function wrote, not strlen(), so the inspected
+     * value can never be cut short at a NUL byte. If the output cannot be
+     * built or its length does not fit in rval_len, report an error, so the
+     * rule fails instead of using a bad value. *rval is set to the input,
+     * not to an error message, because the Lua m.getvar() path ignores the
+     * return code and uses *rval as the transformed value. */
+    if (out == NULL || out_len > (apr_size_t)LONG_MAX) {
+        *rval = (char *)input;
+        *rval_len = input_len;
+        return -1;
+    }
+    *rval = out;
+    *rval_len = (long int)out_len;
 
     return changed;
 }
@@ -542,9 +558,13 @@ static int msre_fn_base64Encode_execute(apr_pool_t *mptmp, unsigned char *input,
 static int msre_fn_base64Decode_execute(apr_pool_t *mptmp, unsigned char *input,
     long int input_len, char **rval, long int *rval_len)
 {
-    *rval_len = apr_base64_decode_len((const char *)input); /* returns len with NULL byte included */
-    *rval = apr_palloc(mptmp, *rval_len);
-    *rval_len = apr_base64_decode(*rval, (const char *)input);
+    /* Decode all input_len bytes with the decoder of base64DecodeExt, over
+     * the standard alphabet only: bytes outside it, including '=', NUL, '-'
+     * and '_', are skipped instead of ending decoding. One byte more than
+     * the input, for the terminating NUL.
+     */
+    *rval = apr_palloc(mptmp, input_len + 1);
+    *rval_len = decode_base64_std(*rval, (const unsigned char *)input, input_len);
 
     return *rval_len ? 1 : 0;
 }
@@ -793,8 +813,8 @@ static int msre_fn_parityOdd7bit_execute(apr_pool_t *mptmp, unsigned char *input
 */
 static int msre_fn_base64DecodeExt_execute(apr_pool_t *mptmp, unsigned char *input, long int input_len, char **rval, long int *rval_len)
 {
-    *rval_len = input_len;
-    *rval = apr_palloc(mptmp, *rval_len);
+    /* One byte more than the input, for the terminating NUL. */
+    *rval = apr_palloc(mptmp, input_len + 1);
     *rval_len = decode_base64_ext(*rval, (const unsigned char *)input, input_len);
 
     return *rval_len ? 1 : 0;

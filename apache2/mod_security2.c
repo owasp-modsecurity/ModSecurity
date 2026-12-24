@@ -998,7 +998,7 @@ static int hook_request_early(request_rec *r) {
         if ((origr == r)&&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
             msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                     "configured limit (%ld).", msr->txcfg->reqbody_limit);
-            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msr->txcfg->if_limit_action != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
+            if(msr->txcfg->is_enabled != MODSEC_DETECTION_ONLY && msc_reqbody_limit_action(msr) != REQUEST_BODY_LIMIT_ACTION_PARTIAL) {
                 /* Rejected by us; a local ErrorDocument must not start phase 2. */
                 msr->phase_request_body_complete = 1;
                 return HTTP_REQUEST_ENTITY_TOO_LARGE;
@@ -1138,16 +1138,16 @@ static int hook_request_late(request_rec *r) {
         if ((apr_table_get(origr->notes, NOTE_MSR_REFUSED) == NULL)
             &&(msr->request_content_length > msr->txcfg->reqbody_limit)) {
 
-            if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
+            if((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_REJECT)) {
                 msr->inbound_error = 1;
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld). Deny with status (%d)", msr->txcfg->reqbody_limit, HTTP_REQUEST_ENTITY_TOO_LARGE);
                 return HTTP_REQUEST_ENTITY_TOO_LARGE;
-            } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
+            } else if ((msr->txcfg->is_enabled == MODSEC_ENABLED) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
                 msr->inbound_error = 1;
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld).", msr->txcfg->reqbody_limit);
-            } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msr->txcfg->if_limit_action == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
+            } else if ((msr->txcfg->is_enabled == MODSEC_DETECTION_ONLY) && (msc_reqbody_limit_action(msr) == REQUEST_BODY_LIMIT_ACTION_PARTIAL)){
                 msr_log(msr, 1, "Request body (Content-Length) is larger than the "
                         "configured limit (%ld).", msr->txcfg->reqbody_limit);
                 msr->inbound_error = 1;
@@ -1479,16 +1479,40 @@ static void hook_insert_filter(request_rec *r) {
     if (msr->if_status == IF_STATUS_WANTS_TO_RUN) {
         if (msr->txcfg->debuglog_level >= 4) {
             msr_log(msr, 4, "Hook insert_filter: Adding input forwarding filter %s(r %pp).",
-                    (((r->main != NULL)||(r->prev != NULL)) ? "for subrequest " : ""), r);
+                    ((r->main != NULL) ? "for subrequest "
+                        : ((r->prev != NULL) ? "for internal redirect " : "")), r);
         }
 
         ap_add_input_filter("MODSECURITY_IN", msr, r, r->connection);
     }
 
-    /* The output filters only need to be added only once per transaction
-     * (i.e. subrequests and redirects are excluded).
+    /* The output filter only needs to be added once per transaction,
+     * so subrequests are excluded. An internal redirect (per-directory
+     * RewriteRule, local ErrorDocument, mod_actions, CGI local redirect)
+     * produces the response in the new request, whose output filter
+     * chain starts afresh: the filter added to the original request
+     * never sees it. Add the filter there, unless the transaction's
+     * output filter has already started or the request was intercepted
+     * (phases 3 and 4 do not run then, and our own error page is not
+     * inspected). A request that ModSecurity refused without an
+     * interception (request body over SecRequestBodyLimit with Reject,
+     * a request body read error) is not intercepted: its local
+     * ErrorDocument goes through phases 3 and 4, as httpd's own error
+     * page does when there is no ErrorDocument
+     * (hook_insert_error_filter()). The phases see the first request
+     * (process_response_phase() in apache2_io.c).
      */
-    if ((r->main != NULL)||(r->prev != NULL)) {
+    if (r->main != NULL) {
+        return;
+    }
+    if ((r->prev != NULL)
+        &&((msr->of_status != OF_STATUS_NOT_STARTED)||(msr->was_intercepted)))
+    {
+        if (msr->txcfg->debuglog_level >= 4) {
+            msr_log(msr, 4, "Hook insert_filter: Not adding output filter to internal "
+                    "redirect, output filter already started or transaction "
+                    "intercepted (r %pp).", r);
+        }
         return;
     }
 
