@@ -510,9 +510,9 @@ FREE_TEXT                               ([^\"]|([^\\]\\\"))+
  * Allowed body chars are RECHAR plus escapes; chars outside that set (e.g.
  * ! < > # % & ~ whitespace) fail at load with "unclosed or unsupported".
  * Empty :// fails in action init(). COLL is any collection name except XML
- * (any case): an XML selector is an XPath literal (XML:/*, XML://@*), so it
- * never opens a span and a later '/' cannot swallow ",deny". See #3505 /
- * #3526. */
+ * (any case): an XML selector is an XPath literal (XML://@*, XML:/root/a),
+ * so it never opens a span and a later '/' cannot swallow ",deny".
+ * See #3505 / #3526. */
 REMOVE_RULE_BY                          [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\']+
 REMOVE_RULE_TARGET_NAME                 [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]
 REMOVE_RULE_TARGET_LIT                  [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]

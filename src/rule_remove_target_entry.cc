@@ -46,7 +46,8 @@ static bool collectionPrefixMatches(std::string_view literal,
 }
 
 
-// XML selectors are XPath expressions (XML:/*, XML://@*), never a regex.
+// An XML selector is an XPath expression (XML://@*, XML:/root/a), never a
+// regex.
 static bool isXmlCollection(std::string_view target, size_t colon) {
     return colon == 3 &&
         std::tolower(static_cast<unsigned char>(target[0])) == 'x' &&
