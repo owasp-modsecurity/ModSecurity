@@ -1,3 +1,14 @@
+v3.0.20 - TBD
+---------------------
+
+  - [feat: Regex key support for ctl:ruleRemoveTargetById/ByTag (#3505):
+     slash-aware :/…/ tokenization ({m,n}); literals with '/' no longer
+     swallow trailing actions; VariableRegex synthetic fullName skipped for
+     regex exclusions; a ';' inside the pattern is kept. Public
+     Transaction::m_ruleRemoveTargetBy{Id,Tag} element types change to
+     RuleRemoveTargetBy{Id,Tag}Entry.]
+    [PR #3526 - @etiennemunnich]
+
 v3.0.19 - 2026-Dec-21
 ---------------------
 

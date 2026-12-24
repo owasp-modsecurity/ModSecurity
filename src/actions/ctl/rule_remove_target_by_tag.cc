@@ -20,8 +20,11 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <memory>
 
 #include "modsecurity/transaction.h"
+#include "modsecurity/rule_remove_target_entry.h"
+#include "src/utils/regex.h"
 #include "src/utils/string.h"
 
 
@@ -37,22 +40,30 @@ bool RuleRemoveTargetByTag::init(std::string *error) {
         return false;
     }
     std::string what = m_parser_payload.substr(pos + 1);
-    std::vector<std::string> param = utils::string::split(what, ';');
-
-    if (param.size() < 2) {
+    // Split at the first ';'; extractTarget() then keeps a ';' that is
+    // inside a regex target (ARGS:/^a;b$/) and ends a literal target at
+    // the next ';', as before.
+    size_t sep = what.find(';');
+    if (sep == std::string::npos || sep + 1 >= what.size()) {
         error->assign(what + " is not a valid 'TAG;VARIABLE'");
         return false;
     }
+    std::vector<std::string> param = {what.substr(0, sep),
+        RuleRemoveTargetSpec::extractTarget(what.substr(sep + 1))};
 
     m_tag = param[0];
     m_target = param[1];
 
-    return true;
+    return RuleRemoveTargetSpec::detectAndCompileRegex(
+        m_target, &m_regex, "ruleRemoveTargetByTag", error);
 }
 
 bool RuleRemoveTargetByTag::evaluate(RuleWithActions *rule, Transaction *transaction) {
-    transaction->m_ruleRemoveTargetByTag.push_back(
-        std::make_pair(m_tag, m_target));
+    RuleRemoveTargetByTagEntry entry;
+    entry.tag = m_tag;
+    entry.target.literal = m_target;
+    entry.target.regex = m_regex;
+    transaction->m_ruleRemoveTargetByTag.push_back(std::move(entry));
     return true;
 }
 

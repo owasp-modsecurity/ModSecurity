@@ -48,7 +48,6 @@ namespace modsecurity {
 using operators::Operator;
 using actions::Action;
 using variables::Variable;
-using variables::VariableMonkeyResolution;
 using actions::transformations::None;
 
 
@@ -170,9 +169,9 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
         if (std::find_if(trans->m_ruleRemoveTargetById.begin(),
                 trans->m_ruleRemoveTargetById.end(),
                 [&, variable, this](const auto &m) -> bool {
-                    return m.first == m_ruleId
-                        && VariableMonkeyResolution::compCaseless(
-                            m.second, *variable->m_fullName.get());
+                    return m.id == m_ruleId
+                        && m.target.matchesFullName(
+                            *variable->m_fullName.get());
                 }) != trans->m_ruleRemoveTargetById.end()) {
             continue;
         }
@@ -180,9 +179,9 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                     trans->m_ruleRemoveTargetByTag.end(),
                     [&, variable, trans, this](
                         const auto &m) -> bool {
-                        return containsTag(m.first, trans)
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, *variable->m_fullName.get());
+                        return containsTag(m.tag, trans)
+                            && m.target.matchesFullName(
+                                *variable->m_fullName.get());
                     }) != trans->m_ruleRemoveTargetByTag.end()) {
             continue;
         }
@@ -265,9 +264,9 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 std::find_if(trans->m_ruleRemoveTargetById.begin(),
                     trans->m_ruleRemoveTargetById.end(),
                     [&, v, this](const auto &m) -> bool {
-                        return m.first == m_ruleId
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, v->getKeyWithCollection());
+                        return m.id == m_ruleId
+                            && m.target.matchesKeyWithCollection(
+                                v->getKey(), v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetById.end()
             ) {
                 delete v;
@@ -278,9 +277,9 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                 std::find_if(trans->m_ruleRemoveTargetByTag.begin(),
                     trans->m_ruleRemoveTargetByTag.end(),
                     [&, v, trans, this](const auto &m) -> bool {
-                        return containsTag(m.first, trans)
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, v->getKeyWithCollection());
+                        return containsTag(m.tag, trans)
+                            && m.target.matchesKeyWithCollection(
+                                v->getKey(), v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetByTag.end()
             ) {
                 delete v;

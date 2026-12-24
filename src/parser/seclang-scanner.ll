@@ -493,7 +493,40 @@ FREE_TEXT_COMMA_QUOTE                   [^,\"\\n\\r]+
 NEW_LINE_FREE_TEXT                      [^, \t\"\n\r]+
 NOT !
 FREE_TEXT                               ([^\"]|([^\\]\\\"))+
+/* REMOVE_RULE_BY: used by ctl:ruleRemoveById / ruleRemoveByTag (and historically
+ * by ruleRemoveTarget*). Keep upstream character class (incl. @ = ( ) [ ] ').
+ * REMOVE_RULE_TARGET_*: used by ctl:ruleRemoveTargetById AND ByTag.
+ * Closed regex is anchored at :/ (VALUE). Inside that span a comma is
+ * allowed only in a {m,n} quantifier or escaped (\,), so a span cannot run
+ * on through ",deny,..." to a later '/'. A slash in a literal (ARGS:a/b)
+ * cannot pair with a later slash (tag:'x/y', a URL) and swallow ",deny".
+ * The id or tag before ';' may contain '/' and ':' (OWASP_CRS/ATTACK-LFI,
+ * my:tag) but not a comma, so chained actions still split. The span opens
+ * only at ';' COLLECTION ':/', so a later ':/' (ARGS:a:/b,deny,tag:x/)
+ * cannot open it and swallow ,deny. Literals use LIT.
+ * An unclosed :/… target is lexed as LIT and stays a literal key, as on
+ * v3/master (ARGS:/foo). Backslash is NOT in RECHAR: only \\.
+ * consumes '\', so escaped \/ stays inside the body and does not close the
+ * span. VALUE is a single /…/ group (not repeating) so a slash mid-pattern
+ * cannot open a second span through ,deny,… to a later '/'.
+ * Allowed body chars are RECHAR, {m,n} and escapes. BADCHAR takes the
+ * first ! < > # % & or ~ after :/ so init() can fail the load with a clear
+ * "unsupported character" message (v3/master also fails to load these).
+ * An empty pattern (two slashes) is a literal key. COLL is any collection
+ * name except XML (any case): an XML selector is an XPath literal
+ * (XML:/root/a, or an attribute selector), so it never opens a span and a
+ * later '/' cannot swallow ",deny".
+ * See #3505 / #3526. */
 REMOVE_RULE_BY                          [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\']+
+REMOVE_RULE_TARGET_NAME                 [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]
+REMOVE_RULE_TARGET_LIT                  [a-zA-Z0-9_\-\.\*\/\:\;\$@\=\(\)\[\]\'\^\+|?\\{}]
+REMOVE_RULE_TARGET_RECHAR               [a-zA-Z0-9_\-\.\*\:\;\$@\=\(\)\[\]\'\^\+|?{}]
+REMOVE_RULE_TARGET_QUANT                [{][0-9]*[,][0-9]*[}]
+REMOVE_RULE_TARGET_REBODY               (\\.|{REMOVE_RULE_TARGET_QUANT}|{REMOVE_RULE_TARGET_RECHAR})*
+REMOVE_RULE_TARGET_KEY                  [a-zA-Z0-9_\-\.\*\/\:\$@\=\(\)\[\]\'\^\+|?\\{}]
+REMOVE_RULE_TARGET_COLL                 ([a-zA-Z_][a-zA-Z0-9_]?|[a-wyzA-WYZ_][a-zA-Z0-9_]{2}|[xX][a-ln-zA-LN-Z0-9_][a-zA-Z0-9_]|[xX][mM][a-km-zA-KM-Z0-9_]|[a-zA-Z_][a-zA-Z0-9_]{3,})
+REMOVE_RULE_TARGET_VALUE                {REMOVE_RULE_TARGET_KEY}+[;]{REMOVE_RULE_TARGET_COLL}[:][/]{REMOVE_RULE_TARGET_REBODY}[/]{REMOVE_RULE_TARGET_NAME}*
+REMOVE_RULE_TARGET_BADCHAR              {REMOVE_RULE_TARGET_KEY}+[;]{REMOVE_RULE_TARGET_COLL}[:][/]{REMOVE_RULE_TARGET_REBODY}[!<>#%&~]
 
 VAR_FREE_TEXT_QUOTE                     ([^\']|([^\\]\\\'))+
 VAR_FREE_TEXT_SPACE                     [^ \t\"]+
@@ -587,8 +620,12 @@ EQUALS_MINUS                            (?i:=\-)
 {ACTION_CTL_RULE_ENGINE}=                                               { return p::make_ACTION_CTL_RULE_ENGINE(*driver.loc.back()); }
 {ACTION_CTL_RULE_REMOVE_BY_ID}[=]{REMOVE_RULE_BY}                       { return p::make_ACTION_CTL_RULE_REMOVE_BY_ID(yytext, *driver.loc.back()); }
 {ACTION_CTL_RULE_REMOVE_BY_TAG}[=]{REMOVE_RULE_BY}                      { return p::make_ACTION_CTL_RULE_REMOVE_BY_TAG(yytext, *driver.loc.back()); }
-{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_BY}                { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
-{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_BY}               { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_VALUE}  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_VALUE} { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_LIT}+  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_LIT}+ { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_ID}[=]{REMOVE_RULE_TARGET_BADCHAR}  { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_ID(yytext, *driver.loc.back()); }
+{ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG}[=]{REMOVE_RULE_TARGET_BADCHAR} { return p::make_ACTION_CTL_RULE_REMOVE_TARGET_BY_TAG(yytext, *driver.loc.back()); }
 {ACTION_EXEC}:'{VAR_FREE_TEXT_QUOTE}'                                   { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 {ACTION_EXEC}:{VAR_FREE_TEXT_SPACE_COMMA}                               { return p::make_ACTION_EXEC(yytext, *driver.loc.back()); }
 {ACTION_EXPIRE_VAR}:                                                    { BEGIN(EXPECTING_ACTION_PREDICATE); return p::make_ACTION_EXPIRE_VAR(yytext, *driver.loc.back()); }
