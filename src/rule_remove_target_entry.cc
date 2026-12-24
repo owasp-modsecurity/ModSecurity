@@ -19,6 +19,7 @@
 #include <cctype>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "src/utils/regex.h"
@@ -29,9 +30,9 @@ namespace modsecurity {
 
 using variables::VariableMonkeyResolution;
 
-static bool collectionPrefixMatches(const std::string &literal,
+static bool collectionPrefixMatches(std::string_view literal,
                                     size_t litColon,
-                                    const std::string &candidate,
+                                    std::string_view candidate,
                                     size_t candColon) {
     if (litColon != candColon) {
         return false;
@@ -46,7 +47,7 @@ static bool collectionPrefixMatches(const std::string &literal,
 
 
 // XML selectors are XPath expressions (XML:/*, XML://@*), never a regex.
-static bool isXmlCollection(const std::string &target, size_t colon) {
+static bool isXmlCollection(std::string_view target, size_t colon) {
     return colon == 3 &&
         std::tolower(static_cast<unsigned char>(target[0])) == 'x' &&
         std::tolower(static_cast<unsigned char>(target[1])) == 'm' &&
@@ -57,17 +58,16 @@ static bool isXmlCollection(const std::string &target, size_t colon) {
 std::string RuleRemoveTargetSpec::extractTarget(const std::string &rest) {
     size_t colon = rest.find(':');
     size_t semi = rest.find(';');
-    bool isRegex = colon != std::string::npos &&
-        !isXmlCollection(rest, colon) &&
-        (semi == std::string::npos || colon < semi) &&
-        colon + 1 < rest.size() && rest[colon + 1] == '/';
-    if (!isRegex) {
+    if (bool isRegex = colon != std::string::npos &&
+            !isXmlCollection(rest, colon) &&
+            (semi == std::string::npos || colon < semi) &&
+            colon + 1 < rest.size() && rest[colon + 1] == '/';
+        !isRegex) {
         return rest.substr(0, semi);
     }
     // The pattern runs to the last '/' (the body may hold '/' and ';').
     // Text after it that starts with ';' is ignored, as for a literal.
-    size_t close = rest.rfind('/');
-    if (close > colon + 1) {
+    if (size_t close = rest.rfind('/'); close > colon + 1) {
         size_t after = close + 1;
         if (after == rest.size() || rest[after] == ';') {
             return rest.substr(0, after);
