@@ -560,7 +560,7 @@ int modsecProcessResponseHeaders(request_rec *r) {
     if (msr == NULL)
         return 0; /* modsecProcessResponse() reports it */
 
-    rc = output_filter_process_headers(msr, r);
+    rc = output_filter_process_headers(msr, r, NULL);
     if (rc < 0) {
         modsecResponseError(r, HTTP_INTERNAL_SERVER_ERROR);
         return HTTP_INTERNAL_SERVER_ERROR;
