@@ -817,17 +817,55 @@ static apr_status_t process_response_phase(modsec_rec *msr, request_rec *r,
 }
 
 /**
+ * Adds the Content-Encoding of a file that is stored encoded (AddEncoding,
+ * MultiViews) to the response headers the rules see. httpd keeps it in
+ * r->content_encoding, and its HTTP header filter, which runs after this
+ * one, writes it to the response.
+ *
+ * The encoding is derived from the extensions in the name, not from the
+ * response, so it is used only when httpd sends the file the request maps
+ * to: the body starts with a file bucket of r->filename. Otherwise a client
+ * could make a plain response look encoded to the rules with the name it
+ * requests (a proxied URL, PATH_INFO with ModMimeUsePathInfo, a handler
+ * that generates the response or sends another file).
+ *
+ * bb is the start of the response body, or NULL if it is not known.
+ */
+static void add_file_content_encoding(modsec_rec *msr, request_rec *r,
+    apr_bucket_brigade *bb)
+{
+    apr_bucket *b;
+    const char *name = NULL;
+
+    if ((bb == NULL)||(r->content_encoding == NULL)||(r->filename == NULL)) return;
+    if ((r->path_info != NULL)&&(*r->path_info != '\0')) return;
+
+    b = APR_BRIGADE_FIRST(bb);
+    while ((b != APR_BRIGADE_SENTINEL(bb))&&(APR_BUCKET_IS_METADATA(b))) {
+        b = APR_BUCKET_NEXT(b);
+    }
+    if ((b == APR_BRIGADE_SENTINEL(bb))||(!APR_BUCKET_IS_FILE(b))) return;
+
+    apr_file_name_get(&name, ((apr_bucket_file *)b->data)->fd);
+    if ((name == NULL)||(strcmp(name, r->filename) != 0)) return;
+
+    apr_table_set(msr->response_headers, "Content-Encoding", r->content_encoding);
+}
+
+/**
  * Updates the transaction from the response headers and runs phase
  * RESPONSE_HEADERS, once per transaction. The output filter calls it on its
  * first invocation. A connector that buffers the response body itself (the
  * IIS module) calls it earlier, through modsecProcessResponseHeaders(), so
  * that the ctl actions of phase RESPONSE_HEADERS are in effect when it
- * decides how much of the body to buffer.
+ * decides how much of the body to buffer; it has no brigade (bb is NULL).
  *
  * Returns the result of modsecurity_process_phase(), or 0 if this already
  * ran for the transaction.
  */
-apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r) {
+apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r,
+    apr_bucket_brigade *bb)
+{
     assert(msr != NULL);
     assert(r != NULL);
 
@@ -848,6 +886,7 @@ apr_status_t output_filter_process_headers(modsec_rec *msr, request_rec *r) {
         modify_response_header(msr);
 
     msr->response_headers = apr_table_overlay(msr->mp, r->err_headers_out, r->headers_out);
+    add_file_content_encoding(msr, r, bb);
 
     return process_response_phase(msr, r, PHASE_RESPONSE_HEADERS);
 }
@@ -895,7 +934,7 @@ apr_status_t output_filter(ap_filter_t *f, apr_bucket_brigade *bb_in) {
     /* Initialise on first invocation */
     if (msr->of_status == OF_STATUS_NOT_STARTED) {
         /* Process phase RESPONSE_HEADERS */
-        rc = output_filter_process_headers(msr, r);
+        rc = output_filter_process_headers(msr, r, bb_in);
         if (rc < 0) { /* error */
             /* The error response goes through this filter again
              * (hook_insert_error_filter), and its status and headers
