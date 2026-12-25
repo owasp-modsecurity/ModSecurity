@@ -823,11 +823,13 @@ static apr_status_t process_response_phase(modsec_rec *msr, request_rec *r,
  * one, writes it to the response.
  *
  * The encoding is derived from the extensions in the name, not from the
- * response, so it is used only when httpd sends the file the request maps
- * to: the body starts with a file bucket of r->filename. Otherwise a client
- * could make a plain response look encoded to the rules with the name it
- * requests (a proxied URL, PATH_INFO with ModMimeUsePathInfo, a handler
- * that generates the response or sends another file).
+ * response, so it is used only when the whole body is the file the request
+ * maps to: the first brigade holds nothing but file buckets of r->filename
+ * and ends the response, as httpd's default handler sends a file. Otherwise
+ * a client could make a plain response look encoded to the rules with the
+ * name it requests (a proxied URL, PATH_INFO with ModMimeUsePathInfo, a
+ * handler that generates the response, sends another file or adds content
+ * to the file).
  *
  * bb is the start of the response body, or NULL if it is not known.
  */
@@ -835,21 +837,28 @@ static void add_file_content_encoding(modsec_rec *msr, request_rec *r,
     apr_bucket_brigade *bb)
 {
     apr_bucket *b;
-    const char *name = NULL;
+    int file_seen = 0;
 
     if ((bb == NULL)||(r->content_encoding == NULL)||(r->filename == NULL)) return;
     if ((r->path_info != NULL)&&(*r->path_info != '\0')) return;
 
-    b = APR_BRIGADE_FIRST(bb);
-    while ((b != APR_BRIGADE_SENTINEL(bb))&&(APR_BUCKET_IS_METADATA(b))) {
-        b = APR_BUCKET_NEXT(b);
+    for (b = APR_BRIGADE_FIRST(bb); b != APR_BRIGADE_SENTINEL(bb); b = APR_BUCKET_NEXT(b)) {
+        const char *name = NULL;
+
+        if (APR_BUCKET_IS_EOS(b)) {
+            if (file_seen) {
+                apr_table_set(msr->response_headers, "Content-Encoding",
+                    r->content_encoding);
+            }
+            return;
+        }
+        if (APR_BUCKET_IS_METADATA(b)) continue;
+        if (!APR_BUCKET_IS_FILE(b)) return;
+
+        apr_file_name_get(&name, ((apr_bucket_file *)b->data)->fd);
+        if ((name == NULL)||(strcmp(name, r->filename) != 0)) return;
+        file_seen = 1;
     }
-    if ((b == APR_BRIGADE_SENTINEL(bb))||(!APR_BUCKET_IS_FILE(b))) return;
-
-    apr_file_name_get(&name, ((apr_bucket_file *)b->data)->fd);
-    if ((name == NULL)||(strcmp(name, r->filename) != 0)) return;
-
-    apr_table_set(msr->response_headers, "Content-Encoding", r->content_encoding);
 }
 
 /**

@@ -356,6 +356,45 @@
 		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.pdf",
 	),
 },
+{
+	type => "misc",
+	comment => "Content-Encoding of a file: existing file, handler adds content to the file",
+	conf => sub {
+		my $script = "$ENV{TEMP_DIR}/sendfile-append.lua";
+		open(my $fh, ">", $script) or die "Failed to create $script: $!";
+		print $fh "function handle(r)\n  r.content_type = 'text/plain'\n  r:sendfile(r.filename)\n  r:puts('TEST')\n  return apache2.OK\nend\n";
+		close($fh);
+		return qq(
+		<IfModule !mod_mime.c>
+			LoadModule mime_module $ENV{MODULES_DIR}/mod_mime.so
+		</IfModule>
+		TypesConfig /dev/null
+		<IfModule !mod_lua.c>
+			LoadModule lua_module $ENV{MODULES_DIR}/mod_lua.so
+		</IfModule>
+		<Directory "$ENV{HTDOCS}">
+			AddEncoding gzip .pdf
+		</Directory>
+		LuaMapHandler "^/test\.pdf\$" "$script"
+		SecRuleEngine On
+		SecResponseBodyAccess On
+		SecResponseBodyMimeType text/plain null
+		SecRule RESPONSE_HEADERS:Content-Encoding "\@pm gzip br" "phase:4,pass,nolog,id:501046,skipAfter:END_BODY"
+		SecRule RESPONSE_BODY "\@contains TEST" "phase:4,deny,status:403,log,id:501047"
+		SecMarker END_BODY
+		);
+	},
+	match_log => {
+		error => [ qr/Access denied with code 403 \(phase 4\)/, 1 ],
+	},
+	match_response => {
+		status => qr/^403$/,
+		-content => qr/TEST/,
+	},
+	request => new HTTP::Request(
+		GET => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.pdf",
+	),
+},
 
 # The rules see what httpd sends
 {
