@@ -62,7 +62,8 @@ bool CmdLine::transform(std::string &value, const Transaction *trans) const {
 
             /* copy normal characters */
             default :
-                char b = std::tolower(a);
+                auto b = static_cast<char>(
+                    std::tolower(static_cast<unsigned char>(a)));
                 *d++ = b;
                 space = false;
                 if (b != a) {

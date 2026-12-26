@@ -23,8 +23,9 @@ namespace modsecurity::actions::transformations {
 
 
 bool LowerCase::transform(std::string &value, const Transaction *trans) const {
-    return convert(value, [](auto c) {
-                    return std::tolower(c); });
+    return convert(value, [](char c) {
+        return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    });
 }
 
 
