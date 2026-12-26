@@ -22,22 +22,43 @@ using namespace modsecurity::utils::string;
 
 namespace modsecurity::actions::transformations {
 
+static inline bool find_first_special(std::string_view value, std::size_t &first_special) {
+    const std::size_t pct_pos = value.find('%');
 
-/**
- *
- * IMP1 Assumes NUL-terminated
- */
+    // Only characters before pct_pos can appear earlier than pct_pos.
+    const std::size_t search_end = (pct_pos == std::string_view::npos) ? value.size() : pct_pos;
+    const std::size_t plus_pos = value.substr(0, search_end).find('+');
+
+    if (plus_pos != std::string_view::npos) {
+        first_special = plus_pos;
+        return true;
+    }
+
+    if (pct_pos != std::string_view::npos) {
+        first_special = pct_pos;
+        return true;
+    }
+
+    return false;
+}
+
 static inline bool inplace(std::string &value,
     const Transaction *t) {
+    std::size_t first_special = 0;
+    if (!find_first_special(value, first_special)) {
+        return false;
+    }
+
     bool changed = false;
     auto d = reinterpret_cast<unsigned char*>(value.data());
     const unsigned char *input = d;
     const auto input_len = value.length();
 
-    std::string::size_type i, count, fact, j, xv;
+    std::string::size_type i, fact, j, xv;
     int hmap = -1;
 
-    i = count = 0;
+    i = first_special;
+    d += first_special;
     while (i < input_len) {
         if (input[i] == '%') {
             if ((i + 1 < input_len) &&
@@ -128,7 +149,6 @@ static inline bool inplace(std::string &value,
                     } else {
                         /* Not a valid encoding, skip this % */
                         *d++ = input[i++];
-                        count++;
                     }
                 } else {
                     /* Not enough bytes available, skip this % */
@@ -147,8 +167,6 @@ static inline bool inplace(std::string &value,
             i++;
         }
     }
-
-    *d = '\0';
 
     value.resize(d - input);
     return changed;
