@@ -19,6 +19,7 @@
 #include <arpa/inet.h>
 #else
 #include <WinSock2.h>
+#include <WS2tcpip.h>
 #endif
 #include <string>
 
@@ -243,8 +244,16 @@ bool GeoLookup::lookup(const std::string& target, Transaction *trans,
 
 #ifdef WITH_GEOIP
     if (m_version == VERSION_GEOIP) {
-        GeoIPRecord *gir;
-        gir = GeoIP_record_by_name(m_gi, target.c_str());
+        struct in_addr address;
+        if (target.find('\0') != std::string::npos ||
+            inet_pton(AF_INET, target.c_str(), &address) != 1) {
+            if (debug) {
+                debug(4, "GeoIP: Expected a numeric IPv4 address.");
+            }
+            return false;
+        }
+
+        GeoIPRecord *gir = GeoIP_record_by_ipnum(m_gi, ntohl(address.s_addr));
         if (gir == NULL) {
             return false;
         }
