@@ -712,7 +712,9 @@ int xml_init(modsec_rec *msr, char **error_msg) {
     msr->xml = apr_pcalloc(msr->mp, sizeof(xml_data));
     if (msr->xml == NULL) return -1;
     msc_args_budget_init(&msr->xml->args_budget, msr->request_content_length,
-        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit);
+        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit,
+        msr->txcfg->reqbody_args_bytes_factor,
+        msr->txcfg->reqbody_args_bytes_floor);
 
     if(msr->txcfg->xml_external_entity == 0)    {
         entity = xmlParserInputBufferCreateFilenameDefault(xml_unload_external_entity);

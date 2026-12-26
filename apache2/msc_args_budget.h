@@ -19,20 +19,20 @@
 /* Budget for the argument names and values that the JSON and XML body
  * processors build, see msc_args_budget_init() in msc_util.c.
  */
-#define MSC_ARGS_BUDGET_FACTOR 8
-#define MSC_ARGS_BUDGET_FLOOR 65536
-
 typedef struct msc_args_budget msc_args_budget;
 
 struct msc_args_budget {
     apr_size_t body_len;      /* body bytes handed to the parser */
     apr_size_t expected_len;  /* body bytes announced by Content-Length */
+    apr_size_t factor;        /* SecRequestBodyArgumentsBytesFactor */
+    apr_size_t floor;         /* SecRequestBodyArgumentsBytesFloor */
     apr_size_t used;          /* bytes of names and values built */
     int exceeded;             /* a charge did not fit */
 };
 
 void DSOLOCAL msc_args_budget_init(msc_args_budget *budget,
-    apr_off_t content_length, long int body_limit, long int no_files_limit);
+    apr_off_t content_length, long int body_limit, long int no_files_limit,
+    long int factor, long int floor);
 
 void DSOLOCAL msc_args_budget_add_body(msc_args_budget *budget, apr_size_t len);
 

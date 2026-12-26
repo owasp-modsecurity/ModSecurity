@@ -330,3 +330,350 @@
 		1024
 	),
 },
+{
+	type => "rule",
+	comment => "json args budget - SecRequestBodyArgumentsBytesFloor raises the limit, exactly at the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFloor 81200
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - SecRequestBodyArgumentsBytesFloor, one byte over the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFloor 81199
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 81199 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - SecRequestBodyArgumentsBytesFactor raises the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 32
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - SecRequestBodyArgumentsBytesFactor, over the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 31
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 80786 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - the smallest values of both directives",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 1
+		SecRequestBodyArgumentsBytesFloor 1
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 2606 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a lower floor leaves the default factor",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFloor 1
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 20848 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a lower factor leaves the default floor",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 1
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 65536 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a very large factor does not overflow",
+	# factor * 2606 wraps around to less than 2606 in 64 or 32 bits (the size of long)
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor @{[ (length(pack("l!", 0)) == 8) ? "7078566413549330" : "1648108" ]}
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a Location inherits both directives",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 1
+		SecRequestBodyArgumentsBytesFloor 81200
+		<Location /test.txt>
+			SecRequestBodyNoFilesLimit 131072
+		</Location>
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a Location overrides the floor and inherits the factor",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 31
+		SecRequestBodyArgumentsBytesFloor 81200
+		<Location /test.txt>
+			SecRequestBodyArgumentsBytesFloor 1
+		</Location>
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 80786 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "json args budget - a Location overrides the factor and inherits the floor",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecRequestBodyArgumentsBytesFactor 32
+		SecRequestBodyArgumentsBytesFloor 70000
+		<Location /test.txt>
+			SecRequestBodyArgumentsBytesFactor 1
+		</Location>
+		SecRule REQUEST_HEADERS:Content-Type "application/json" \\
+			"id:500700,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500701,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500702,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/JSON: Argument names and values exceed the limit of 70000 bytes for a 2606 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "application/json",
+		],
+		# 2606 bytes, the arguments take 81200
+		join('', '{"', 'k' x 200, '":{', join(',', ('"a":1') x 400), '}}'),
+	),
+},
+{
+	type => "rule",
+	comment => "args budget - invalid values of the two directives are configuration errors",
+	test => sub {
+		my %expected = (
+			# not a positive number, not only a number, over the range of long
+			(map { $_ => 0 } ("0", "-1", "abc", "8k", "8.5", "99999999999999999999")),
+			"8" => 1,
+		);
+		for my $directive ("SecRequestBodyArgumentsBytesFactor", "SecRequestBodyArgumentsBytesFloor") {
+			for my $value (sort keys %expected) {
+				my @cmd = ($HTTPD, "-d", $opt{S}, "-f", $opt{C}, "-c", "Listen localhost:$opt{p}", "-c", "$directive $value", "-t");
+				my $pid = open3(undef, my $fh, undef, @cmd);
+				my $out = join("", <$fh>);
+				close($fh);
+				waitpid($pid, 0);
+				my $refused = ($? != 0 and $out =~ /Invalid value for \Q$directive: $value\E/) ? 1 : 0;
+				if ($expected{$value} ? $? != 0 : !$refused) {
+					msg("$directive $value: unexpected result: $out");
+					return 1;
+				}
+			}
+		}
+		return 0;
+	},
+},

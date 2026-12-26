@@ -348,3 +348,148 @@
 		join('', '<', 'r' x 200, '><e ', join(' ', map { "xmlns:p$_=\"u\"" } 0 .. 399), '/></', 'r' x 200, '>'),
 	),
 },
+{
+	type => "rule",
+	comment => "xml args budget - SecRequestBodyArgumentsBytesFloor raises the limit, exactly at the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRequestBodyArgumentsBytesFloor 82800
+		SecRule REQUEST_HEADERS:Content-Type "^text/xml\$" \\
+			"id:500710,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500711,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500712,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/xml",
+		],
+		# 3605 bytes, the arguments take 82800
+		join('', '<', 'r' x 200, '>', join('', ('<a>1</a>') x 400), '</', 'r' x 200, '>'),
+	),
+},
+{
+	type => "rule",
+	comment => "xml args budget - SecRequestBodyArgumentsBytesFloor, one byte over the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRequestBodyArgumentsBytesFloor 82799
+		SecRule REQUEST_HEADERS:Content-Type "^text/xml\$" \\
+			"id:500710,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500711,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500712,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/XML: Argument names and values exceed the limit of 82799 bytes for a 3605 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/xml",
+		],
+		# 3605 bytes, the arguments take 82800
+		join('', '<', 'r' x 200, '>', join('', ('<a>1</a>') x 400), '</', 'r' x 200, '>'),
+	),
+},
+{
+	type => "rule",
+	comment => "xml args budget - SecRequestBodyArgumentsBytesFactor raises the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRequestBodyArgumentsBytesFactor 23
+		SecRule REQUEST_HEADERS:Content-Type "^text/xml\$" \\
+			"id:500710,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500711,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500712,phase:2,deny,status:403,log"
+	),
+	match_response => {
+		status => qr/^403$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/xml",
+		],
+		# 3605 bytes, the arguments take 82800
+		join('', '<', 'r' x 200, '>', join('', ('<a>1</a>') x 400), '</', 'r' x 200, '>'),
+	),
+},
+{
+	type => "rule",
+	comment => "xml args budget - SecRequestBodyArgumentsBytesFactor, over the limit",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRequestBodyArgumentsBytesFactor 22
+		SecRule REQUEST_HEADERS:Content-Type "^text/xml\$" \\
+			"id:500710,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500711,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500712,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/XML: Argument names and values exceed the limit of 79310 bytes for a 3605 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/xml",
+		],
+		# 3605 bytes, the arguments take 82800
+		join('', '<', 'r' x 200, '>', join('', ('<a>1</a>') x 400), '</', 'r' x 200, '>'),
+	),
+},
+{
+	type => "rule",
+	comment => "xml args budget - the smallest values of both directives",
+	conf => qq(
+		SecRuleEngine On
+		SecRequestBodyAccess On
+		SecDebugLog $ENV{DEBUG_LOG}
+		SecDebugLogLevel 9
+		SecParseXmlIntoArgs On
+		SecRequestBodyArgumentsBytesFactor 1
+		SecRequestBodyArgumentsBytesFloor 1
+		SecRule REQUEST_HEADERS:Content-Type "^text/xml\$" \\
+			"id:500710,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+		SecRule REQBODY_ERROR "!\@eq 0" "id:500711,phase:2,deny,status:400,log"
+		SecRule &ARGS "\@eq 400" "id:500712,phase:2,deny,status:403,log"
+	),
+	match_log => {
+		debug => [ qr/XML: Argument names and values exceed the limit of 3605 bytes for a 3605 byte request body/, 1 ],
+	},
+	match_response => {
+		status => qr/^400$/,
+	},
+	request => new HTTP::Request(
+		POST => "http://$ENV{SERVER_NAME}:$ENV{SERVER_PORT}/test.txt",
+		[
+			"Content-Type" => "text/xml",
+		],
+		# 3605 bytes, the arguments take 82800
+		join('', '<', 'r' x 200, '>', join('', ('<a>1</a>') x 400), '</', 'r' x 200, '>'),
+	),
+},
