@@ -13,7 +13,7 @@
 		SecRule ARGS "\@contains test " "id:1,pass,t:trim"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) trim: "test"/, 1 ],
+		debug => [ qr/T \(1\) trim: "test"/, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -36,7 +36,7 @@
 		SecRule ARGS "\@contains wee" "id:1,pass,t:trim,t:lowercase"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) lowercase: "wee"/, 1 ],
+		debug => [ qr/T \(1\) lowercase: "wee"/, 1 ],
 	},
 	match_response => {
 		status => qr/^200$/,
@@ -103,7 +103,7 @@
 		SecRule ARGS "\@rx UNIONSELECT" "id:941110,phase:2,deny,t:removeComments"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) removeComments: "UNIONSELECT"/, 1 ],
+		debug => [ qr/T \(1\) removeComments: "UNIONSELECT"/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,
@@ -126,7 +126,7 @@
 		SecRule ARGS "\@rx foobar" "id:941110,phase:2,deny,t:removeComments"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) removeComments: "foobar"/, 1 ],
+		debug => [ qr/T \(1\) removeComments: "foobar"/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,
@@ -309,7 +309,7 @@
 		SecRule TX:1 "\@rx \(?i\)alg[^0-9A-Z_a-z]*:[^0-9A-Z_a-z]*none" "t:base64DecodeExt"
 	),
 	match_log => {
-		debug => [ qr/T \(0\) base64DecodeExt: "{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"}"/, 1 ],
+		debug => [ qr/T \(1\) base64DecodeExt: "{\"p\":\"xx~\",\"alg\":\"none\",\"typ\":\"JWT\"}"/, 1 ],
 	},
 	match_response => {
 		status => qr/^403$/,
