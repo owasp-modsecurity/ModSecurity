@@ -65,6 +65,6 @@ struct geo_db {
 
 int DSOLOCAL geo_init(directory_config *dcfg, const char *dbfn, char **error_msg);
 
-int DSOLOCAL geo_lookup(modsec_rec *msr, geo_rec *rec, const char *target, char **error_msg);
+int DSOLOCAL geo_lookup(modsec_rec *msr, geo_rec *rec, const char *target, apr_size_t target_len, char **error_msg);
 
 #endif
