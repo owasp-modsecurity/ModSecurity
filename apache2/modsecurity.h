@@ -102,6 +102,8 @@ typedef struct msc_parm msc_parm;
 #define REQUEST_BODY_NO_FILES_DEFAULT_LIMIT     1048576
 #define REQUEST_BODY_JSON_DEPTH_DEFAULT_LIMIT   10000
 #define ARGUMENTS_LIMIT                         1000
+#define REQUEST_BODY_ARGS_BYTES_DEFAULT_FACTOR  8
+#define REQUEST_BODY_ARGS_BYTES_DEFAULT_FLOOR   65536
 #define RESPONSE_BODY_DEFAULT_LIMIT             524288
 #define RESPONSE_BODY_HARD_LIMIT                1073741824L
 
@@ -524,6 +526,8 @@ struct directory_config {
     long int             reqbody_no_files_limit;
     long int             reqbody_json_depth_limit;
     long int             arguments_limit;
+    long int             reqbody_args_bytes_factor;
+    long int             reqbody_args_bytes_floor;
     int                  resbody_access;
 
     long int             of_limit;

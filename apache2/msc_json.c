@@ -438,7 +438,9 @@ int json_init(modsec_rec *msr, char **error_msg) {
     msr->json->current_depth = 0;
     msr->json->depth_limit_exceeded = 0;
     msc_args_budget_init(&msr->json->args_budget, msr->request_content_length,
-        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit);
+        msr->txcfg->reqbody_limit, msr->txcfg->reqbody_no_files_limit,
+        msr->txcfg->reqbody_args_bytes_factor,
+        msr->txcfg->reqbody_args_bytes_floor);
     msr->json->pending = NULL;
     msr->json->pending_len = 0;
     msr->json->pending_alloc = 0;

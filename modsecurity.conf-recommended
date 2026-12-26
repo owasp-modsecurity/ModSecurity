@@ -78,6 +78,24 @@ SecRequestBodyLimitAction Reject
 #
 SecRequestBodyJsonDepthLimit 512
 
+# Maximum total size, in bytes, of the names and values of the arguments that
+# are built from a JSON body, or from an XML body with SecParseXmlIntoArgs On
+# or OnlyArgs. The limit is the larger of:
+#
+#   SecRequestBodyArgumentsBytesFactor * the size of the request body
+#   SecRequestBodyArgumentsBytesFloor
+#
+# A request whose arguments go over the limit sets REQBODY_ERROR, which rule
+# 200002 rejects. Every argument is named after its full path, so deeply
+# nested documents can need a higher limit. Raise the floor for small bodies,
+# or the factor for large ones. Without a Content-Length header (chunked
+# requests), only the part of the body parsed so far counts, so these can need
+# a higher floor. Higher values let a request use more memory and CPU time, so
+# keep them as low as practical. 0 is not allowed. The defaults are:
+#
+#SecRequestBodyArgumentsBytesFactor 8
+#SecRequestBodyArgumentsBytesFloor 65536
+
 # Verify that we've correctly processed the request body.
 # As a rule of thumb, when failing to process a request body
 # you should reject the request (when deployed in blocking mode)

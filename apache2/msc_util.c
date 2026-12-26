@@ -3011,25 +3011,32 @@ const char* id_log(msre_rule* rule) {
  * arguments, not bytes, and does not prevent that.
  *
  * The names and values a processor builds may take up at most
- * max(MSC_ARGS_BUDGET_FACTOR * body, MSC_ARGS_BUDGET_FLOOR) bytes. The body
- * size is the Content-Length of the request, at most the body and no-files
- * limits, or the bytes handed to the parser so far if they are more or the
- * request has no Content-Length. The processors get the body in pieces, so
- * without the Content-Length (a chunked body) the limit only grows as the
- * body is parsed and a body whose long names come first may be refused.
- * The factor bounds what a large body can cost and is the one Coraza's
- * JSON processor uses. The floor is higher than Coraza's 4096 bytes: every
- * array element repeats its parent key, so a list of a few hundred small
- * numbers under an ordinary key already takes more than 8 times the size
- * of its body. No request is refused while its arguments take up at most
- * 64 KiB.
+ * max(factor * body, floor) bytes. The factor and the floor are the values
+ * of SecRequestBodyArgumentsBytesFactor and SecRequestBodyArgumentsBytesFloor,
+ * and are at least 1. The body size is the Content-Length of the request, at
+ * most the body and no-files limits, or the bytes handed to the parser so far
+ * if they are more or the request has no Content-Length. The processors get
+ * the body in pieces, so without the Content-Length (a chunked body) the limit
+ * only grows as the body is parsed and a body whose long names come first may
+ * be refused.
+ * The factor bounds what a large body can cost; the default is the one
+ * Coraza's JSON processor uses. The default floor is higher than Coraza's
+ * 4096 bytes: every array element repeats its parent key, so a list of a
+ * few hundred small numbers under an ordinary key already takes more than
+ * 8 times the size of its body. No request is refused while its arguments
+ * take up at most floor bytes (64 KiB by default).
  */
 void msc_args_budget_init(msc_args_budget *budget, apr_off_t content_length,
-    long int body_limit, long int no_files_limit)
+    long int body_limit, long int no_files_limit,
+    long int factor, long int floor)
 {
     apr_off_t expected = content_length;
 
     assert(budget != NULL);
+    assert(factor > 0);
+    assert(floor > 0);
+    budget->factor = (apr_size_t)factor;
+    budget->floor = (apr_size_t)floor;
     budget->body_len = 0;
     budget->expected_len = 0;
     budget->used = 0;
@@ -3063,13 +3070,13 @@ static apr_size_t msc_args_budget_limit(const msc_args_budget *budget) {
     apr_size_t body = msc_args_budget_body(budget);
     apr_size_t limit;
 
-    if (body > ((apr_size_t)-1) / MSC_ARGS_BUDGET_FACTOR) {
+    if (body > ((apr_size_t)-1) / budget->factor) {
         limit = (apr_size_t)-1;
     } else {
-        limit = body * MSC_ARGS_BUDGET_FACTOR;
+        limit = body * budget->factor;
     }
 
-    return (limit < MSC_ARGS_BUDGET_FLOOR) ? MSC_ARGS_BUDGET_FLOOR : limit;
+    return (limit < budget->floor) ? budget->floor : limit;
 }
 
 /**

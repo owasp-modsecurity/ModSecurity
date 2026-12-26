@@ -55,6 +55,8 @@ void *create_directory_config(apr_pool_t *mp, char *path)
     dcfg->reqbody_no_files_limit = NOT_SET;
     dcfg->reqbody_json_depth_limit = NOT_SET;
     dcfg->arguments_limit = NOT_SET;
+    dcfg->reqbody_args_bytes_factor = NOT_SET;
+    dcfg->reqbody_args_bytes_floor = NOT_SET;
     dcfg->resbody_access = NOT_SET;
 
     dcfg->debuglog_name = NOT_SET_P;
@@ -350,6 +352,10 @@ void *merge_directory_configs(apr_pool_t *mp, void *_parent, void *_child)
         ? parent->reqbody_json_depth_limit : child->reqbody_json_depth_limit);
     merged->arguments_limit = (child->arguments_limit == NOT_SET
         ? parent->arguments_limit : child->arguments_limit);
+    merged->reqbody_args_bytes_factor = (child->reqbody_args_bytes_factor == NOT_SET
+        ? parent->reqbody_args_bytes_factor : child->reqbody_args_bytes_factor);
+    merged->reqbody_args_bytes_floor = (child->reqbody_args_bytes_floor == NOT_SET
+        ? parent->reqbody_args_bytes_floor : child->reqbody_args_bytes_floor);
     merged->resbody_access = (child->resbody_access == NOT_SET
         ? parent->resbody_access : child->resbody_access);
 
@@ -668,6 +674,8 @@ void init_directory_config(directory_config *dcfg)
     if (dcfg->reqbody_no_files_limit == NOT_SET) dcfg->reqbody_no_files_limit = REQUEST_BODY_NO_FILES_DEFAULT_LIMIT;
     if (dcfg->reqbody_json_depth_limit == NOT_SET) dcfg->reqbody_json_depth_limit = REQUEST_BODY_JSON_DEPTH_DEFAULT_LIMIT;
     if (dcfg->arguments_limit == NOT_SET) dcfg->arguments_limit = ARGUMENTS_LIMIT;
+    if (dcfg->reqbody_args_bytes_factor == NOT_SET) dcfg->reqbody_args_bytes_factor = REQUEST_BODY_ARGS_BYTES_DEFAULT_FACTOR;
+    if (dcfg->reqbody_args_bytes_floor == NOT_SET) dcfg->reqbody_args_bytes_floor = REQUEST_BODY_ARGS_BYTES_DEFAULT_FLOOR;
     if (dcfg->resbody_access == NOT_SET) dcfg->resbody_access = 0;
     if (dcfg->of_limit == NOT_SET) dcfg->of_limit = RESPONSE_BODY_DEFAULT_LIMIT;
     if (dcfg->if_limit_action == NOT_SET) dcfg->if_limit_action = REQUEST_BODY_LIMIT_ACTION_REJECT;
@@ -2141,6 +2149,46 @@ static const char *cmd_arguments_limit(cmd_parms *cmd, void *_dcfg,
     dcfg->arguments_limit = limit;
 
     return NULL;
+}
+
+/**
+ * Parses p1 as a decimal number between 1 and LONG_MAX - 1; nothing may follow
+ * the number. Returns NULL and sets *value, or returns an error message.
+ */
+static const char *parse_positive_long(cmd_parms *cmd, const char *p1, long int *value)
+{
+    char *end = NULL;
+    long int number = strtol(p1, &end, 10);
+
+    if ((*end != '\0') || (number == LONG_MAX) || (number <= 0)) {
+        return apr_psprintf(cmd->pool, "ModSecurity: Invalid value for %s: %s",
+            cmd->cmd->name, p1);
+    }
+    *value = number;
+
+    return NULL;
+}
+
+static const char *cmd_request_body_args_bytes_factor(cmd_parms *cmd, void *_dcfg,
+                                                      const char *p1)
+{
+    assert(cmd != NULL);
+    assert(_dcfg != NULL);
+    assert(p1 != NULL);
+    directory_config *dcfg = (directory_config *)_dcfg;
+
+    return parse_positive_long(cmd, p1, &dcfg->reqbody_args_bytes_factor);
+}
+
+static const char *cmd_request_body_args_bytes_floor(cmd_parms *cmd, void *_dcfg,
+                                                      const char *p1)
+{
+    assert(cmd != NULL);
+    assert(_dcfg != NULL);
+    assert(p1 != NULL);
+    directory_config *dcfg = (directory_config *)_dcfg;
+
+    return parse_positive_long(cmd, p1, &dcfg->reqbody_args_bytes_floor);
 }
 
 static const char *cmd_request_body_access(cmd_parms *cmd, void *_dcfg,
@@ -4104,6 +4152,22 @@ const command_rec module_directives[] = {
         NULL,
         CMD_SCOPE_ANY,
         "maximum number of ARGS that ModSecurity will accept."
+    ),
+
+    AP_INIT_TAKE1 (
+        "SecRequestBodyArgumentsBytesFactor",
+        cmd_request_body_args_bytes_factor,
+        NULL,
+        CMD_SCOPE_ANY,
+        "maximum size of the argument names and values built from a JSON or XML body, as a multiple of the body size."
+    ),
+
+    AP_INIT_TAKE1 (
+        "SecRequestBodyArgumentsBytesFloor",
+        cmd_request_body_args_bytes_floor,
+        NULL,
+        CMD_SCOPE_ANY,
+        "size in bytes that the argument names and values built from a JSON or XML body may always reach."
     ),
 
     AP_INIT_TAKE1 (
