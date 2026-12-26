@@ -7,12 +7,12 @@
 @set SOURCE_DIR=%USERPROFILE%\Downloads
 
 :: Dependencies
-@set CMAKE=cmake-3.12.4-win32-x86.zip
+@call "%~dp0dependencies\cmake_source.bat"
 @set PCRE=pcre-8.45.zip
 @set ZLIB=zlib-1.2.12.tar.gz
 @set LIBXML2=libxml2-2.9.14.tar.gz
 @set LUA=lua-5.3.6.tar.gz
-@set CURL=curl-7.83.1.zip
+@call "%~dp0dependencies\curl_source.bat"
 @set APACHE_SRC=httpd-2.4.54.tar.gz
 @set APACHE_BIN32=httpd-2.4.54-win32-VS16.zip
 @set APACHE_BIN64=httpd-2.4.54-win64-VS16.zip
@@ -20,11 +20,11 @@
 @set SSDEEP=ssdeep-2.14.1.tar.gz
 @set SSDEEP_BIN=ssdeep-2.14.1.zip
 
-@set CMAKE_DIR=%WORK_DIR%\%CMAKE:~0,-4%\bin
+@set "CMAKE_DIR=%WORK_DIR%\%CMAKE:~0,-4%\bin"
 
 :: Aditional paths.
 @set "DIR_7ZIP=c:\program files\7-zip"
-@set PATH=%PATH%;%CMAKE_DIR%;%DIR_7ZIP%
+@set "PATH=%CMAKE_DIR%;%PATH%;%DIR_7ZIP%"
 
 :: @set VCARGS32="C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvars32.bat"
 :: @set VCARGS64="C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvarsx86_amd64.bat"

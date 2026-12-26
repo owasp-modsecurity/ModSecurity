@@ -1,9 +1,9 @@
-@set CMAKE=cmake-3.12.4-win32-x86.zip	
+@call "%~dp0dependencies\cmake_source.bat"
 @set PCRE=pcre-8.41.zip
 @set ZLIB=zlib-1.2.11.tar.gz
 @set LIBXML2=libxml2-2.9.8.tar.gz
 @set LUA=lua-5.3.5.tar.gz
-@set CURL=curl-7.62.0.zip
+@call "%~dp0dependencies\curl_source.bat"
 @set APACHE_SRC=httpd-2.4.37.tar.gz
 @set APACHE_BIN32=httpd-2.4.37-win32-VC11.zip
 @set APACHE_BIN64=httpd-2.4.37-win64-VC11.zip
@@ -15,12 +15,10 @@
 :: @set YAJL_URL=https://github.com/lloyd/yajl/archive/%YAJL:~-9%
 @set YAJL_URL=http://http.debian.net/debian/pool/main/y/yajl/yajl_2.1.0.orig.tar.gz
 
-@set CMAKE_URL=https://cmake.org/files/v3.12/%CMAKE%  
 @set PCRE_URL=https://ftp.pcre.org/pub/pcre/%PCRE% 
 @set ZLIB_URL=https://zlib.net/%ZLIB%
 @set LIBXML2_URL=http://xmlsoft.org/sources/%LIBXML2% 
 @set LUA_URL=https://www.lua.org/ftp/%LUA%
-@set CURL_URL=http://curl.askapache.com/download/%CURL% 
 @set APACHE_SRC_URL=https://www.apache.org/dist/httpd/%APACHE_SRC%
 @set APACHE_BIN_URL=https://home.apache.org/~steffenal/VC11/binaries
 @set SSDEEP_URL=https://downloads.sourceforge.net/project/ssdeep/ssdeep-2.13
