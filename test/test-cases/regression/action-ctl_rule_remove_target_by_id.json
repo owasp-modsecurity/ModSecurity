@@ -558,5 +558,198 @@
       "SecRule REQUEST_FILENAME \"@unconditionalMatch\" \"id:9002100,phase:1,pass,nolog,ctl:ruleRemoveTargetById=1;ARGS:foo\"",
       "SecRule ARGS \"@contains attack\" \"id:1,phase:2,status:403,deny\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "Testing CtlRuleRemoveTargetById: bare XML removes every XML target (Issue 3858)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "37"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<root><a b=\"attack\">attack</a></root>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAction \"id:9002100,phase:1,pass,nolog,ctl:requestBodyProcessor=XML,ctl:ruleRemoveTargetById=1;XML\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:1,phase:2,status:403,deny\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "Testing CtlRuleRemoveTargetById: bare XML removes an XML target added by SecRuleUpdateTargetById (Issue 3858)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "37"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<root><a b=\"attack\">attack</a></root>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 200
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAction \"id:9002100,phase:1,pass,nolog,ctl:requestBodyProcessor=XML,ctl:ruleRemoveTargetById=1;XML\"",
+      "SecRule ARGS \"@contains attack\" \"id:1,phase:2,status:403,deny\"",
+      "SecRuleUpdateTargetById 1 \"XML:/*\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "Testing CtlRuleRemoveTargetById: bare XML keeps the other targets (control)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "37"
+      },
+      "uri": "/?foo=attack",
+      "method": "POST",
+      "body": [
+        "<root><a b=\"attack\">attack</a></root>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAction \"id:9002100,phase:1,pass,nolog,ctl:requestBodyProcessor=XML,ctl:ruleRemoveTargetById=1;XML\"",
+      "SecRule ARGS|XML:/* \"@contains attack\" \"id:1,phase:2,status:403,deny\""
+    ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "resource": "libxml2",
+    "title": "Testing CtlRuleRemoveTargetById: an XPath target removes only that XPath (control)",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Content-Type": "text/xml",
+        "Content-Length": "37"
+      },
+      "uri": "/",
+      "method": "POST",
+      "body": [
+        "<root><a b=\"attack\">attack</a></root>"
+      ]
+    },
+    "response": {
+      "headers": {
+        "Date": "Mon, 13 Jul 2015 20:02:41 GMT",
+        "Last-Modified": "Sun, 26 Oct 2014 22:33:37 GMT",
+        "Content-Type": "text/html",
+        "Content-Length": "8"
+      },
+      "body": [
+        "no need."
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecRequestBodyAccess On",
+      "SecAction \"id:9002100,phase:1,pass,nolog,ctl:requestBodyProcessor=XML,ctl:ruleRemoveTargetById=1;XML:/*\"",
+      "SecRule XML:/*|XML://@* \"@contains attack\" \"id:1,phase:2,status:403,deny\""
+    ]
   }
 ]
