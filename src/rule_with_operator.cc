@@ -52,6 +52,17 @@ using variables::VariableMonkeyResolution;
 using actions::transformations::None;
 
 
+/* Whether a ctl:ruleRemoveTarget* target removes the variable called name.
+ * An XML target is named after its XPath expression, so a bare XML has to
+ * remove every one of them, as in v2.
+ */
+static bool targetRemoves(const std::string &target, const std::string &name) {
+    return VariableMonkeyResolution::compCaseless(target, name)
+        || (VariableMonkeyResolution::compCaseless(target, "XML")
+            && name.compare(0, 4, "XML:") == 0);
+}
+
+
 RuleWithOperator::RuleWithOperator(Operator *op,
     variables::Variables *_variables,
     std::vector<Action *> *actions,
@@ -171,8 +182,8 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                 trans->m_ruleRemoveTargetById.end(),
                 [&, variable, this](const auto &m) -> bool {
                     return m.first == m_ruleId
-                        && VariableMonkeyResolution::compCaseless(
-                            m.second, *variable->m_fullName.get());
+                        && targetRemoves(m.second,
+                            *variable->m_fullName.get());
                 }) != trans->m_ruleRemoveTargetById.end()) {
             continue;
         }
@@ -181,8 +192,8 @@ inline void RuleWithOperator::getFinalVars(variables::Variables *vars,
                     [&, variable, trans, this](
                         const auto &m) -> bool {
                         return containsTag(m.first, trans)
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, *variable->m_fullName.get());
+                            && targetRemoves(m.second,
+                                *variable->m_fullName.get());
                     }) != trans->m_ruleRemoveTargetByTag.end()) {
             continue;
         }
@@ -266,8 +277,8 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     trans->m_ruleRemoveTargetById.end(),
                     [&, v, this](const auto &m) -> bool {
                         return m.first == m_ruleId
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, v->getKeyWithCollection());
+                            && targetRemoves(m.second,
+                                v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetById.end()
             ) {
                 delete v;
@@ -279,8 +290,8 @@ bool RuleWithOperator::evaluate(Transaction *trans,
                     trans->m_ruleRemoveTargetByTag.end(),
                     [&, v, trans, this](const auto &m) -> bool {
                         return containsTag(m.first, trans)
-                            && VariableMonkeyResolution::compCaseless(
-                                m.second, v->getKeyWithCollection());
+                            && targetRemoves(m.second,
+                                v->getKeyWithCollection());
                     }) != trans->m_ruleRemoveTargetByTag.end()
             ) {
                 delete v;
