@@ -96,6 +96,13 @@ class InMemoryPerProcess :
     void resolveMultiMatches(const std::string& var,
         std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke) override;
+    void resolveMultiMatches(const std::string& var,
+        std::string compartment, std::vector<const VariableValue *> *l,
+        variables::KeyExclusions &ke) override;
+    void resolveMultiMatches(const std::string& var,
+        std::string compartment, std::string compartment2,
+        std::vector<const VariableValue *> *l,
+        variables::KeyExclusions &ke) override;
     void resolveRegularExpression(const std::string& var,
         std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke) override;
@@ -125,6 +132,8 @@ class InMemoryPerProcess :
     void resolveRegularExpressionWithPrefix(const std::string &prefix,
         const std::string& var, std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke);
+    void resolveWithPrefix(const std::string &prefix, const Utils::Regex *r,
+        std::vector<const VariableValue *> *l, variables::KeyExclusions &ke);
 
     std::unordered_multimap<std::string, CollectionData,
         /*std::hash<std::string>*/MyHash, MyEqual> m_map;

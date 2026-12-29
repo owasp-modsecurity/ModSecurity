@@ -41,6 +41,7 @@ TESTS+=test/test-cases/regression/collection-regular_expression_selection.json
 TESTS+=test/test-cases/regression/collection-resource.json
 TESTS+=test/test-cases/regression/collection-tx.json
 TESTS+=test/test-cases/regression/collection-tx-with-macro.json
+TESTS+=test/test-cases/regression/collection-whole.json
 TESTS+=test/test-cases/regression/config-body_limits.json
 TESTS+=test/test-cases/regression/config-calling_phases_by_name.json
 TESTS+=test/test-cases/regression/config-include-bad.json

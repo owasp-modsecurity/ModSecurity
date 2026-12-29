@@ -114,6 +114,13 @@ class LMDB :
     void resolveMultiMatches(const std::string& var,
         std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke) override;
+    void resolveMultiMatches(const std::string& var,
+        std::string compartment, std::vector<const VariableValue *> *l,
+        variables::KeyExclusions &ke) override;
+    void resolveMultiMatches(const std::string& var,
+        std::string compartment, std::string compartment2,
+        std::vector<const VariableValue *> *l,
+        variables::KeyExclusions &ke) override;
     void resolveRegularExpression(const std::string& var,
         std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke) override;
@@ -129,6 +136,8 @@ class LMDB :
     void resolveRegularExpressionWithPrefix(const std::string &prefix,
         const std::string& var, std::vector<const VariableValue *> *l,
         variables::KeyExclusions &ke);
+    void resolveWithPrefix(const std::string &prefix, const Utils::Regex *r,
+        std::vector<const VariableValue *> *l, variables::KeyExclusions &ke);
     int txn_begin(unsigned int flags, MDB_txn **ret);
     void string2val(const std::string& str, MDB_val *val);
     void inline lmdb_debug(int rc, const std::string &op, const std::string &scope);

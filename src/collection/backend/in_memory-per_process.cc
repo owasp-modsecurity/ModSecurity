@@ -193,6 +193,32 @@ void InMemoryPerProcess::resolveMultiMatches(const std::string& var,
 }
 
 
+/* Without a variable name the target is the whole collection, i.e. every
+ * variable stored under the compartments, as in v2. */
+void InMemoryPerProcess::resolveMultiMatches(const std::string& var,
+    std::string compartment, std::vector<const VariableValue *> *l,
+    variables::KeyExclusions &ke) {
+    const std::string prefix = compartment + "::";
+    if (var.empty()) {
+        resolveWithPrefix(prefix, nullptr, l, ke);
+    } else {
+        resolveMultiMatches(prefix + var, l, ke);
+    }
+}
+
+
+void InMemoryPerProcess::resolveMultiMatches(const std::string& var,
+    std::string compartment, std::string compartment2,
+    std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
+    const std::string prefix = compartment + "::" + compartment2 + "::";
+    if (var.empty()) {
+        resolveWithPrefix(prefix, nullptr, l, ke);
+    } else {
+        resolveMultiMatches(prefix + var, l, ke);
+    }
+}
+
+
 void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
     std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
     resolveRegularExpressionWithPrefix("", var, l, ke);
@@ -220,10 +246,17 @@ void InMemoryPerProcess::resolveRegularExpression(const std::string& var,
 void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
     const std::string &prefix, const std::string& var,
     std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
-    Utils::Regex r(var, true);
+    const Utils::Regex r(var, true);
     if (r.hasError()) {
         return;
     }
+    resolveWithPrefix(prefix, &r, l, ke);
+}
+
+
+void InMemoryPerProcess::resolveWithPrefix(const std::string &prefix,
+    const Utils::Regex *r, std::vector<const VariableValue *> *l,
+    variables::KeyExclusions &ke) {
     std::list<std::string> expiredVars;
 
     {
@@ -236,12 +269,11 @@ void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
                     [](char a, char b) { return tolower(a) == tolower(b); })) {
                 continue;
             }
-            const auto ret = Utils::regex_search(
-                x.first.substr(prefix.size()), r);
-            if (ret <= 0) {
+            const std::string name = x.first.substr(prefix.size());
+            if (r != nullptr && Utils::regex_search(name, *r) <= 0) {
                 continue;
             }
-            if (ke.toOmit(x.first)) {
+            if (ke.toOmit(name)) {
                 continue;
             }
             if (x.second.isExpired()) {
