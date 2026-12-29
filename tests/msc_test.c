@@ -264,6 +264,56 @@ static char *escape(unsigned char *str, apr_size_t *len)
 
 /* Testing functions */
 
+static int test_pool_abort(int retcode) {
+    return retcode;
+}
+
+static int test_reqbody_pool(const char *name) {
+    apr_pool_t *pool = NULL;
+    apr_abortfunc_t callback;
+    modsec_rec msr;
+    char *errmsg = NULL;
+    int result = RESULT_SUCCESS;
+
+    if (strcmp(name, "callback") == 0) {
+        callback = test_pool_abort;
+    }
+    else if (strcmp(name, "null_callback") == 0) {
+        callback = NULL;
+    }
+    else {
+        fprintf(stderr, "Unknown request body test: %s\n", name);
+        return RESULT_ERROR;
+    }
+
+    if (apr_pool_create(&pool, g_mp) != APR_SUCCESS) {
+        fprintf(stderr, "Failed to create transaction pool\n");
+        return RESULT_ERROR;
+    }
+    apr_pool_abort_set(callback, pool);
+    memset(&msr, 0, sizeof(msr));
+    msr.mp = pool;
+    msr.msc_reqbody_storage = MSC_REQBODY_MEMORY;
+
+    if (modsecurity_request_body_start(&msr, &errmsg) < 0) {
+        fprintf(stderr, "Failed to start request body: %s\n",
+            errmsg ? errmsg : "(no error message)");
+        result = RESULT_ERROR;
+    }
+    else if (apr_pool_abort_get(msr.msc_reqbody_mp) != callback) {
+        fprintf(stderr, "Request body pool did not inherit the abort callback\n");
+        result = RESULT_MISMATCHED;
+    }
+
+    if (modsecurity_request_body_clear(&msr, &errmsg) < 0) {
+        fprintf(stderr, "Failed to clear request body: %s\n",
+            errmsg ? errmsg : "(no error message)");
+        result = RESULT_ERROR;
+    }
+    apr_pool_destroy(pool);
+    return result;
+}
+
 static int init_tfn(tfn_data_t *data, const char *name, unsigned char *input, apr_size_t input_len, char **errmsg) {
     *errmsg = NULL;
 
@@ -796,6 +846,11 @@ int main(int argc, const char * const argv[])
                                 "Output: '%s' len=%" APR_SIZE_T_FMT "\n"
                                 "Expect: '%s' len=%" APR_SIZE_T_FMT "\n",
                                 s0, nbytes, s1, out_len, s2, param_len);
+                ec = 1;
+            }
+        }
+        else if (strcmp("reqbody", type) == 0) {
+            if (test_reqbody_pool(name) != RESULT_SUCCESS) {
                 ec = 1;
             }
         }
