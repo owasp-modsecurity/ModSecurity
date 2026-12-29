@@ -13,7 +13,7 @@ use File::Basename qw(basename dirname);
 use FileHandle;
 use IPC::Open2 qw(open2);
 
-my @TYPES = qw(tfn op action);
+my @TYPES = qw(tfn op action reqbody);
 my $TEST = "./msc_test";
 my $SCRIPT = basename($0);
 my $SCRIPTDIR = dirname($0);
@@ -87,7 +87,7 @@ sub runfile {
         elsif ($t{type} eq "op") {
             $param = escape($t{param});
         }
-        elsif ($t{type} eq "action") {
+        elsif ($t{type} eq "action" || $t{type} eq "reqbody") {
             $param = escape($t{param});
         }
         else {

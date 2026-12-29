@@ -83,10 +83,11 @@ static apr_status_t modsecurity_request_body_start_init(modsec_rec *msr, char **
  * Prepare to accept the request body (part 1).
  */
 apr_status_t modsecurity_request_body_start(modsec_rec *msr, char **error_msg) {
+    apr_status_t rc;
+
     assert(msr != NULL);
     assert(error_msg != NULL);
     *error_msg = NULL;
-    apr_status_t rc;
     msr->msc_reqbody_length = 0;
     msr->stream_input_length = 0;
 
