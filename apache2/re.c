@@ -1081,7 +1081,10 @@ int msre_parse_generic(apr_pool_t *mp, const char *text, apr_table_t *vartable,
                             free(value);
                             return -1;
                         }
-                        if ((*(p + 1) == '\'') || (*(p + 1) == '\\')) p++; // compatibility with previous behaviour
+                        /* Preserve escaping for quotes and backslashes. */
+                        if ((*(p + 1) == '\'') || (*(p + 1) == '\\')) {
+                            p++;
+                        }
                         *(d++) = *(p++);
                     } else
                         if (*p == '\'') {
