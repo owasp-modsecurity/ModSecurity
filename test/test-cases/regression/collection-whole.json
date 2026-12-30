@@ -731,5 +731,48 @@
       "SecAction \"id:2,phase:1,pass,nolog,setvar:SESSION.second=2\"",
       "SecRule SESSION:second|!SESSION:/^first$/ \"@eq 2\" \"id:3,phase:1,deny,status:403\""
     ]
+  },
+  {
+    "enabled": 1,
+    "version_min": 300000,
+    "title": "Testing collection :: variable name (7) an exclusion does not see the collection key",
+    "client": {
+      "ip": "200.249.12.31",
+      "port": 123
+    },
+    "server": {
+      "ip": "200.249.12.31",
+      "port": 80
+    },
+    "request": {
+      "headers": {
+        "Host": "localhost",
+        "User-Agent": "curl/7.38.0",
+        "Accept": "*/*",
+        "Cookie": "sessionid=abc"
+      },
+      "uri": "/",
+      "method": "GET",
+      "body": [
+        ""
+      ]
+    },
+    "response": {
+      "headers": {
+        "Content-Length": "0"
+      },
+      "body": [
+        ""
+      ]
+    },
+    "expected": {
+      "http_code": 403
+    },
+    "rules": [
+      "SecRuleEngine On",
+      "SecAction \"id:1,phase:1,pass,nolog,setsid:whole-o4\"",
+      "SecAction \"id:2,phase:1,pass,nolog,setvar:SESSION.second=2\"",
+      "SecRule SESSION:second|!SESSION:/^whole-/ \"@eq 2\" \"id:3,phase:1,deny,status:403\""
+    ]
   }
 ]

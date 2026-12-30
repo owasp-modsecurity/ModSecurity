@@ -63,7 +63,9 @@ void Collection::resolveMultiMatches(const std::string& var,
     if (var.empty()) {
         resolveRegularExpression("", compartment, l, ke);
     } else if (!ke.toOmit(var)) {
-        resolveMultiMatches(compartment + "::" + var, l, ke);
+        // the exclusions are for names, so they must not see the whole key
+        variables::KeyExclusions none;
+        resolveMultiMatches(compartment + "::" + var, l, none);
     }
 }
 
@@ -74,8 +76,9 @@ void Collection::resolveMultiMatches(const std::string& var,
     if (var.empty()) {
         resolveRegularExpression("", compartment, compartment2, l, ke);
     } else if (!ke.toOmit(var)) {
+        variables::KeyExclusions none;
         resolveMultiMatches(compartment + "::" + compartment2 + "::" + var,
-            l, ke);
+            l, none);
     }
 }
 
