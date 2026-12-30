@@ -236,12 +236,11 @@ void InMemoryPerProcess::resolveRegularExpressionWithPrefix(
                     [](char a, char b) { return tolower(a) == tolower(b); })) {
                 continue;
             }
-            const auto ret = Utils::regex_search(
-                x.first.substr(prefix.size()), r);
-            if (ret <= 0) {
+            const std::string name = x.first.substr(prefix.size());
+            if (Utils::regex_search(name, r) <= 0) {
                 continue;
             }
-            if (ke.toOmit(x.first)) {
+            if (ke.toOmit(name)) {
                 continue;
             }
             if (x.second.isExpired()) {

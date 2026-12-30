@@ -548,23 +548,19 @@ void LMDB::resolveMultiMatches(const std::string& var,
             l->insert(l->begin(), new VariableValue(
                 &m_name, &key_to_insert, &collectionData.getValue()));
         }
-    } else {
-        while ((rc = mdb_cursor_get(cursor, &key, &data, MDB_NEXT)) == 0) {
+    } else if (!ke.toOmit(var)) {
+        string2val(var, &key);
+        rc = mdb_cursor_get(cursor, &key, &data, MDB_SET);
+        while (rc == 0) {
             collectionData.setFromSerialized(reinterpret_cast<char *>(data.mv_data), data.mv_size);
 
             if (collectionData.isExpired()) {
-                expiredVars.push_back(std::string(reinterpret_cast<char *>(key.mv_data), key.mv_size));
-                continue;
-            }
-            if (!collectionData.hasValue()) {
-                continue;
+                expiredVars.push_back(var);
+            } else if (collectionData.hasValue()) {
+                l->insert(l->begin(), new VariableValue(&m_name, &var, &collectionData.getValue()));
             }
 
-            const char *a = reinterpret_cast<char *>(key.mv_data);
-            if (strncmp(var.c_str(), a, keySize) == 0) {
-                std::string key_to_insert(reinterpret_cast<char *>(key.mv_data), key.mv_size);
-                l->insert(l->begin(), new VariableValue(&m_name, &key_to_insert, &collectionData.getValue()));
-            }
+            rc = mdb_cursor_get(cursor, &key, &data, MDB_NEXT_DUP);
         }
     }
 
@@ -647,11 +643,11 @@ void LMDB::resolveRegularExpressionWithPrefix(const std::string &prefix,
         if (key_to_insert.compare(0, prefix.size(), prefix) != 0) {
             continue;
         }
-        int ret = Utils::regex_search(key_to_insert.substr(prefix.size()), r);
-        if (ret <= 0) {
+        const std::string name = key_to_insert.substr(prefix.size());
+        if (Utils::regex_search(name, r) <= 0) {
             continue;
         }
-        if (ke.toOmit(key_to_insert)) {
+        if (ke.toOmit(name)) {
             continue;
         }
 
