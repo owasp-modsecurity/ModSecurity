@@ -28,6 +28,7 @@
 #include "modsecurity/collection/collection.h"
 #include "src/collection/backend/in_memory-per_process.h"
 #include "src/utils/string.h"
+#include "src/variables/variable.h"
 
 
 namespace modsecurity {
@@ -53,6 +54,29 @@ Collections::Collections(Collection *global,
 
 Collections::~Collections() {
     delete m_tx_collection;
+}
+
+
+void Collection::resolveMultiMatches(const std::string& var,
+    std::string compartment, std::vector<const VariableValue *> *l,
+    variables::KeyExclusions &ke) {
+    if (var.empty()) {
+        resolveRegularExpression("", compartment, l, ke);
+    } else if (!ke.toOmit(var)) {
+        resolveMultiMatches(compartment + "::" + var, l, ke);
+    }
+}
+
+
+void Collection::resolveMultiMatches(const std::string& var,
+    std::string compartment, std::string compartment2,
+    std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
+    if (var.empty()) {
+        resolveRegularExpression("", compartment, compartment2, l, ke);
+    } else if (!ke.toOmit(var)) {
+        resolveMultiMatches(compartment + "::" + compartment2 + "::" + var,
+            l, ke);
+    }
 }
 
 

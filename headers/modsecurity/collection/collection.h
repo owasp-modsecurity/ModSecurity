@@ -162,21 +162,17 @@ class Collection {
 
 
     /* resolveMultiMatches */
+    /* An empty var selects the whole collection, i.e. every variable stored
+     * under the compartments, as in v2. */
     virtual void resolveMultiMatches(const std::string& var,
         std::string compartment, std::vector<const VariableValue *> *l,
-        variables::KeyExclusions &ke) {
-        std::string nkey = compartment + "::" + var;
-        resolveMultiMatches(nkey, l, ke);
-    }
+        variables::KeyExclusions &ke);
 
 
     virtual void resolveMultiMatches(const std::string& var,
         std::string compartment, std::string compartment2,
         std::vector<const VariableValue *> *l,
-        variables::KeyExclusions &ke) {
-        std::string nkey = compartment + "::" + compartment2 + "::" + var;
-        resolveMultiMatches(nkey, l, ke);
-    }
+        variables::KeyExclusions &ke);
 
 
     /* resolveRegularExpression */
