@@ -58,7 +58,7 @@ Collections::~Collections() {
 
 
 void Collection::resolveMultiMatches(const std::string& var,
-    std::string compartment, std::vector<const VariableValue *> *l,
+    const std::string& compartment, std::vector<const VariableValue *> *l,
     variables::KeyExclusions &ke) {
     if (var.empty()) {
         resolveRegularExpression("", compartment, l, ke);
@@ -71,7 +71,7 @@ void Collection::resolveMultiMatches(const std::string& var,
 
 
 void Collection::resolveMultiMatches(const std::string& var,
-    std::string compartment, std::string compartment2,
+    const std::string& compartment, const std::string& compartment2,
     std::vector<const VariableValue *> *l, variables::KeyExclusions &ke) {
     if (var.empty()) {
         resolveRegularExpression("", compartment, compartment2, l, ke);
