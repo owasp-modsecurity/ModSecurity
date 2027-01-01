@@ -103,6 +103,14 @@ jobs:
           CC: ${{ matrix.compiler.cc }}
           CXX: ${{ matrix.compiler.cxx }}
         run: ./configure ${{ matrix.platform.configure }} ${{ matrix.configure.opt }} --enable-assertions=yes
+      - name: Force parser regeneration
+        # make only regenerates the parser when the grammar is newer than the
+        # committed output, which after a checkout depends on file times
+        if: ${{ matrix.configure.opt == '--enable-parser-generation' }}
+        run: |
+          bison --version | head -n 1
+          flex --version
+          touch src/parser/seclang-parser.yy src/parser/seclang-scanner.ll
       - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # master (2026-03-12)
       - name: make
         run: make -j "$(nproc)"
@@ -218,6 +226,15 @@ jobs:
           CXX: ${{ matrix.compiler.cxx }}
         run: ./configure ${{ matrix.platform.configure }} ${{ matrix.configure.opt }} --enable-assertions=yes
 
+      - name: Force parser regeneration
+        # make only regenerates the parser when the grammar is newer than the
+        # committed output, which after a checkout depends on file times
+        if: ${{ matrix.configure.opt == '--enable-parser-generation' }}
+        run: |
+          bison --version | head -n 1
+          flex --version
+          touch src/parser/seclang-parser.yy src/parser/seclang-scanner.ll
+
       - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # master (2026-03-12)
 
       - name: Compile
@@ -274,11 +291,25 @@ jobs:
                        bison \
                        flex
 
+      - name: Use the Homebrew bison
+        # Homebrew installs bison keg-only; without this, configure finds
+        # the bison 2.3 that comes with macOS
+        run: echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+
       - name: Run build preparation script
         run: ./build.sh
 
       - name: Configure
         run: ./configure ${{ matrix.configure.opt }} --enable-assertions=yes
+
+      - name: Force parser regeneration
+        # make only regenerates the parser when the grammar is newer than the
+        # committed output, which after a checkout depends on file times
+        if: ${{ matrix.configure.opt == '--enable-parser-generation' }}
+        run: |
+          bison --version | head -n 1
+          flex --version
+          touch src/parser/seclang-parser.yy src/parser/seclang-scanner.ll
 
       - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # master (2026-03-12)
 
@@ -346,6 +377,9 @@ jobs:
           jq "map(if .title == \"Test match variable (2/n)\" then .enabled = 0 else . end)" issue-2423-msg-in-chain.json > tmp.json && move /Y tmp.json issue-2423-msg-in-chain.json
           jq "map(if .title == \"Test match variable (3/n)\" then .enabled = 0 else . end)" issue-2423-msg-in-chain.json > tmp.json && move /Y tmp.json issue-2423-msg-in-chain.json
           jq "map(if .title == \"Variable offset - FILES_NAMES\" then .enabled = 0 else . end)" offset-variable.json > tmp.json && move /Y tmp.json offset-variable.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" issue-3489-inspectfile-posix.json > tmp.json && move /Y tmp.json issue-3489-inspectfile-posix.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" operator-inspectFile-verdict.json > tmp.json && move /Y tmp.json operator-inspectFile-verdict.json
+          jq "map(if (.rules | tostring | contains(\".sh\")) then .enabled = 0 else . end)" operator-inspectFile-value.json > tmp.json && move /Y tmp.json operator-inspectFile-value.json
 
       - name: Run tests
         working-directory: build\win32\build
